@@ -248,17 +248,23 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colo
 
 void Workspace::refreshAutomation(bool force) {
     const double start = boundClip["startBeat"];
-    const auto window = Range<double>::withStartAndLength(start, boundLength);
+    const double scale = 60. / boundTempo;
     const int lane = laneOf(boundClip);
     std::vector<Source> sources;
-    for (auto item : boundClip.getParent()) {
-        if (!item.hasType("clip") || laneOf(item) < 0 || (lane >= 0 && item != boundClip)) {
-            continue;
-        }
-        const auto extent = Range<double>::withStartAndLength(item["startBeat"], item["lengthBeats"]);
-        if (window.intersects(extent)) {
-            sources.push_back({ item, item["cc"], window.getIntersectionWith(extent) - start,
-                    extent.getStart() - start - (double) item["offset"] });
+    if (lane >= 0) {
+        roll->setAutomationLimit((availableClipRange(boundClip).getEnd() - start) * scale);
+        sources.push_back({ boundClip, boundClip["cc"], { 0., boundLength }, -(double) boundClip["offset"] });
+    } else {
+        const auto window = Range<double>::withStartAndLength(start, boundLength);
+        for (auto item : boundClip.getParent()) {
+            if (!item.hasType("clip") || laneOf(item) < 0) {
+                continue;
+            }
+            const auto extent = Range<double>::withStartAndLength(item["startBeat"], item["lengthBeats"]);
+            if (window.intersects(extent)) {
+                sources.push_back({ item, item["cc"], window.getIntersectionWith(extent) - start,
+                        extent.getStart() - start - (double) item["offset"] });
+            }
         }
     }
     if (!force && sources == automation) {
@@ -268,7 +274,6 @@ void Workspace::refreshAutomation(bool force) {
     owners.clear();
     std::vector<Control> points;
     std::vector<Region> regions;
-    const double scale = 60. / boundTempo;
     for (size_t i = 0; i < automation.size(); ++i) {
         auto& source = automation[i];
         // A mouse edit refreshes the roll before the asynchronous arrangement
@@ -441,6 +446,12 @@ void Workspace::editControl(int index, const Control* point) {
                     { "controller", point->controller }, { "startBeat", (double) boundClip["startBeat"] + origin },
                     { "lengthBeats", gap.getLength() } });
     cmd.getDynamicObject()->setProperty("cc", events);
+    if (target && target->clip == boundClip && beat > boundLength + 1.e-9) {
+        const double limit = availableClipRange(boundClip).getEnd() - (double) boundClip["startBeat"];
+        const double length = jmin(limit, 4. * std::ceil((beat - 1.e-9) / 4.));
+        auto resize = object({ { "type", "resizeClip" }, { "clipId", boundId }, { "lengthBeats", length } });
+        cmd = object({ { "type", "batch" }, { "commands", Array<var> { resize, cmd } } });
+    }
     cmd.getDynamicObject()->setProperty("keepSelection", true);
     send(cmd);
     refreshAutomation(true);

@@ -232,6 +232,10 @@ String hoverLabel(const String& hint) {
 
 }
 
+static int trimWidth(Rectangle<int> clip) {
+    return jmin(6, clip.getWidth() / 4);
+}
+
 void Workspace::mouseMove(const MouseEvent& event) {
     Area target;
     String hint;
@@ -258,6 +262,13 @@ void Workspace::mouseMove(const MouseEvent& event) {
         } else if (index >= 0 && nextClipBounds(index).contains(event.getPosition())) {
             target = nextClipBounds(index);
             cursor = MouseCursor::PointingHandCursor;
+        } else if (index >= 0 && selection.size() == 1 && selection.count(boundId)
+                && rows[index].track == boundClip.getParent() && rows[index].controller == laneOf(boundClip)
+                && !event.mods.isAnyModifierKeyDown()) {
+            const auto box = clipBounds(boundClip, clipRow(index));
+            if (box.contains(event.getPosition()) && !box.reduced(trimWidth(box), 0).contains(event.getPosition())) {
+                cursor = MouseCursor::LeftRightResizeCursor;
+            }
         }
     }
     updateHover(target, hoverLabel(hint));
@@ -332,10 +343,6 @@ void Workspace::repaintRollPreview() {
 
 static Rectangle<int> notePreviewBounds(Rectangle<int> clip) {
     return clip.withTrimmedTop(midiTitleHeight).reduced(4, 3);
-}
-
-static int trimWidth(Rectangle<int> clip) {
-    return jmin(6, clip.getWidth() / 4);
 }
 
 Workspace::Area Workspace::RollMap::viewport(const Amaranth::PresetMidiEditor& editor) const {

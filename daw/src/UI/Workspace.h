@@ -213,6 +213,7 @@ private:
     void updateMarquee(const juce::MouseEvent&);
     void selectPrimary(Tree clip);
     void moveSelection(double delta, bool duplicate = false);
+    static juce::Range<double> availableClipRange(Tree placement);
     double snapDrag(const juce::MouseEvent&) const;
     void setMix(Tree track, const juce::String& key, juce::var value);
     void layoutMixer();

@@ -137,11 +137,15 @@ int PresetMidiEditor::velocityAt(float y) const {
 }
 
 double PresetMidiEditor::visibleDuration() const {
-    return fixedClip ? jmin(sequence.durationSeconds, gridStep() * viewSteps) : gridStep() * 16;
+    return fixedClip ? jmin(timelineDuration(), gridStep() * viewSteps) : gridStep() * 16;
+}
+
+double PresetMidiEditor::timelineDuration() const {
+    return automationOnly ? jmax(sequence.durationSeconds, automationLimit) : sequence.durationSeconds;
 }
 
 double PresetMidiEditor::durationLimit() const {
-    return fixedClip ? sequence.durationSeconds : PresetMidiSequence::maximumDurationSeconds;
+    return fixedClip ? timelineDuration() : PresetMidiSequence::maximumDurationSeconds;
 }
 
 int PresetMidiEditor::firstGridStep() const {
@@ -655,7 +659,11 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
     auto curve = [&](const ControlRegion& region, size_t regionIndex) {
         Graphics::ScopedSaveState clip(graphics);
         const float left = xForTime(region.seconds.getStart());
-        const float right = xForTime(region.seconds.getEnd());
+        double endTime = region.seconds.getEnd();
+        if (automationOnly && activeControl >= 0) {
+            endTime = jmax(endTime, sequence.controls[(size_t) activeControl].timeSeconds);
+        }
+        const float right = xForTime(endTime);
         Rectangle<float> bounds(left, grid.getY(), right - left, grid.getHeight());
         if (!graphics.reduceClipRegion(bounds.getSmallestIntegerContainer())) {
             return;
@@ -665,6 +673,9 @@ void PresetMidiEditor::paintModulationLane(Graphics& graphics, int controller) c
             graphics.fillRect(bounds);
             graphics.setColour(palette.patternAutomation.withAlpha(0.4f));
             graphics.drawVerticalLine(roundToInt(left), grid.getY(), grid.getBottom());
+            if (automationOnly && right < grid.getRight()) {
+                graphics.drawVerticalLine(roundToInt(right) - 1, grid.getY(), grid.getBottom());
+            }
         }
         const auto vertices = controlVertices(region);
         ControlCurve::paintStrips(graphics, [&](int from, int to) {

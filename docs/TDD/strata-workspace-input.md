@@ -97,3 +97,10 @@ editor. Remove the fixed end clamp for that view only. A point beyond the
 end commits resizeClip and setCCLane in one batch, preserving offsets and
 linked placement lengths. Keep navigation local and MIDI overlays bounded.
 Check zoom, edge dragging, growth, neighbouring clips and one-step undo.
+
+Verified a four-bar clip growing to ten bars after two horizontal scrolls,
+a linked neighbour limiting a point drag, edge resizing and single undo.
+Checked the save notice and grid in a Retina snapshot and ran the DAW suite.
+Workspace and Arrangement retain overlay painting and hit testing. The
+shared editor keeps its navigation methods, with lane limits supplied by
+Strata. Grid drawing and the resize transaction stay in Automation.cpp.

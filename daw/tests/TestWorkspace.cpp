@@ -2528,6 +2528,80 @@ TEST_CASE("Mixer width stays bounded and wheel release leaves the first row in v
     REQUIRE(window.getMouseCursor() == MouseCursor::UpDownResizeCursor);
 }
 
+TEST_CASE("Automation grows on point edits beyond four bars, bounded by its lane", "[daw][ui][viewport]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) {
+        REQUIRE((bool) session.dispatch(command)["ok"]);
+        MessageManager::getInstance()->runDispatchLoopUntil(15);
+    };
+    run(object({ { "type", "addTrack" }, { "trackId", "s" } }));
+    run(object({ { "type", "createAutomationClip" }, { "trackId", "s" }, { "clipId", "a" },
+            { "startBeat", 0. }, { "lengthBeats", 16. },
+            { "cc", Array<var> { object({ { "beat", 12. }, { "controller", 1 }, { "value", 60 } }) } } }));
+    Workspace window(session, recent.getFile());
+    window.setSize(1488, 780);
+    auto clip = locate(session.project(), "a");
+    auto scroll = [&](float delta) {
+        auto& roll = activeRoll(window);
+        MouseWheelDetails wheel {};
+        wheel.deltaX = delta;
+        roll.mouseWheelMove(pointer(roll, roll.controlGrid().getCentre()), wheel);
+    };
+    SECTION("The arrangement edge resizes without scaling point times") {
+        const auto down = pointer(window, { 524.f, 246.f });
+        window.mouseMove(down);
+        REQUIRE(window.getMouseCursor() == MouseCursor::LeftRightResizeCursor);
+        window.mouseDown(down);
+        auto drag = down.withNewPosition(Point<float>(620.f, 246.f));
+        window.mouseDrag(drag);
+        window.mouseUp(drag);
+        REQUIRE((double) clip["lengthBeats"] == 24.);
+        REQUIRE((double) clip["cc"][0]["beat"] == 12.);
+        return;
+    }
+    SECTION("Scrolling is local and adding a point grows through its bar in one edit") {
+        const int revision = session.revision();
+        scroll(-1.f);
+        scroll(-1.f);
+        auto& roll = activeRoll(window);
+        const auto view = roll.visibleTime();
+        REQUIRE(view.getStart() == 16.);
+        REQUIRE(session.revision() == revision);
+        auto click = pointer(roll, roll.controlGrid().getRelativePoint(0.375f, 0.25f));
+        roll.mouseDown(click);
+        roll.mouseUp(click);
+        MessageManager::getInstance()->runDispatchLoopUntil(30);
+        REQUIRE(session.revision() == revision + 1);
+        REQUIRE((double) clip["lengthBeats"] == 40.);
+        REQUIRE((double) clip["cc"][1]["beat"] == 38.);
+        REQUIRE(activeRoll(window).visibleTime() == view);
+    }
+    SECTION("Dragging an existing point stops before a linked placement") {
+        run(object({ { "type", "duplicateClip" }, { "clipId", "a" }, { "newId", "b" }, { "startBeat", 22. } }));
+        run(object({ { "type", "selectClip" }, { "clipId", "a" } }));
+        scroll(-1.f);
+        auto& roll = activeRoll(window);
+        REQUIRE(roll.visibleTime().getEnd() == 11.);
+        const auto grid = roll.controlGrid();
+        const auto down = pointer(roll, grid.getRelativePoint(0.375f, 67.f / 127.f));
+        auto drag = down.withNewPosition(grid.getRelativePoint(0.9375f, 0.25f));
+        roll.mouseDown(down);
+        roll.mouseDrag(drag);
+        roll.mouseUp(drag);
+        REQUIRE((double) clip["lengthBeats"] == 22.);
+        REQUIRE(clip["cc"].size() == 1);
+        REQUIRE((double) clip["cc"][0]["beat"] == 21.);
+        REQUIRE((double) locate(session.project(), "b")["lengthBeats"] == 16.);
+    }
+    run(object({ { "type", "undo" } }));
+    REQUIRE((double) clip["lengthBeats"] == 16.);
+    REQUIRE(clip["cc"].size() == 1);
+    REQUIRE((double) clip["cc"][0]["beat"] == 12.);
+}
+
 TEST_CASE("Automation selection and segment bends publish one undoable change", "[daw][ui]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml");

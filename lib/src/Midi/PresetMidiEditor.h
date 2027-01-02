@@ -118,6 +118,7 @@ public:
     const std::set<int>& controlSelection() const { return boxedControls; }
     void setLaneVisibility(bool velocity, bool controllersVisible);
     void setPlaybackPosition(double seconds);
+    void setAutomationLimit(double seconds);
     void setControlRegions(std::vector<PresetMidiControl> points, std::vector<ControlRegion> regions,
             int singleController);
     std::function<juce::String(int)> controlLabel;
@@ -195,6 +196,7 @@ private:
     double noteTimeAt(float x) const;
     float xForTime(double time) const;
     double visibleDuration() const;
+    double timelineDuration() const;
     double durationLimit() const;
     int firstGridStep() const;
     int lastGridStep() const;
@@ -302,6 +304,7 @@ private:
     int auditionPitch { -1 };
     double timeOffsetSteps {};
     double viewSteps = 64.;
+    double automationLimit = 0.;
     double contentEndSeconds {};
     double cursorSeconds {};
     float horizontalWheelRemainder {};
