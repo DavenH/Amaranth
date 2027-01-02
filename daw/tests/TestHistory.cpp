@@ -2338,8 +2338,10 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
         }
         CAPTURE(scale, ink.toString());
         REQUIRE(ink.getWidth() > ink.getHeight() * 1.5f);
+        REQUIRE(std::abs(ink.getWidth() - 11.2f * scale) <= 1.5f);
         REQUIRE(std::abs(ink.getX() - (image.getWidth() - ink.getRight())) <= 1);
-        REQUIRE(std::abs(ink.getY() - (image.getHeight() - ink.getBottom())) <= 1);
+        const auto verticalOffset = ink.toFloat().getCentreY() - image.getHeight() * .5f;
+        REQUIRE(std::abs(verticalOffset - scale) <= .5f);
     }
     const auto* viewport = dynamic_cast<Viewport*>(history->findChildWithID("branches"));
     REQUIRE(viewport);

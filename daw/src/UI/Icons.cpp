@@ -132,7 +132,13 @@ void IconButton::paintButton(Graphics& g, bool over, bool down) {
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), 5.f);
     }
     g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.f : 0.4f));
-    paintIcon(g, symbol, getLocalBounds().toFloat().getCentre(), 20.f);
+    const auto centre = getLocalBounds().toFloat().getCentre();
+    if (symbol == Icon::MoreActions && isConnectedOnLeft()) {
+        // A split button's dropdown indicator sits just below the label's midline.
+        paintIcon(g, symbol, centre.translated(0.f, 1.f), 16.f);
+    } else {
+        paintIcon(g, symbol, centre, 20.f);
+    }
 }
 
 void paintIcon(Graphics& g, Icon symbol, Point<float> centre, float size) {
