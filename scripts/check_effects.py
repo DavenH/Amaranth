@@ -50,7 +50,7 @@ def responses():
     dry, _ = probe("Distortion", "Wet mix=0")
     assert math.isclose(dry["tone"], math.sqrt(0.5), abs_tol=0.001)
     assert 0 < coloured["tone"] < 0.8 * dry["tone"]
-    left, right = probe("Chorus", "Mono body=0", "Attack protect=0")
+    left, right = probe("Chorus", "Center level=0", "Ducking=0")
     assert left["early"] > 0 and math.isclose(left["early"], right["early"], rel_tol=1e-5)
     assert left["late"] == right["late"] == 0
     left, right = probe("Delay", "Feedback=0.6")

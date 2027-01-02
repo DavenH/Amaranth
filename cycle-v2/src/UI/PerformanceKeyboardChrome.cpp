@@ -184,15 +184,12 @@ PerformanceKeyboardPanel::ModWheel::ModWheel(int controller) :
 }
 
 void PerformanceKeyboardPanel::ModWheel::mouseDown(const MouseEvent& event) {
-    drag = VerticalDialDrag(valueToProportionOfLength(getValue()), event.position.y);
+    drag = Amaranth::Properties::VerticalDialDrag(valueToProportionOfLength(getValue()), event.position.y);
     Slider::mouseDown(event);
 }
 
 void PerformanceKeyboardPanel::ModWheel::mouseDrag(const MouseEvent& event) {
-    if (isEnabled() && getThumbBeingDragged() == 0) {
-        const double position = drag.update(event.position.y, event.mods.isShiftDown() ? 2540. : 32.);
-        Slider::setValue(proportionOfLengthToValue(position), sendNotificationSync);
-    }
+    drag.updateSlider(*this, event.position.y, event.mods.isShiftDown() ? 2540. : 32.);
 }
 
 void PerformanceKeyboardPanel::ModWheel::setValue(int nextValue, bool notify) {

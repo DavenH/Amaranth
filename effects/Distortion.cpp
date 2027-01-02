@@ -11,8 +11,8 @@ class Distortion final : public Processor, private Thread {
 
 public:
     Distortion() :
-            Processor(4, {
-                { "drive", "Pre-gain", "dB", 0, 36, 7, 0.1f, 1, false, {}, 2 },
+            Processor(7, {
+                { "drive", "Pre-gain", "dB", 0, 36, 7 },
                 { "length", "Impulse length", "smp", 0, 7, 0, 1, 1, false, DistortionModel::lengths() },
                 { "mix", "Wet mix", "%", 0, 100, 80 },
                 { "bias", "Input offset", "%", -50, 50, 0 },
@@ -31,6 +31,13 @@ public:
     ~Distortion() override { stopThread(-1); }
 
     double getTailLengthSeconds() const override { return 2.1; }
+
+    int dialPosition(int index) const override {
+        // Keep waveshaping on the left and impulse controls on the right.
+        constexpr int positions[] { 0, 3, 5, 1, 2, 4, 6 };
+        return positions[index];
+    }
+
     int editorWidth() const override { return 1020; }
     int plotHeight() const override { return 368; }
     int revision() const override { return curves.edits.load(); }

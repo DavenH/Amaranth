@@ -13,7 +13,7 @@ namespace Effects {
 class Reverb final : public Processor, private Thread {
 public:
     Reverb() :
-            Processor(3, {
+            Processor(9, {
                 { "length", "Length", "s", 0.1f, 6, 2, 0.01f },
                 { "room", "Room", "%", 0, 100, 45 },
                 { "noise", "Noise seed", "", 0, 999, 0, 1 },

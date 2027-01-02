@@ -9,7 +9,8 @@ struct DialColours {
 };
 
 inline void paintRotaryDial(juce::Graphics& g, juce::Rectangle<float> bounds, float value,
-        float reference, DialColours colours, bool highlighted = false, float scale = 1.f) {
+        float reference, DialColours colours, bool highlighted = false, float scale = 1.f,
+        float pointerInsetRatio = 0.f) {
     using namespace juce;
     const auto centre = bounds.getCentre();
     const float radius = 0.5f * jmin(bounds.getWidth(), bounds.getHeight()) - 4.f * scale;
@@ -36,16 +37,19 @@ inline void paintRotaryDial(juce::Graphics& g, juce::Rectangle<float> bounds, fl
     g.setColour(highlighted ? colours.accent : colours.rim);
     g.drawEllipse(dial, scale);
     g.setColour(colours.pointer);
-    g.drawLine({ centre.getPointOnCircumference(4.f * scale, position),
-            centre.getPointOnCircumference(radius - 6.f * scale, position) }, 2.5f * scale);
+    const float tip = radius - 6.f * scale;
+    const float start = jmax(4.f * scale, tip * pointerInsetRatio);
+    g.drawLine({ centre.getPointOnCircumference(start, position),
+            centre.getPointOnCircumference(tip, position) }, 2.5f * scale);
 }
 
 // The marker follows the parameter mapping, including skew and custom ranges.
-inline void paintRotaryDial(juce::Graphics& g, juce::Slider& slider, double reference, DialColours colours) {
+inline void paintRotaryDial(juce::Graphics& g, juce::Slider& slider, double reference, DialColours colours,
+        float pointerInsetRatio = 0.f) {
     paintRotaryDial(g, slider.getLocalBounds().toFloat(),
             (float) slider.valueToProportionOfLength(slider.getValue()),
             (float) slider.valueToProportionOfLength(reference), colours,
-            slider.isMouseOverOrDragging() || slider.hasKeyboardFocus(true));
+            slider.isMouseOverOrDragging() || slider.hasKeyboardFocus(true), 1.f, pointerInsetRatio);
 }
 
 }

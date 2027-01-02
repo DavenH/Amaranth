@@ -61,7 +61,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 - `lib/src/Automation/SessionTransport.h`, `lib/tests/Support/SocketClient.h` — Local JSON-lines server and test client for Cycle 2 and DAW.
 - `lib/src/UI/GrainWash.h` — Seeded grain for the keyboard and plots, shared effect trace gradient and accent.
-- `lib/src/UI/Properties/`, `lib/src/UI/Properties/RotaryDial.h` — Property rows, precision sliders, value editing, segmented selectors and the shared Strata dial.
+- `lib/src/UI/Properties/`, `lib/src/UI/Properties/RotaryDial.h` — Property rows, precision sliders, value editing, segmented choices and the Cycle 2, Strata and effects dial.
 - `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadingFont.h`, `lib/src/UI/HeadphonePan.h` — Shared dialogs, buttons, Strata and Cycle 2 headings and pan display.
 - `lib/src/Midi/` — Shared MIDI editor, edit history, palette, playback order and controller interpolation.
 - `lib/src/Midi/VectorKey.cpp`, `lib/src/UI/Widgets/AmaranthMidiKeyboard.h` — Shared key faces, cutout lighting, strip layout and note state for keyboards and piano rolls.
@@ -157,7 +157,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Algo/WaveformDensity.h`, `cycle-v2/src/UI/ReferenceWaveformPreview.h`, `cycle-v2/src/UI/ReferenceWaveformView.h` — Paired waveform density shared with Strata, exact trace masks and cached previews.
 - `scripts/fixtures/cycle-v2-agent-spy-waveform-reuse.json` — Checks unchanged tray analysis and presentation invalidation.
 - `cycle-v2/src/UI/WaveformHeatRenderer.h`, `scripts/fixtures/cycle-v2-agent-waveform-zoom-performance.json` — GPU waveform coverage/heat composition and zoom performance workload.
-- `cycle-v2/src/UI/NodePortGeometry.h`, `cycle-v2/src/UI/OutputMeterPresentation.h`, `cycle-v2/src/UI/VerticalDialDrag.h` — Side port offsets, gain dial, mono peak arc and relative drag sensitivity for Gain and MIDI.
+- `cycle-v2/src/UI/NodePortGeometry.h`, `cycle-v2/src/UI/OutputMeterPresentation.h`, `lib/src/UI/Properties/VerticalDialDrag.h` — Side port offsets, gain dial, peak arc and continuous Shift precision for Gain, MIDI and effect knobs.
 - `lib/src/Automation/CurveSegment.h`, `lib/src/Midi/ControlBend.h`, `lib/src/Midi/ControlCurve.h`, `lib/src/Midi/ControlCurveView.h`, `lib/src/Midi/PresetMidiEditorAutomation.cpp` — Shared rational bend geometry, grip gestures, MIDI editing and incremental previews.
 - `lib/src/Midi/VoiceModulation.h`, `lib/src/Midi/ExpressionLane.h`, `lib/src/Midi/ExpressionLane.cpp`, `lib/src/Midi/ExpressionLaneView.cpp`, `lib/src/Midi/ExpressionLaneEdit.cpp`, `lib/src/Midi/ExpressionClipboard.cpp` — Strata expression targets, voice events, visibility modes, linked edits and cross-project curve transfer.
 - `lib/src/Midi/MidiPatternMiniMap.h`, `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorSelection.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp`, `lib/src/Midi/NoteExpression.h`, `lib/src/Midi/NoteTools.cpp`, `lib/src/Midi/NoteToolsPitch.cpp`, `lib/src/Midi/NoteToolsView.cpp`, `scripts/fixtures/cycle-v2-agent-midi-editor-layout.json` — Piano roll, CC lanes and overview. Strata tools for pitch curves, group timing, length and velocity brush.

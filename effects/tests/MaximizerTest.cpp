@@ -117,7 +117,7 @@ bool checkEditing(Processor& processor, AudioProcessorEditor& editor, const File
     low->addListener(&trace);
     drag(0, { 138, 60 }, { -50, 0 });
     low->removeListener(&trace);
-    auto* slider = dynamic_cast<Slider*>(editor.getComponentAt(90, 269));
+    auto* slider = dynamic_cast<Slider*>(editor.getComponentAt(52, 275));
     if (trace.starts != 1 || trace.ends != 1 || trace.updates == 0 || value("low") > -33
             || slider == nullptr || std::abs(slider->getValue() - value("low")) > 0.01
             || value("mid") != -18 || value("high") != -18) {
@@ -156,7 +156,7 @@ bool checkEditing(Processor& processor, AudioProcessorEditor& editor, const File
         return false;
     }
 
-    // A slider edit must move the knee's hit target as well as its paint.
+    // A knob edit must move the knee's hit target as well as its paint.
     slider->setValue(-30, sendNotificationSync);
     drag(0, { 100, 100 }, { 400, 0 });
     if (std::abs(value("low")) > 0.01f) {

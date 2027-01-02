@@ -1,5 +1,11 @@
 # UI bug notes
 
+## Chorus detune tooltip (fixed)
+
+On 2027-01-01 opening the debug Chorus editor asserted at
+`juce_String.cpp:327` when the ASCII constructor received a UTF-8 plus/minus
+sign. The tooltip now describes the pitch spread in words.
+
 ## Cycle 2 native last key release
 
 On 2026-12-30 the performance waveform smoke test timed out once at

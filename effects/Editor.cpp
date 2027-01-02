@@ -1,4 +1,5 @@
 #include <UI/GrainWash.h>
+#include <UI/HeadingFont.h>
 #include <Midi/CanvasChromePalette.h>
 #include <UI/Properties/PropertyControls.h>
 #include <UI/Properties/PropertySegmentedSelector.h>
@@ -13,8 +14,8 @@ namespace Chrome = Amaranth::CanvasChromePalette;
 
 static const Colour copper(0xffff945e);
 
-static constexpr int rowStride = 46;
-static constexpr int dialHeight = 50;
+static constexpr int dialHeight = 74;
+static constexpr int rowStride = dialHeight + 4;
 
 Rectangle<float> Plot::axes(Rectangle<float> bounds, float sideInset) {
     return bounds.reduced(sideInset, 0).withTrimmedTop(8).withTrimmedBottom(16);
@@ -121,17 +122,28 @@ void Plot::tick(String text, float x) const {
     label(text, x, area.getBottom() + 9);
 }
 
-class Fader final : public PropertySliderRow {
+class Dial final : public PropertySliderRow, private MouseListener {
 public:
-    Fader(Component& owner, const Control& c, AudioProcessorValueTreeState& state) :
+    Dial(Component& owner, const Control& c, AudioProcessorValueTreeState& state) :
             PropertySliderRow(owner, c.name)
-        ,   span(c.span)
         ,   attachment(state, c.id, slider) {
         slider.setName(c.name);
-        if (c.rotary) {
-            slider.setSliderStyle(Slider::RotaryVerticalDrag);
+        slider.setSliderStyle(Slider::RotaryVerticalDrag);
+        slider.setMouseCursor(MouseCursor::UpDownResizeCursor);
+        slider.setRelativeDragDistance(dialDragPixels);
+        label.setFont(Amaranth::headingFont(13.f));
+        label.setColour(Label::textColourId, Chrome::text);
+        label.setBorderSize({});
+        label.setMouseCursor(MouseCursor::IBeamCursor);
+        label.setTooltip(c.help);
+        label.addMouseListener(this, false);
+        value.setFont(Amaranth::headingFont(15.f));
+        value.setMinimumHorizontalScale(0.55f);
+        unit.setFont(FontOptions(11.f));
+        unit.setColour(Label::textColourId, Chrome::navigationAccent);
+        if (c.caption.isNotEmpty()) {
+            label.setText(c.caption, dontSendNotification);
         }
-        slider.setRelativeDragDistance(c.rotary ? 120 : sliderDragPixels);
         slider.setKeyboardShortcutHandler([this](const KeyPress& key) {
             if (key != KeyPress::returnKey) {
                 return false;
@@ -139,8 +151,6 @@ public:
             value.showEditor();
             return true;
         });
-        setCompactLayout(true, 10);
-        slider.setIndicatorHeight(12.f);
         if (!c.choices.isEmpty()) {
             configureValuePresentation([choices = c.choices](double v) {
                 return choices[roundToInt(v)];
@@ -152,19 +162,27 @@ public:
                     }
                 }
                 return {};
-            }, c.initial, 1, 1, {});
+            }, c.initial, 1, 1, c.help);
             return;
         }
         configureValuePresentation([unit = c.unit, step = c.step](double v) {
-            return String(v, step >= 1 ? 0 : step >= 0.1f ? 1 : 2) + unit;
+            if (step >= 1) {
+                return String(roundToInt(v)) + unit;
+            }
+            const auto number = String(v, step >= 0.1f ? 1 : 2).trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+            return (number == "-0" ? String("0") : number) + unit;
         }, [unit = c.unit](const String& text) {
             return parsePropertyNumber(text, unit);
-        }, c.initial, c.step, c.step, {});
+        }, c.initial, c.step, c.step, c.help);
     }
 
-    const int span;
-
 private:
+    void mouseUp(const MouseEvent& event) override {
+        if (event.mouseWasClicked() && event.mods.isLeftButtonDown()) {
+            value.showEditor();
+        }
+    }
+
     AudioProcessorValueTreeState::SliderAttachment attachment;
 };
 
@@ -225,12 +243,10 @@ public:
         addAndMakeVisible(name);
         previous.setBounds(0, 0, 26, 24);
         next.setBounds(26, 0, 26, 24);
-        name.setBounds(56, 0, 140, 24);
         name.setTitle("Preset menu");
         name.setComponentID("Preset menu");
         name.setMouseCursor(MouseCursor::PointingHandCursor);
         addAndMakeVisible(side);
-        side.setBounds(201, 0, 46, 24);
         refresh();
         previous.onClick = [this] { step(-1); };
         next.onClick = [this] { step(1); };
@@ -241,6 +257,12 @@ public:
                 refresh();
             }
         };
+    }
+
+    void resized() override {
+        auto row = getLocalBounds().withTrimmedLeft(next.getRight() + 4);
+        side.setBounds(row.removeFromRight(46));
+        name.setBounds(row.withTrimmedRight(5));
     }
 
     void refresh() {
@@ -360,6 +382,45 @@ private:
     ParameterAttachment attachment;
 };
 
+class OutputMeter final : public Component {
+public:
+    OutputMeter() {
+        setComponentID("outputMeter");
+        setInterceptsMouseClicks(false, false);
+    }
+
+    void update(float peak) {
+        const float next = jmax(-60.f, level - 1.5f, Decibels::gainToDecibels(peak));
+        if (next != level) {
+            level = next;
+            repaint();
+        }
+    }
+
+    void paint(Graphics& g) override {
+        const auto bounds = getLocalBounds();
+        const bool stacked = getHeight() == dialHeight;
+        const int x = stacked ? bounds.getCentreX() - 36 : 0;
+        if (stacked) {
+            g.setColour(Chrome::text);
+            g.setFont(Amaranth::headingFont(13.f));
+            g.drawText("Output", bounds.withHeight(16), Justification::centred);
+        }
+        for (int i = 0; i < 18; ++i) {
+            g.setColour(i < (level + 60.f) * 0.3f ? copper : Colour(0xff415261));
+            g.fillRect(x + i * 4, bounds.getCentreY() - 4, 3, 8);
+        }
+        g.setFont(FontOptions(CanvasChromeMetrics::labelFontSize));
+        g.setColour(level > 0 ? copper : Chrome::text);
+        g.drawText(level <= -60 ? "-inf dB" : String(level, 1) + " dB",
+                stacked ? bounds.withHeight(16).withY(bounds.getCentreY() + 7) : bounds.withTrimmedLeft(73),
+                stacked ? Justification::centred : Justification::centredRight);
+    }
+
+private:
+    float level = -60;
+};
+
 class Editor final : public AudioProcessorEditor, private Timer {
 public:
     explicit Editor(Processor& owner) :
@@ -368,10 +429,10 @@ public:
         ,   overlay(effect.createOverlay(*this))
         ,   presets(owner) {
         addAndMakeVisible(presets);
+        addAndMakeVisible(meter);
         if (overlay) {
             addAndMakeVisible(*overlay);
         }
-        int cells = 0;
         for (auto& c : effect.controls) {
             if (c.plotOnly) {
                 if (!c.choices.isEmpty()) {
@@ -379,19 +440,22 @@ public:
                 }
                 continue;
             }
-            auto* fader = (c.rotary ? knobs : faders).add(new Fader(*this, c, effect.state));
-            if (!c.rotary) {
-                cells += fader->span;
-            }
-            fader->slider.onValueChange = [this] { repaint(); };
+            auto* dial = dials.add(new Dial(*this, c, effect.state));
+            dial->slider.onValueChange = [this] { repaint(graph()); };
         }
-        const int rows = (cells + effect.columns - 1) / effect.columns;
-        setSize(effect.editorWidth(), faderTop() + rows * rowStride + 4);
+        const int rows = (dials.size() + effect.columns - 1) / effect.columns;
+        setSize(effect.editorWidth(), controlsTop() + rows * rowStride + 6);
         startTimerHz(24);
     }
 
     void resized() override {
-        presets.setBounds(getWidth() - 411, 10, 247, 24);
+        if (compact()) {
+            presets.setBounds(graph().getRight() - 210, 10, 210, 24);
+            meter.setBounds(dialBounds(dials.size()));
+        } else {
+            meter.setBounds(graph().getRight() - 137, 0, 137, 44);
+            presets.setBounds(meter.getX() - 256, 10, 247, 24);
+        }
         if (headerChoice) {
             constexpr int titleEnd = 88;
             headerChoice->layout({ titleEnd, 10, presets.getX() - 17 - titleEnd, 24 });
@@ -399,17 +463,8 @@ public:
         if (overlay) {
             overlay->setBounds(graph());
         }
-        for (int i = 0; i < knobs.size(); ++i) {
-            const int x = graph().getWidth() * i / knobs.size();
-            const int right = graph().getWidth() * (i + 1) / knobs.size();
-            knobs[i]->setBounds({ graph().getX() + x, controlsTop(), right - x, dialHeight });
-        }
-        const int stride = (graph().getWidth() + 16) / effect.columns;
-        int cell = 0;
-        for (auto* fader : faders) {
-            fader->setBounds({ graph().getX() + stride * (cell % effect.columns),
-                    faderTop() + rowStride * (cell / effect.columns), stride * fader->span - 16, rowStride });
-            cell += fader->span;
+        for (int i = 0; i < dials.size(); ++i) {
+            dials[i]->setBounds(dialBounds(effect.dialPosition(i)));
         }
     }
 
@@ -419,9 +474,7 @@ public:
         g.setFont(FontOptions(CanvasChromeMetrics::editorTitleFontSize, Font::bold));
         g.drawText(effect.getName(), 18, 0, 136, 44,
                 Justification::centredLeft);
-        g.setFont(FontOptions(CanvasChromeMetrics::labelFontSize));
-        drawOutput(g);
-        if (!g.clipRegionIntersects(graph())) {
+        if (compact() || !g.clipRegionIntersects(graph())) {
             return;
         }
         const auto bounds = graph().toFloat();
@@ -449,9 +502,20 @@ private:
         return { inset, CanvasChromeMetrics::fullEditorHeaderHeight, getWidth() - 2 * inset, effect.plotHeight() };
     }
 
-    int faderTop() const { return controlsTop() + (knobs.isEmpty() ? 0 : dialHeight + 12); }
+    bool compact() const { return effect.plotHeight() == 0; }
 
-    int controlsTop() const { return graph().getBottom() + 14; }
+    int controlsTop() const { return graph().getBottom() + (compact() ? 2 : 8); }
+
+    Rectangle<int> dialBounds(int slot) const {
+        const int columns = compact() ? dials.size() + 1 : effect.columns;
+        const int row = slot / columns;
+        const int col = slot % columns;
+        const int cells = compact() ? columns : jmin(columns, dials.size() - row * columns);
+        const int width = jmin(graph().getWidth(), cells * 144);
+        const int left = graph().getCentreX() - width / 2;
+        const int x = left + width * col / cells;
+        return { x, controlsTop() + row * rowStride, left + width * (col + 1) / cells - x, dialHeight };
+    }
 
     void timerCallback() override {
         presets.refresh();
@@ -459,33 +523,17 @@ private:
             revision = effect.revision();
             repaint();
         }
-        const float next = jmax(-60.f, level - 1.5f, Decibels::gainToDecibels(effect.peak.exchange(0)));
-        if (next != level) {
-            level = next;
-            repaint(getWidth() - 162, 0, 150, 44);
-        }
-    }
-
-    void drawOutput(Graphics& g) const {
-        Graphics::ScopedSaveState save(g);
-        g.setOrigin(getWidth() - 155, 0);
-        for (int i = 0; i < 18; ++i) {
-            g.setColour(i < (level + 60.f) * 0.3f ? copper : Colour(0xff415261));
-            g.fillRect(i * 4, 18, 3, 8);
-        }
-        g.setColour(level > 0 ? copper : Chrome::text);
-        g.drawText(level <= -60 ? "-inf dB" : String(level, 1) + " dB", 73, 0, 64, 44,
-                Justification::centredRight);
+        meter.update(effect.peak.exchange(0));
     }
 
     Processor& effect;
     std::unique_ptr<Component> overlay;
     PresetBar presets;
+    OutputMeter meter;
     std::unique_ptr<HeaderChoice> headerChoice;
-    OwnedArray<Fader> knobs;
-    OwnedArray<Fader> faders;
+    OwnedArray<Dial> dials;
     int revision {};
-    float level = -60;
+    TooltipWindow tooltips { this };
 };
 
 AudioProcessorEditor* Processor::createEditor() { return new Editor(*this); }

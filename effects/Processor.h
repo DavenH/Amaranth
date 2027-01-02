@@ -6,7 +6,7 @@ namespace Effects {
 
 using namespace juce;
 
-constexpr int sliderDragPixels = 150;
+constexpr int dialDragPixels = 120;
 
 struct Control {
     String id;
@@ -19,8 +19,8 @@ struct Control {
     float skew = 1.f;
     bool plotOnly {};
     StringArray choices;
-    int span = 1;
-    bool rotary {};
+    String caption;
+    String help;
 };
 
 struct Plot {
@@ -71,7 +71,8 @@ public:
     virtual int revision() const { return 0; }
     virtual void draw(const Plot&) {}
     virtual std::unique_ptr<Component> createOverlay(Component&) { return {}; }
-    virtual int editorWidth() const { return 680; }
+    virtual int editorWidth() const { return plotHeight() == 0 ? 388 : 680; }
+    virtual int dialPosition(int index) const { return index; }
     virtual int plotHeight() const { return 186; }
     const int columns;
     const std::vector<Control> controls;

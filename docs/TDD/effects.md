@@ -345,7 +345,7 @@ Keep the first pass and existing presets unchanged at zero feedback.
 Give each tap independent history. Mix pairs of delayed voices across
 channels with orthogonal transforms, damp the highs on every pass and
 limit the return gain to 75%. Inject the dry signal only through the
-existing attack protection and low cut. Apply Wet level and Mono body
+existing attack protection and low cut. Apply Wet level and Center level
 after the loop so neither control changes its decay. Check decay at the
 maximum setting, repeatable reset, arbitrary host blocks and the mono
 sum. Compare identical inputs and modulation settings in Strata.
@@ -400,7 +400,7 @@ processor computes the next lag and interpolates toward it. Both that
 countdown and the delay history continue across host calls.
 
 For the 48 kHz five-second listening test, sample the trajectory every
-32 frames with Rate 0.19 Hz and Drift 3.8 ms. Convert delay change to
+32 frames with Rate 0.19 Hz and Depth 3.8 ms. Convert delay change to
 cents using 1200 log₂(1 − Δdelay/Δtime), in matching units. The range
 describes individual first-pass voices before the feedback mix.
 
@@ -469,9 +469,8 @@ ReverbEditorTest replays off-grid impulses separated by a full tail.
 
 ## Compact stereo inserts
 
-Implemented. Use the shared Processor, host state, A/B, meter and preset header. Keep the
-680 px editor width and one 46 px row of equal-width property sliders. Omit
-the graph for these direct edits. Gain and Pan return to unity and centre.
+Implemented. Use the shared Processor, host state, A/B, meter and preset header.
+Omit the graph for these direct edits. Gain and Pan return to unity and centre.
 Use Strata's stereoGain in lib for both clients, removing the private copy.
 Smooth the insert's channel gains independently of track state.
 
@@ -481,3 +480,31 @@ their values independently. Both use a linear wet mix. Carry phase and held
 samples across arbitrary host blocks, clear them on reset and allocate only
 during preparation. Verify audible endpoints, intermediate mixes, automation,
 block boundaries, state recall and editor input in the built targets.
+
+## Unified rotary controls
+
+Implemented. Share Cycle 2's dial painter and VerticalDialDrag in lib for
+Gain, MIDI and the effects. Keep the effects' 120 px throw and 10× Shift
+precision, including changes mid-drag. Preserve host gesture boundaries,
+double-click reset, arrow steps, Return and inline numeric entry.
+Centre the readout inside a 58 px dial using the short pointer from
+Cycle 2's audition controls. The number stays draggable. Clicking the
+caption opens a wider entry field for precise edits. Keep segmented
+choices and direct graph editing. Remove the fader layout, knob opt-in
+and span metadata. Retain parameter order in the
+host while placing EQ bands in columns and grouping Maximizer by band.
+The three graphless inserts use a 388 × 130 window with presets and A/B
+in the header and the output meter beside the knobs. The other six keep
+the meter in the header and preserve the plots' editing space. Meter
+repaints use the bounds of the meter component in either layout.
+
+The shared property row still owns unit placement and editing. Keep the
+rotary layout beside the linear one so both use the same value parser,
+host gestures and inline editor. The effects editor owns knob placement.
+Its visual order is independent of the parameter list. Editor tests cover
+all nine effects, range limits, host updates, recall and live Shift changes.
+
+In Chorus, pair Feedback with Damping and end the row with Center level
+and Wet level. Use the same names in automation lists, retaining IDs and
+ranges. Explain the feedback filter, note-onset ducking and mono sum on
+hover. The audio paths and presets remain unchanged.

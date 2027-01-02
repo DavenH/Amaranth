@@ -6,6 +6,8 @@
 #include <optional>
 #include <vector>
 
+#include "VerticalDialDrag.h"
+
 namespace Amaranth::Properties {
 
 namespace PropertyControlMetrics {
@@ -159,6 +161,7 @@ public:
     float getTrackEndInset() const { return trackEndInset; }
     juce::Rectangle<float> visibleTrackBounds() const;
     void mouseDown(const juce::MouseEvent& event) override;
+    void mouseDrag(const juce::MouseEvent& event) override;
     void focusGained(juce::Component::FocusChangeType cause) override;
     bool keyPressed(const juce::KeyPress& key) override;
     double snapValue(double attemptedValue, DragMode dragMode) override;
@@ -168,6 +171,7 @@ private:
     void applyKeyboardStep(double amount);
 
     int dragPixels {};
+    VerticalDialDrag dialDrag;
     double ordinaryKeyboardStep { 0.01 };
     double fineKeyboardStep { 0.001 };
     KeyboardStepper keyboardStepper;

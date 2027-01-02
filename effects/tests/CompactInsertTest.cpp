@@ -90,10 +90,10 @@ static bool crush(Processor& effect) {
     return true;
 }
 
-static void dragRight(Component& target, Point<float> start) {
+static void dragUp(Component& target, Point<float> start) {
     const auto now = Time::getCurrentTime();
     auto event = [&](int offset, int buttons) {
-        return MouseEvent(Desktop::getInstance().getMainMouseSource(), start.translated(offset, 0),
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), start.translated(0, -offset),
                 ModifierKeys(buttons), 1, 0, 0, 0, 0, &target, &target, now, start, now, 1, offset != 0);
     };
     target.mouseDown(event(0, ModifierKeys::leftButtonModifier));
@@ -119,13 +119,14 @@ static bool controls(Processor& effect, const File& folder) {
     editor->setVisible(true);
     capture(*editor, folder, effect.getName());
     const auto grab = [&](int i) {
-        return Point<int>(editor->getWidth() * (2 * i + 1) / (2 * effect.columns), editor->getHeight() - 19);
+        return Point<int>(18 + (editor->getWidth() - 36) * (2 * i + 1) / (2 * (effect.columns + 1)), editor->getHeight() - 39);
     };
     for (int i = 0; i < effect.columns; ++i) {
         const auto point = grab(i);
         auto* slider = dynamic_cast<Amaranth::Properties::PrecisionSlider*>(editor->getComponentAt(point));
         auto* param = effect.state.getParameter(effect.controls[i].id);
-        if (!slider || slider->getName() != effect.controls[i].name || !param->isAutomatable()) {
+        if (!slider || slider->getSliderStyle() != Slider::RotaryVerticalDrag
+                || slider->getName() != effect.controls[i].name || !param->isAutomatable()) {
             return false;
         }
         const float initial = param->getValue();
@@ -138,7 +139,7 @@ static bool controls(Processor& effect, const File& folder) {
     for (int i = 0; i < effect.columns; ++i) {
         const auto point = grab(i);
         auto* target = editor->getComponentAt(point);
-        dragRight(*target, target->getLocalPoint(editor.get(), point.toFloat()));
+        dragUp(*target, target->getLocalPoint(editor.get(), point.toFloat()));
         if (effect.state.getParameter(effect.controls[i].id)->getValue() < 0.9999f) {
             return false;
         }

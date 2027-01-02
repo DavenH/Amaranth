@@ -21,12 +21,14 @@ public:
         editor.addChildComponent(sharpness);
         editor.addChildComponent(label);
         sharpness.setName("Sharpness");
-        sharpness.setIndicatorHeight(12);
-        sharpness.setRelativeDragDistance(sliderDragPixels);
+        sharpness.setSliderStyle(Slider::RotaryVerticalDrag);
+        sharpness.setMouseCursor(MouseCursor::UpDownResizeCursor);
+        sharpness.setRelativeDragDistance(dialDragPixels);
         sharpness.setDoubleClickReturnValue(true, TailMesh::defaultSharpness);
         stylePropertyLabel(label, "Sharpness");
-        label.setBounds(264, 10, 102, 24);
-        sharpness.setBounds(368, 7, 164, 30);
+        label.setBounds(300, 10, 102, 24);
+        label.setJustificationType(Justification::centredLeft);
+        sharpness.setBounds(261, 4, 36, 36);
         sharpness.onValueChange = [this] {
             auto mesh = snapshot();
             mesh.slices[selected].points[focus].sharpness = (float) sharpness.getValue();

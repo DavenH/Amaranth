@@ -8,6 +8,20 @@ int main() {
     auto& effect = dynamic_cast<Processor&>(*processor);
     std::unique_ptr<AudioProcessorEditor> editor(processor->createEditor());
     editor->setVisible(true);
+    // The signed dB labels must clear the clipping edge of the plot.
+    const auto margin = editor->createComponentSnapshot({ 18, 44, 38, 174 });
+    Rectangle<int> ink;
+    for (int y = 0; y < margin.getHeight(); ++y) {
+        for (int x = 0; x < margin.getWidth(); ++x) {
+            if (margin.getPixelAt(x, y).getRed() > 80) {
+                ink = ink.getUnion({ x, y, 1, 1 });
+            }
+        }
+    }
+    if (ink.isEmpty() || std::abs(ink.getCentreX() - margin.getWidth() / 2) > 2) {
+        std::cerr << "dB ink " << ink.toString() << " in " << margin.getBounds().toString() << std::endl;
+        return 5;
+    }
     auto value = [&](int i) { return effect.state.getRawParameterValue(effect.controls[i].id)->load(); };
     for (int i = 0; i < 5; ++i) {
         const float hz = value(3 * i);

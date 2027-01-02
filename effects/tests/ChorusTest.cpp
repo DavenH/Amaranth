@@ -173,7 +173,7 @@ static bool checkFeedback(Effects::Processor& effect, double rate) {
     };
     const auto bright = impulse(1);
     const auto dark = impulse(0);
-    // With Mono body at unity there is no direct crosstalk. The first
+    // With Center level at unity there is no direct crosstalk. The first
     // crossing from left to right travels through 9.5 and 14.25 ms taps.
     const int start = roundToInt(rate * 0.023);
     const int width = roundToInt(rate * 0.002);
@@ -270,8 +270,19 @@ static void drag(Component& target, Point<float> delta, int modifiers = 0) {
 }
 
 static bool checkDial(Effects::Processor& effect, Component& editor) {
-    auto* dial = dynamic_cast<Slider*>(editor.getComponentAt(297, 313));
-    if (!dial || dial->getName() != "Detune step" || dial->getSliderStyle() != Slider::RotaryVerticalDrag) {
+    auto* dial = dynamic_cast<Slider*>(editor.getComponentAt(230, 327));
+    if (!dial || dial->getName() != "Detune" || dial->getSliderStyle() != Slider::RotaryVerticalDrag) {
+        return false;
+    }
+    auto* damping = dynamic_cast<Slider*>(editor.getComponentAt(570, 327));
+    if (!damping || damping->getName() != "Damping" || !damping->getTooltip().contains("Feedback")) {
+        return false;
+    }
+    auto* wet = effect.state.getParameter("level");
+    const float wetBefore = wet->getValue();
+    drag(*damping, { 0, -120 });
+    if (effect.state.getParameter("damping")->getValue() != 1
+            || wet->getValue() != wetBefore) {
         return false;
     }
     auto* detune = effect.state.getParameter("detune");

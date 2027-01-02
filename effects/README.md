@@ -1,9 +1,10 @@
 # Amaranth Effects
 
-Nine stereo VST3 inserts share a compact editor. Drag knobs vertically and
-sliders horizontally. Hold Shift before dragging for ten times finer adjustment.
-Arrow keys step a focused control. Return edits its number. Double-click a
-knob or slider to restore the default.
+Nine stereo VST3 inserts share Cycle 2's rotary controls. Drag up to increase
+a value or down to decrease it. Hold Shift at any point during a drag for
+ten times finer adjustment. Arrow keys step a focused knob. Press Return
+or click the name above a knob to type a value. Double-click a knob to
+restore the marked default.
 
 - **Balance** trims or boosts gain separately from the track fader. The range
   runs from mute at −96 dB to +12 dB. Pan attenuates the opposite channel.
@@ -62,31 +63,32 @@ reduces the gain per voice by 3 dB to keep the blend approximately even.
 
 The graph previews six seconds of delay movement from the start of the
 effect. Gold lines read the left input and teal lines the right. Drag horizontally
-for Rate and vertically for Drift. Steeper slopes give larger pitch changes.
+for Rate and vertically for Depth. Steeper slopes give larger pitch changes.
 The centre delays stay between 9.5 and 24.5 ms. Each voice reads from
 continuous history. Shortening the delay raises its pitch until the motion
 reverses. Lengthening the delay lowers its pitch and restores that history.
 
-Detune step sets the extra pitch separation in cents. At a step of 6 ct,
+Detune sets the extra pitch separation in cents. At a step of 6 ct,
 the first pair on each side adds about ±6 cents, the second ±12, the
 third ±18 and the fourth ±24. Each pair glides through a reversal before
-it runs out of delay. Rate and Drift still contribute their own pitch
+it runs out of delay. Rate and Depth still contribute their own pitch
 movement. A zero step restores the original motion. Slow Ensemble and
 Dense Ensemble use 6 ct. Velvet Swell uses 8 ct. To soften the beating
 on sustained notes, try 2–3 ct with 20% feedback. Rate controls the base
 drift. The extra detuned pairs reverse independently of Rate.
 
 Feedback sends each voice through two moving delays on the opposite
-channel. Loop high cut softens the highs each time around. Start with Slow
-Ensemble and switch to Dense Ensemble to hear 58% feedback at the same
-settings. Velvet Swell goes further with 73% feedback and a 3.4 kHz loop
+channel. Lower Damping to soften the highs on each repeat. At zero feedback,
+Damping has no effect. Start with Slow Ensemble and switch to Dense
+Ensemble to hear 58% feedback at the same settings. Velvet Swell goes further with 73% feedback and a 3.4 kHz loop
 filter. At high settings listen for ringing on sustained notes.
 
 Wet level adds to the original signal, so leave headroom. Low cut keeps
-bass out of the extra voices. Attack protect turns down the send at the
-start of a note, before its transient reaches the delay lines.
+bass out of the extra voices. Raise Ducking to keep the start of each note clear.
+It reduces the amount of each attack sent to the chorus and leaves the
+dry signal alone.
 
-Mono body controls how much of the average of the delayed channels returns
+Center level controls how much of the average of the delayed channels returns
 to both speakers. At zero only the stereo difference remains, so folding
 the result to mono gives the original signal. Raise it for thickness on a
 single speaker. Some comb filtering is possible as the voices reinforce or
@@ -94,7 +96,7 @@ cancel the dry signal. Try A/B in mono as well as stereo.
 
 ## Editing Distortion
 
-![Guitar Cabinet waveshaper and impulse response in Strata](images/distortion.png)
+![Guitar Cabinet waveshaper and impulse response](images/distortion.png)
 
 - The S curve and impulse icons toggle the two stages. An amber underline
   means active. Swap their order with the arrows between them. The gauge
@@ -126,7 +128,8 @@ cancel the dry signal. Try A/B in mono as well as stereo.
 ## Editing the maximizer
 
 Each graph shows input dB horizontally and output dB vertically, before the
-final limiter. Its orange points share parameters with the sliders below.
+final limiter. The three knobs under each graph set that band’s threshold,
+ratio and makeup gain. The bottom row controls all three bands.
 
 - Drag the middle orange point horizontally to set threshold.
 - Drag the lower line up or down for makeup gain, or the right point for ratio.
@@ -173,7 +176,7 @@ between waveform density and the spectrogram.
 - Drag a lower point horizontally for frequency and vertically for gain
   (±18 dB). The two outer frequencies stay at 31.25 Hz and 16 kHz.
 - Drag the curve near a point to change its sharpness. You can also
-  Option-drag the point, use the scroll wheel or use the Sharpness slider.
+  Option-drag the point, use the scroll wheel or use the Sharpness knob.
 - Click empty space to add a frequency point. Right-click an interior
   point to delete it or an endpoint to reset its gain and sharpness.
   Adding or deleting a point changes the mesh topology across all slices.
