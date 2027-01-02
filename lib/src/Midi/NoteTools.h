@@ -36,6 +36,8 @@ public:
     void hidePreview();
 
     static bool contains(const NoteExpression&, juce::Rectangle<float>, juce::Point<float>);
+    static juce::Range<float> pitchOffsets(const NoteCurve&);
+    static juce::Path pitchRibbon(const NoteCurve&, juce::Rectangle<float> row);
     static juce::Rectangle<float> extent(const NoteExpression&, juce::Rectangle<float>);
 
 private:

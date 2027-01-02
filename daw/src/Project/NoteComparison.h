@@ -16,6 +16,7 @@ struct NoteComparison {
         bool velocityChanged = false;
         int otherPitch = -1;
         Amaranth::NoteExpression expression;
+        bool pitchCurveChanged = false;
     };
     struct Passage {
         int firstBar;

@@ -1623,6 +1623,101 @@ TEST_CASE_METHOD(HistoryFixture, "History tips follow clipped cells as the sideb
     REQUIRE(hover(245.f).isEmpty());
 }
 
+TEST_CASE("Pitch curve summaries distinguish clearing bends from other expression and mixed edits",
+        "[daw][history][expression]") {
+    Phrase phrase;
+    phrase.notes = { { 64, 90, 0., 1., "a" } };
+    auto& shape = phrase.notes[0].expression;
+    shape.points = { { 0.f, 0.f, {} }, { 1.f, 1.f, {} } };
+    const var bent = events(phrase)["notes"];
+    shape.points.clear();
+    const auto cleared = NoteComparison::summarize(bent, events(phrase)["notes"]);
+    REQUIRE(cleared.field == "pitchCurve");
+    REQUIRE((int) cleared.after == 64);
+    shape.modulation[1].points = { { 0.f, 0.f, {} }, { 1.f, .5f, {} } };
+    const var modulated = events(phrase)["notes"];
+    REQUIRE(NoteComparison::summarize(bent, modulated).field.isEmpty());
+    shape.modulation[1].points.back().pitch = .8f;
+    REQUIRE(NoteComparison::summarize(modulated, events(phrase)["notes"]).field.isEmpty());
+}
+
+TEST_CASE_METHOD(HistoryFixture, "Pitch curve edits show the note and both contours on one scale",
+        "[daw][history][ui][expression]") {
+    TemporaryFile theme(".theme");
+    const bool light = GENERATE(false, true);
+    REQUIRE(theme.getFile().replaceWithText(light ? "Mesa" : "Fold"));
+    run(object({ { "type", "addTrack" }, { "trackId", "bells" }, { "name", "Bells" } }));
+    Phrase phrase;
+    phrase.tempoBpm = 120;
+    phrase.notes = { { 64, 90, 0., 4., "a" }, { 50, 88, 0., 4., "b" } };
+    run(object({ { "type", "createClip" }, { "trackId", "bells" }, { "clipId", "part" }, { "name", "Pattern 3" },
+            { "startBeat", 0 }, { "lengthBeats", 32 }, { "notes", events(phrase)["notes"] } }));
+    auto& shape = phrase.notes[0].expression;
+    shape.range = 12;
+    shape.points = { { 0.f, 0.f, { { .75, .1 }, .12 } }, { .7f, 6.f, { { .3, .9 }, .12 } }, { 1.f, 0.f, {} } };
+    const auto apply = [&] {
+        run(object({ { "type", "setNotes" }, { "clipId", "part" }, { "notes", events(phrase)["notes"] } }));
+    };
+    apply();
+    shape.points[1].pitch = -4.f;
+    apply();
+    Workspace window(session, theme.getFile().withFileExtension("txt"));
+    window.setSize(1240, 780);
+    window.setVisible(true);
+    REQUIRE(window.keyPressed(KeyPress('H', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)));
+    NoteReview* panel = nullptr;
+    for (auto* child : window.getChildren()) {
+        if (auto* review = dynamic_cast<NoteReview*>(child)) {
+            panel = review;
+        }
+    }
+    REQUIRE(panel);
+    auto* history = dynamic_cast<EditHistory*>(panel->findChildWithID("history"));
+    REQUIRE(history);
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+        File output(path.replace(".png", light ? "-curve-mesa.png" : "-curve.png"));
+        output.deleteFile();
+        FileOutputStream out(output);
+        const auto capture = panel->createComponentSnapshot(panel->getLocalBounds(), true, 2.f);
+        REQUIRE(PNGImageFormat().writeImageToStream(capture, out));
+    }
+    const Theme palette(light);
+    for (bool firstBend : { false, true }) {
+        if (firstBend) {
+            REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
+        }
+        const auto& point = history->target(false).point;
+        REQUIRE(point.caption() == "Edit pitch curve");
+        REQUIRE(point.changeFrom(point) == "E3");
+        const auto image = panel->createComponentSnapshot(history->details().withTrimmedTop(36));
+        const auto extent = [&](Colour colour) {
+            Rectangle<int> pixels;
+            for (int x = 90; x < image.getWidth(); ++x) {
+                for (int y = 0; y < image.getHeight(); ++y) {
+                    const auto pixel = image.getPixelAt(x, y);
+                    if (std::abs(pixel.getRed() - colour.getRed()) < 18
+                            && std::abs(pixel.getGreen() - colour.getGreen()) < 18
+                            && std::abs(pixel.getBlue() - colour.getBlue()) < 18) {
+                        pixels = pixels.getUnion({ x, y, 1, 1 });
+                    }
+                }
+            }
+            return pixels;
+        };
+        const auto before = extent(palette.copper);
+        const auto after = extent(palette.master);
+        REQUIRE_FALSE(before.isEmpty());
+        REQUIRE(after.getHeight() > 35);
+        if (firstBend) {
+            REQUIRE(before.getHeight() < 25);
+            REQUIRE(after.getY() < before.getY());
+        } else {
+            REQUIRE(before.getHeight() > 35);
+            REQUIRE(before.getY() < after.getY());
+        }
+    }
+}
+
 TEST_CASE_METHOD(HistoryFixture, "Dense history passages retain vertical space and navigation in the sidebar",
         "[daw][history][ui][dense]") {
     TemporaryFile theme(".theme");

@@ -108,7 +108,9 @@ static void describeNotes(HistoryTimeline::Point& point, const var& change) {
     const int count = change["count"];
     point.kind = "Clip";
     point.event = change["event"];
-    if (field == "add" || field == "remove") {
+    if (field == "pitchCurve") {
+        point.action = count == 1 ? "Edit pitch curve" : "Edit pitch curves";
+    } else if (field == "add" || field == "remove") {
         point.action = String(field == "add" ? "Add note" : "Remove note") + (count == 1 ? "" : "s");
     } else {
         point.action = field == "pitch" ? "Edit note pitch" : field == "velocity" ? "Set velocity" : "Edit notes";

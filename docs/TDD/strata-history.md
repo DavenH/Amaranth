@@ -341,14 +341,18 @@ checkpoint landmarks distinct. Show the branch beside the inspected subject.
 Keep separate cues for the inspected row, live position and run disclosure.
 
 Use event identity during the existing journal review pass to distinguish
-pitch, velocity, additions and removals. Cache only the summary. Do not pair
+pitch, pitch curves, velocity, additions and removals. Name the affected note
+for a single pitch curve edit. Cache only the summary. Do not pair
 unrelated pitches in collapsed runs. Retain the selected comparison and
 the two navigation arrows. Move variation creation, selective MIDI restore
 and alternative path navigation into the menu beside Return here.
 Keep Undo and Redo bound to the live score and Audition in the footer.
 
 Draw both note states together, with a dashed ghost for Before and solid
-fill for After. The legend in the ruler and the captions above paired
+fill for After. Use the piano roll’s pitch contours for both states, including
+a flat note when adding or clearing a bend. Fit both to the same semitone
+scale and draw the ghost last so overlapping edges remain visible.
+The legend in the ruler and the captions above paired
 control previews become selectors during audition. Keep the preview stable
 when switching sides. Use the original dial mapping for rotary controls.
 Record continuous hosted parameters during capture. Show their normalized

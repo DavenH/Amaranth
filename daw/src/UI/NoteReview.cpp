@@ -1,5 +1,6 @@
 #include <algorithm>
 
+#include "Midi/NoteTools.h"
 #include "Midi/PlaybackCursor.h"
 #include "UI/MidiTransferView.h"
 #include "UI/NoteReview.h"
@@ -7,6 +8,7 @@
 namespace Daw {
 
 using namespace juce;
+using Amaranth::NoteTools;
 using Amaranth::PianoRollGrid;
 using Amaranth::PianoRollNote;
 using Side = NoteComparison::Side;
@@ -18,14 +20,20 @@ NoteReview::Tab::Tab(const Theme& theme, int number, const String& title) :
     setTooltip(title + "\t" + String(index + 1));
 }
 
-static void ghostNote(Graphics& g, Rectangle<float> box, Colour colour) {
-    PianoRollNote { box }.fill(g, colour.withAlpha(.2f));
+static void ghostNote(Graphics& g, const Path& edge, Colour colour) {
+    g.setColour(colour.withAlpha(.2f));
+    g.fillPath(edge);
     g.setColour(colour);
-    Path edge, dashed;
-    edge.addRoundedRectangle(box.reduced(.5f), 2.f);
+    Path dashed;
     constexpr float pattern[] { 4.f, 2.f };
     PathStrokeType(1.f).createDashedStroke(dashed, edge, pattern, 2);
     g.fillPath(dashed);
+}
+
+static void ghostNote(Graphics& g, Rectangle<float> box, Colour colour) {
+    Path edge;
+    edge.addRoundedRectangle(box.reduced(.5f), 2.f);
+    ghostNote(g, edge, colour);
 }
 
 void NoteReview::Tab::paintButton(Graphics& g, bool over, bool down) {
@@ -485,8 +493,8 @@ void NoteReview::mouseMove(const MouseEvent& event) {
             return;
         }
     }
-    for (const auto& [bounds, text] : hints) {
-        if (bounds.contains(event.getPosition())) {
+    for (const auto& [bounds, text, contour] : hints) {
+        if (bounds.contains(event.getPosition()) && (contour.isEmpty() || contour.contains(event.position))) {
             hovered = bounds;
             setTooltip(text);
             return;
@@ -665,6 +673,17 @@ static void paintNote(Graphics& g, const Theme& palette, const NoteComparison::M
     }
 }
 
+static void paintCurve(Graphics& g, const Theme& palette, Side side, const Path& ribbon) {
+    if (side == Side::Current) {
+        ghostNote(g, ribbon, palette.copper);
+        return;
+    }
+    g.setColour(side == Side::Shared ? palette.mutedText.withAlpha(.77f) : palette.master);
+    g.fillPath(ribbon);
+    g.setColour(palette.mesa ? palette.text.withAlpha(.8f) : palette.canvasBackground);
+    g.strokePath(ribbon, PathStrokeType(1.f, PathStrokeType::curved));
+}
+
 void NoteReview::paintGrid(Graphics& g, const Passage& page) {
     // Keep the axes fixed across all three views, including entirely added or removed passages.
     SortedSet<int> changed;
@@ -672,6 +691,11 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
     for (const auto& mark : page.marks) {
         lowest = jmin(lowest, mark.pitch);
         highest = jmax(highest, mark.pitch);
+        if (history && !mark.expression.empty()) {
+            const auto offsets = NoteTools::pitchOffsets(mark.expression);
+            lowest = jmin(lowest, mark.pitch + (int) std::floor(offsets.getStart()));
+            highest = jmax(highest, mark.pitch + (int) std::ceil(offsets.getEnd()));
+        }
         // A move and a pitch decision can combine across distant passages.
         if (transferRoll && mark.otherPitch >= 0) {
             lowest = jmin(lowest, mark.otherPitch);
@@ -711,7 +735,8 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
     Graphics::ScopedSaveState notes(g);
     g.reduceClipRegion(grid);
     const int display = history ? 1 : view;
-    for (auto side : { Side::Shared, Side::Current, Side::Incoming }) {
+    // Paint ghosts last so a small bend remains visible where the contours coincide.
+    for (auto side : { Side::Shared, history ? Side::Incoming : Side::Current, history ? Side::Current : Side::Incoming }) {
         if ((display == 0 && side == Side::Incoming) || (!transferRoll && display == 2 && side == Side::Current)) {
             continue;
         }
@@ -720,14 +745,25 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
                 continue;
             }
             auto lane = roll.pitchRow(mark.pitch);
-            if (display == 1 && side != Side::Shared && overlapsOtherSide(mark, page)) {
+            const bool curve = history && (mark.pitchCurveChanged || (!mark.expression.empty() && !mark.velocityChanged));
+            if (!curve && display == 1 && side != Side::Shared && overlapsOtherSide(mark, page)) {
                 const auto half = lane.getHeight() * .5f;
                 lane = side == Side::Current ? lane.withTrimmedBottom(half) : lane.withTrimmedTop(half);
             }
             const auto left = grid.getX() + (float) (mark.beat - 4. * page.firstBar) * unit;
             const auto width = jmax(3.f, (float) mark.duration * unit - 1.f);
-            const auto box = lane.withX(left).withWidth(width).reduced(0.f, jmin(1.5f, lane.getHeight() * .075f))
-                    .getIntersection(roll.grid);
+            const auto row = lane.withX(left).withWidth(width);
+            const auto pitch = MidiMessage::getMidiNoteName(mark.pitch, true, true, 3);
+            const auto text = pitch + "   Velocity " + String(mark.velocity)
+                    + "   Length " + String(mark.duration, 3) + " beats";
+            if (curve) {
+                auto contour = NoteTools::pitchRibbon(mark.expression, row);
+                paintCurve(g, palette, side, contour);
+                const auto bounds = contour.getBounds().getSmallestIntegerContainer().getIntersection(grid);
+                hints.push_back({ bounds, text, std::move(contour) });
+                continue;
+            }
+            const auto box = row.reduced(0.f, jmin(1.5f, lane.getHeight() * .075f)).getIntersection(roll.grid);
             if (box.isEmpty()) {
                 continue;
             }
@@ -736,9 +772,7 @@ void NoteReview::paintGrid(Graphics& g, const Passage& page) {
                 transferRoll->addHit(mark, box.getSmallestIntegerContainer());
             }
             paintNote(g, palette, mark, box, selectable && transferRoll->muted(mark), history != nullptr);
-            const auto pitch = MidiMessage::getMidiNoteName(mark.pitch, true, true, 3);
-            hints.emplace_back(box.getSmallestIntegerContainer(), pitch + "   Velocity " + String(mark.velocity)
-                    + "   Length " + String(mark.duration, 3) + " beats");
+            hints.push_back({ box.getSmallestIntegerContainer(), text, {} });
         }
     }
 }

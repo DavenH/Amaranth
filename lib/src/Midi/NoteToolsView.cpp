@@ -208,9 +208,9 @@ bool NoteTools::contains(const NoteExpression& shape, Area area, Point p) {
     return area.translated(0.f, -area.getHeight() * shape.pitchAt(shape.source(fraction))).contains(p);
 }
 
-NoteTools::Area NoteTools::extent(const NoteExpression& shape, Area area) {
+Range<float> NoteTools::pitchOffsets(const NoteCurve& shape) {
     if (shape.empty()) {
-        return area;
+        return {};
     }
     auto low = shape.pitchAt(shape.start);
     auto high = low;
@@ -224,7 +224,13 @@ NoteTools::Area NoteTools::extent(const NoteExpression& shape, Area area) {
             include(knot.pitch);
         }
     }
-    return area.translated(0.f, -area.getHeight() * high).withHeight(area.getHeight() * (1.f + high - low));
+    return { low, high };
+}
+
+NoteTools::Area NoteTools::extent(const NoteExpression& shape, Area area) {
+    const auto offsets = pitchOffsets(shape);
+    return area.translated(0.f, -area.getHeight() * offsets.getEnd())
+            .withHeight(area.getHeight() * (1.f + offsets.getLength()));
 }
 
 NoteTools::Area NoteTools::group() const {
@@ -248,12 +254,12 @@ NoteTools::Area NoteTools::grip() const {
             jmax(bounds.getY() - 7.f, grid.getY() + 7.f) });
 }
 
-void NoteTools::paintExpression(Graphics& g, const PresetMidiNote& n, Area area, bool selected, bool ghost) const {
-    if (!g.clipRegionIntersects(extent(n.expression, area).expanded(1.f).getSmallestIntegerContainer())) {
-        return;
+Path NoteTools::pitchRibbon(const NoteCurve& shape, Area area) {
+    Path ribbon;
+    if (shape.empty()) {
+        ribbon.addRoundedRectangle(area.reduced(0.f, .5f), 2.f);
+        return ribbon;
     }
-    const auto& palette = editor.palette;
-    const auto& shape = n.expression;
     const float half = jmax(.5f, (area.getHeight() - 1.f) * .5f);
     Path line;
     for (size_t i = 1; i < shape.points.size(); ++i) {
@@ -276,7 +282,6 @@ void NoteTools::paintExpression(Graphics& g, const PresetMidiNote& n, Area area,
         }
     }
     // Translate the same polyline vertically so even steep glides keep a full row.
-    Path ribbon;
     ribbon.addPath(line, AffineTransform::translation(0.f, -half));
     std::vector<Point> lower;
     for (Path::Iterator it(line); it.next();) {
@@ -286,6 +291,15 @@ void NoteTools::paintExpression(Graphics& g, const PresetMidiNote& n, Area area,
         ribbon.lineTo(*it);
     }
     ribbon.closeSubPath();
+    return ribbon;
+}
+
+void NoteTools::paintExpression(Graphics& g, const PresetMidiNote& n, Area area, bool selected, bool ghost) const {
+    if (!g.clipRegionIntersects(extent(n.expression, area).expanded(1.f).getSmallestIntegerContainer())) {
+        return;
+    }
+    const auto& palette = editor.palette;
+    const auto ribbon = pitchRibbon(n.expression, area);
     const bool focus = expressionMode() && editor.selectedNote >= 0 && &editor.sequence.notes[editor.selectedNote] == &n;
     const auto tint = focus ? palette.patternAutomation : editor.noteTint(n.pitch);
     const float alpha = expressionMode() && !focus ? (selected ? .75f : .36f) : ghost ? .38f : selected ? 1.f : .9f;

@@ -93,7 +93,12 @@ private:
     int passage = 0;
     int view = 1;
     float cursor = -1.f;
-    std::vector<std::pair<Area, juce::String>> hints;
+    struct Hint {
+        Area bounds;
+        juce::String text;
+        juce::Path contour;
+    };
+    std::vector<Hint> hints;
 };
 
 }
