@@ -277,7 +277,38 @@ These exclude graph, rasterization, forward FFT and scheduling costs.
 | 256 | 0.493 / 0.514 | 0.762 / 0.801 | 1.351 / 1.509 |
 | 512 | 1.212 / 1.331 | 1.573 / 1.654 | 1.775 / 1.902 |
 
-Prototype the double frame with 16 taps first. At 256 samples the jump
+### Filter window and pitch follow-up
+
+On the same M3 Pro, doubling the frame with 16 taps took 0.586 µs
+per interval at base size 128. Doubling with 24 taps took 0.757 µs
+and quadrupling with 24 taps took 1.686 µs. The Hermite reference was
+0.434 µs. At base sizes 256 and 512 respectively, double/16 took 1.426
+and 1.837 µs while quadruple/24 took 2.100 and 2.724 µs.
+
+Doubling leaves the original positive bins at or below 0.25 cycles per
+table sample. Search Kaiser window beta for low worst-case complex
+response error over that band, then precompute the normalized rows.
+The single-precision lookup loop is unchanged. At 16 taps the Blackman
+and Kaiser reads measured 2.53 and 2.54 ns/sample in the same run.
+
+| Frame and window | H27 dBc | H42 dBc | H58 dBc |
+| --- | ---: | ---: | ---: |
+| Quadruple, 24 taps, Blackman | −92.6 | −102.1 | −91.1 |
+| Double, 16 taps, Kaiser β 12.5 | −130.3 | −119.4 | −120.2 |
+| Double, 24 taps, Kaiser β 18.8 | −144.3 | −142.9 | −140.5 |
+
+Each lane advances a double-precision phase by its instantaneous frequency
+divided by sample rate. Only the fractional position between adjacent
+table samples selects the two filter rows to interpolate. For a one-second
+±200-cent sinusoidal bend around G4, test H42 at −6 and +6 cents detune
+against an analytic sine at the same phase. Total RMS error relative to
+the sine was −115.2 and −115.3 dB with double/16 Kaiser. In a separate
+double-precision accumulation model, interpolating float coefficient rows
+gave −140.5 dB error relative to evaluating that kernel directly. Nearest
+row selection gave −70.7 dB. These probes exclude the changing spectrum,
+frame transitions and output band limiting of a live patch.
+
+Prototype the double frame with 16 Kaiser taps first. At 256 samples the jump
 to a 512-point transform is expensive. For sparse spectra test keeping
 the base size with 24 taps when the highest possible active bin is at
 most one third of the frame length. Use a stable bound across a note to
