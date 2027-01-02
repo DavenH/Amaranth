@@ -46,15 +46,15 @@ void ExpressionLane::paintTrace(Graphics& g, Trace trace, bool active) const {
             g.setColour(editor.palette.canvasBackground.withAlpha(.65f));
             g.strokePath(line, PathStrokeType(4.f));
         }
-        const float secondary = note == primary() ? .72f : .49f;
+        const float secondary = note == primary() ? .72f : .43f;
         const bool compact = bounds.getHeight() < 85.f && view == Focus;
         g.setColour(ink.withAlpha(active || hot ? 1.f : compact ? secondary * .72f : secondary));
         if (note == primary()) {
             g.strokePath(line, PathStrokeType(active || hot ? 2.2f : 1.4f, PathStrokeType::curved));
         } else {
             Path dashes;
-            const float pattern[] { 5, 3 };
-            PathStrokeType(hot ? 2.f : 1.4f).createDashedStroke(dashes, line, pattern, 2);
+            const float pattern[] { 2.5f, 2.f };
+            PathStrokeType(hot ? 2.f : 1.25f).createDashedStroke(dashes, line, pattern, 2);
             g.fillPath(dashes);
         }
     }
@@ -122,9 +122,9 @@ void ExpressionLane::paintTrack(Graphics& g) const {
             ControlCurve::append(line, at(*vertices[i].point), vertices[i - 1].point->bend);
         }
         line.lineTo(jmax(line.getCurrentPosition().x, right), line.getCurrentPosition().y);
-        const float pattern[] { 8, 4 };
-        PathStrokeType(1.5f).createDashedStroke(dashes, line, pattern, 2);
-        g.setColour(colour(1).withAlpha(.72f));
+        const float pattern[] { 4.f, 2.5f };
+        PathStrokeType(1.25f).createDashedStroke(dashes, line, pattern, 2);
+        g.setColour(colour(1).withAlpha(.54f));
         g.fillPath(dashes);
     }
 }
