@@ -537,3 +537,29 @@ outside the plot hit area and preserve the graph dimensions. Reverb
 groups Space, Tone, Envelope and Output. Align Distortion's Waveshaper
 and Impulse controls with their respective plots and put Output on the
 right. Shorter captions leave automation names and parameter order intact.
+
+## Reverb time rails and onset
+
+Use the approved 1152 px Reverb mock. Keep the shared preset bar, A/B, dials,
+Avenir Next typography and output bars. Replace the slice picker with frequency
+rails over time, a vertex inspector and the instantaneous EQ. Pair next moves
+adjacent frequencies together. Use ControlBend, its retained subdivision and
+ControlCurve grips for time, and Cycle's rasterizer and reshape strategy for EQ.
+Keep the EQ map distinct from the actual impulse spectrum. A second tab edits
+the gain envelope with pre-delay, attack and a magnified onset.
+
+Build on the existing impulse worker. Evaluate the same rail cross section for
+the plot and each 2048-point FFT at a 256-sample hop. Normalize the eight
+overlapping squared Hann windows, including both padded edges. Keep playback,
+response crossfades and stereo normalization independent of the editor. New
+sounds use an undamped source with no implicit ramp. Replace the room and damping
+dials with envelope timing and editable EQ. Keep old projects readable.
+
+Start linked. On split, copy the current sound to the other side. Expose separate
+envelope automation, share length, variation, low cut and mix, and persist both
+meshes, curves and channel linkage. Relinking different sides needs an explicit
+source. Scrubbing, pairing and selecting views are editor operations. Capture
+undo at gesture boundaries, mutate only affected points during movement and
+prepare images outside the audio callback. Verify a fast dip between hops,
+stereo isolation, independent time points, paired bends, onset silence, restore,
+preset comparison, ping and native snapshots.

@@ -29,6 +29,30 @@ static bool checkMesh() {
             && std::abs(ratio(1, 34800) - 0.5f) < 0.015f;
 }
 
+static bool checkBetweenHops() {
+    // Centre an 8 ms dip halfway between the former 512-sample hops.
+    constexpr int frames = 49152;
+    constexpr int centre = frames / 2 + 256;
+    TailMesh mesh;
+    const auto flat = mesh.slices.front().points;
+    mesh.slices.clear();
+    for (int sample : { 0, centre - 192, centre, centre + 192, frames }) {
+        auto points = flat;
+        if (sample == centre) {
+            for (auto& p : points) {
+                p.db = -18;
+            }
+        }
+        mesh.slices.push_back({ (float) sample / frames, points });
+    }
+    AudioBuffer<float> signal(1, frames);
+    FloatVectorOperations::fill(signal.getWritePointer(0), 1.f, frames);
+    mesh.apply(signal, 48000);
+    const auto* data = signal.getReadPointer(0);
+    return data[centre] < 0.8f && data[centre] > 0.6f
+            && std::abs(data[0] - 1) < 1.e-5f && std::abs(data[frames - 1] - 1) < 1.e-5f;
+}
+
 static bool checkMovingPeak() {
     TailMesh mesh;
     auto& pole = mesh.slices[1].points[4];
@@ -303,7 +327,7 @@ static bool checkPing(AudioProcessorEditor& editor, AudioProcessor& processor) {
 
 int main(int argc, char** argv) {
     ScopedJuceInitialiser_GUI init;
-    if (!checkMesh() || !checkMovingPeak()) {
+    if (!checkMesh() || !checkBetweenHops() || !checkMovingPeak()) {
         std::cerr << "Mesh filtering failed" << std::endl;
         return 7;
     }

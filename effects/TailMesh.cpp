@@ -156,16 +156,16 @@ void TailMesh::apply(AudioBuffer<float>& impulse, double sampleRate) const {
     Surface surface(*this);
     constexpr int order = 11;
     constexpr int size = 1 << order;
-    constexpr int hop = size / 4;
+    constexpr int hop = size / 8;
     constexpr int bins = size / 2 + 1;
     const int frames = impulse.getNumSamples();
     AudioBuffer<float> output(impulse.getNumChannels(), frames);
     output.clear();
     dsp::FFT fft(order);
     ScopedAlloc<float> window(size + 1), work(2 * size), positions(bins), gain(bins), complexGains(2 * bins);
-    // Four shifted squared periodic Hann windows sum to 3/2, including at padded edges.
+    // The sum of squared periodic Hann windows is 3/8 times the overlap count.
     dsp::WindowingFunction<float>::fillWindowingTables(window.get(), size + 1, dsp::WindowingFunction<float>::hann, false);
-    window.mul(std::sqrt(2.f / 3));
+    window.mul(std::sqrt(8.f * hop / (3 * size)));
     positions.ramp(0, (float) (sampleRate / (size * firstHz)));
     positions.threshLT(1.f).ln().mul(1.f / (octaves * std::log(2.f))).threshGT(1.f);
 
