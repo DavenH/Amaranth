@@ -25,7 +25,7 @@ neighbours. Only Auto-map resets all splits. Offer possible Low and High
 values, an explicit way to accept a flagged root, and an import consequence
 which remains visible when browsing a staged map. When no pitch is available
 use Strata's C3 convention for filename hints and show the actual resampling
-fallback without writing the Cycles parameter.
+fallback without writing the Timestretch parameter.
 
 A click on the plot auditions from that position. Only visible trim handles
 own a trim drag. Use millisecond ticks on short sources. Preserve the key map
@@ -74,6 +74,14 @@ Check the curves during a slider drag in both themes. Turning off
 Timestretch or picking an unpitched source hides the crossfade controls.
 
 ## Build and verify
+
+In Strata, choose **+ Plugin → Inlay**. An existing catalog entry uses
+the regular build picker. Before the first scan, the instrument menu
+looks for Inlay.vst3 alongside the host build, in this workspace's
+plug-in presets and under the standard VST3 roots. Selecting it scans
+just that bundle in the existing scan worker. Abandon the pending insert
+if the track disappears or its instrument changes during the scan.
+Building Strata in a plug-in preset also builds Inlay.
 
 On macOS choose **inlay-release** in Conductor's Run menu. The action builds
 Inlay and Strata in Release mode and runs `python3 scripts/run_inlay.py`. The launcher opens
@@ -156,7 +164,7 @@ files synchronously. Moved files need relinking. Publishing a new map stops
 active voices. A single drop adds or replaces a root and velocity pair.
 Multiple files or a folder propose a replacement map.
 
-Cycles uses two reads one local period apart, with a smooth crossover
+Timestretch uses two reads one local period apart, with a smooth crossover
 over 25% of the period by default. Untracked files use ordinary resampling.
 Analysis covers the source file even for trimmed regions. The first version
 interpolates across gaps in the period track. Transient protection, local

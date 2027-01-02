@@ -25,7 +25,7 @@ Run `python3 scripts/check_code_map.py` after editing this file.
 
 - `daw/src/Import/`, `daw/src/Import/FlpSlides.cpp`, `daw/src/Import/FlpSytrus.cpp`, `daw/src/Hosting/FlStudioState.cpp` — FLP score, slide curves, insert matches, Cycle recall and Sytrus rack discovery and pitch routing.
 - `daw/src/Main.cpp`, `daw/src/UserSettings.h`, `daw/src/Hosting/` — Strata startup, settings, sessions, scans, build selection, relinking, probes and shared-memory plugin helpers.
-- `daw/src/UI/PluginMenu.cpp`, `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Plug-in and build menus, hosted view selection, local preferences and grouped parameter controls.
+- `daw/src/UI/PluginMenu.cpp`, `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Plug-in and build menus, Inlay discovery, hosted views, local preferences and grouped parameter controls.
 - `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp`, `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps gestures, velocity, drum lanes, timing, clip previews, built-in voices and per-lane samples.
 - `daw/src/Hosting/VoiceTargets.h`, `daw/src/Hosting/VoiceTargets.cpp`, `daw/src/Hosting/Automation.h`, `daw/src/UI/Automation.cpp` — VST3 state requests, per-voice target discovery, hosted parameter menus and slot-bound automation lanes.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.

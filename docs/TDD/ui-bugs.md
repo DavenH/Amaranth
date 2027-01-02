@@ -1,5 +1,12 @@
 # UI bug notes
 
+## Strata track colour picker timing
+
+On 2027-01-02, running AmaranthDaw_tests '[picker]' during a Release
+build failed once at TestWorkspace.cpp:3328. After the Blue swatch press
+and 60 ms of dispatch, track colour was still empty. JUCE then asserted
+at juce_LookAndFeel.cpp:82. The same suite passed on a separate rerun.
+
 ## Inlay velocity separator (resolved)
 
 On 2027-01-02, capturing the debug editor with InlayTests triggered

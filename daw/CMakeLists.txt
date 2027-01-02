@@ -7,6 +7,9 @@ juce_add_gui_app(AmaranthDaw
     BUNDLE_ID com.amaranth.daw
     PLUGINHOST_AU ${APPLE})
 juce_generate_juce_header(AmaranthDaw)
+if(TARGET Inlay)
+    add_dependencies(AmaranthDaw Inlay)
+endif()
 target_compile_definitions(AmaranthDaw PRIVATE
     JUCE_PLUGINHOST_VST3=1
     JUCE_PLUGINHOST_AU=$<BOOL:${APPLE}>
