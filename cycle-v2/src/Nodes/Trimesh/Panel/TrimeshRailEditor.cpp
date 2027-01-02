@@ -205,7 +205,8 @@ void TrimeshRailEditor::draw(PanelRenderer& renderer) const {
         } else {
             renderer.setCurrentColour(0.09f, 0.12f, 0.17f);
         }
-        renderer.drawPoint(diameter, { centre.x, centre.y }, false);
+        // CommonGL sizes points in pixels at its 2x reference density.
+        renderer.drawPoint(2.f * diameter, { centre.x, centre.y }, false);
     });
 }
 

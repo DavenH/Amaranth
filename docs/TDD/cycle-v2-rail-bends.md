@@ -100,3 +100,30 @@ route the new operation and report the result. PhaseBendConversion owns
 eligibility, sampling, error checking and the graph edit. Panel (1353)
 continues to compose path offsets into existing buffers. TrimeshRailEditor
 owns capture and neighbour checks, keeping them out of the shared panel.
+
+### Verification
+
+The standalone fixture `scripts/fixtures/cycle-v2-agent-trimesh-rail-bend.json`
+checks that the document stays clean during two moves, becomes dirty on
+release, preserves guide counts, and supports undo and redo. A separate
+graph export confirmed one linked bend with unchanged guide data. The GL
+adapter converts logical diameters to CommonGL's 2x reference pixels.
+
+The focused checks passed in Cycle 2, the shared rasterizers, Strata and
+the Reverb, Maximizer and Distortion editors. The full Trimesh run had
+eight failures, all reproduced at the same assertions on the clean branch
+base f6aac622. These cover existing colours, layout, selected vertex curve
+and Bright Lead phase velocity.
+
+An optimized local slicer benchmark timed 21 batches of 128 slices through
+a regular mesh with red and blue fixed at 0.57 and 0.61. Each active axis
+was bent on every cube. Values below are median and p95 microseconds per
+slice across batches, including ordering and excluding waveform baking.
+
+| Cubes | Straight | Linked time | Independent time | Independent on all axes |
+| --- | --- | --- | --- | --- |
+| 8 | 0.877 / 0.945 | 0.955 / 1.054 | 0.959 / 0.996 | 1.306 / 1.420 |
+| 128 | 13.570 / 16.332 | 15.280 / 18.307 | 15.085 / 15.636 | 20.308 / 24.378 |
+
+Compare columns on the same machine. These are isolated slice costs.
+The prepared voice tests separately check allocations and work counts.
