@@ -65,7 +65,11 @@ public:
             icon->drawWithin(graphics, bounds.reduced(4.5f), RectanglePlacement::centred, opacity);
         } else {
             graphics.setColour(kText.withAlpha(opacity));
-            graphics.setFont(FontOptions(10.f).withStyle(getToggleState() ? "Bold" : "Regular"));
+            if (owner.labelFont) {
+                graphics.setFont(*owner.labelFont);
+            } else {
+                graphics.setFont(FontOptions(10.f).withStyle(getToggleState() ? "Bold" : "Regular"));
+            }
             graphics.drawText(label, getLocalBounds().withTrimmedBottom(ticks.empty() ? 0 : 4), Justification::centred);
         }
         const float start = (getWidth() - (float) ticks.size() * 9.f + 3.f) * 0.5f;
@@ -111,8 +115,12 @@ private:
 };
 
 PropertySegmentedSelector::PropertySegmentedSelector(
-        std::vector<PropertySegmentOption> options) :
-        optionDefinitions(std::move(options)) {
+        std::vector<PropertySegmentOption> options,
+        std::optional<Font> font,
+        Style selectorStyle) :
+        optionDefinitions (std::move(options))
+    ,   labelFont         (std::move(font))
+    ,   style             (selectorStyle) {
     jassert(optionDefinitions.size() > 1);
     buttons.reserve(optionDefinitions.size());
     for (size_t index = 0; index < optionDefinitions.size(); ++index) {
@@ -164,6 +172,12 @@ Rectangle<float> PropertySegmentedSelector::optionBounds(int index) const {
 }
 
 void PropertySegmentedSelector::paint(Graphics& graphics) {
+    if (style == Style::Underlined) {
+        const auto active = optionBounds(selectedIndex()).reduced(6.f, 0.f);
+        graphics.setColour(Colour(0xff94b5d8));
+        graphics.fillRoundedRectangle(active.withTop(active.getBottom() - 2.f), 1.f);
+        return;
+    }
     paintPropertySegmentedControl(
             graphics,
             getLocalBounds().toFloat().reduced(0.75f),

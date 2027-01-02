@@ -1,5 +1,6 @@
 #include "Nodes/Trimesh/Editor/TrimeshExpandedEditorComponent.h"
 
+#include <UI/HeadingFont.h>
 #include <utility>
 
 #include "Graph/MeshDimensionality.h"
@@ -14,7 +15,9 @@ namespace CycleV2 {
 
 namespace {
 
-const Colour kText      { 0xffe2e8ef };
+const Colour kText { 0xffe2e8ef };
+using SelectorStyle = PropertySegmentedSelector::Style;
+
 EmbeddedEditorHeaderLayout headerLayoutFor(Rectangle<float> panel) {
     auto layout = embeddedEditorHeaderLayout(panel, true);
     const float y = panel.getY() + TrimeshLayout::headerHeight * 0.5f;
@@ -50,18 +53,18 @@ std::vector<PropertySegmentOption> signalTypeOptions() {
 std::vector<PropertySegmentOption> polarityOptions() {
     return {
             { "Unipolar", "unipolar", "trimeshEditor.polarity.unipolar",
-                    "Map magnitude values from zero to one" },
+                    "Start at zero at the bottom of the curve" },
             { "Bipolar", "bipolar", "trimeshEditor.polarity.bipolar",
-                    "Map magnitude values from minus one to one" }
+                    "Use the middle of the curve as the neutral point" }
     };
 }
 
 std::vector<PropertySegmentOption> magnitudeModeOptions() {
     return {
-            { "Spectrum", "spectrum", "trimeshEditor.magnitudeMode.spectrum",
-                    "Generate harmonic amplitudes scaled by the number of harmonics" },
-            { "Filter", "filter", "trimeshEditor.magnitudeMode.filter",
-                    "Generate gain factors for an existing spectrum" }
+            { "Amplitude", "spectrum", "trimeshEditor.magnitudeMode.spectrum",
+                    "Set harmonic amplitudes. In bipolar mode the midpoint is zero." },
+            { "Gain", "filter", "trimeshEditor.magnitudeMode.filter",
+                    "Scale existing harmonics. In bipolar mode the midpoint leaves their level unchanged." }
     };
 }
 
@@ -79,11 +82,11 @@ std::vector<PropertySegmentOption> phaseModeOptions() {
 TrimeshExpandedEditorComponent::TrimeshExpandedEditorComponent(TrimeshWidget& targetWidget) :
         widget      (targetWidget)
     ,   controls    (targetWidget)
-    ,   dimensionSelector(meshDimensionOptions())
-    ,   signalTypeSelector(signalTypeOptions())
-    ,   polaritySelector(polarityOptions())
-    ,   magnitudeModeSelector(magnitudeModeOptions())
-    ,   phaseModeSelector(phaseModeOptions()) {
+    ,   dimensionSelector(meshDimensionOptions(), Amaranth::headingFont(13.5f))
+    ,   signalTypeSelector(signalTypeOptions(), Amaranth::headingFont(14.f))
+    ,   polaritySelector(polarityOptions(), Amaranth::headingFont(14.f), SelectorStyle::Underlined)
+    ,   magnitudeModeSelector(magnitudeModeOptions(), Amaranth::headingFont(14.f), SelectorStyle::Underlined)
+    ,   phaseModeSelector(phaseModeOptions(), Amaranth::headingFont(14.f), SelectorStyle::Underlined) {
     setOpaque(false);
     setName("TrimeshExpandedEditor");
     setInterceptsMouseClicks(true, true);
@@ -231,7 +234,7 @@ void TrimeshExpandedEditorComponent::paint(Graphics& g) {
     g.setColour(kText);
     auto title = headerLayout.title.withRight((float) signalTypeSelector.getX() - 8.f);
     if (title.getWidth() >= 185.f) {
-        g.setFont(FontOptions(15.f).withStyle("Bold"));
+        g.setFont(Amaranth::headingFont(17.f));
         g.drawText("Trimesh", title.removeFromLeft(66.f), Justification::centredLeft);
         const auto centre = title.removeFromLeft(18.f).getCentre();
         g.setColour(Colour(0xff9eafc2));
@@ -239,7 +242,7 @@ void TrimeshExpandedEditorComponent::paint(Graphics& g) {
         g.drawLine(centre.x + 2, centre.y, centre.x - 3, centre.y + 5, 1.4f);
     }
     g.setColour(Colour(0xffd0ddeb));
-    g.setFont(FontOptions(14.f).withStyle("Bold"));
+    g.setFont(Amaranth::headingFont(15.5f));
     g.drawText(layerTitle(node), title, Justification::centredLeft);
 
     Rectangle<float> closeButton = closeButtonBounds();
@@ -254,6 +257,12 @@ void TrimeshExpandedEditorComponent::paint(Graphics& g) {
                closeButton.getX() + 7.f, closeButton.getBottom() - 7.f, 1.4f);
 
     widget.setRenderProfile(renderProfile);
+    if (polaritySelector.isVisible()) {
+        const int divider = (magnitudeModeSelector.getRight() + polaritySelector.getX()) / 2;
+        g.setColour(Colour(0xff435061));
+        g.drawVerticalLine(divider, 15.f, 31.f);
+    }
+
     widget.paintExpanded(g, node, content);
 
     panel = getLocalBounds().toFloat();
@@ -642,17 +651,17 @@ void TrimeshExpandedEditorComponent::updateSignalControls() {
     phaseModeSelector.setVisible(phase);
 
     const bool compact = getWidth() < 950;
-    const int gap = compact ? 9 : 14;
-    const int typeWidth = compact ? 202 : 225;
-    const int modeWidth = compact ? 140 : 168;
-    const int polarityWidth = compact ? 136 : 156;
+    const int gap = compact ? 16 : 22;
+    constexpr int typeWidth = 189;
+    constexpr int modeWidth = 130;
+    constexpr int polarityWidth = 118;
     const int total = typeWidth + modeWidth + polarityWidth + 2 * gap;
     const int available = jmax(1, roundToInt(layout.output.getX()) - 12);
     const int start = jlimit(0, compact ? 110 : 222, available - total);
     const float scale = jmin(1.f, (float) available / total);
     int cursor = start;
     const auto place = [&](PropertySegmentedSelector& selector, int width) {
-        selector.setBounds(cursor, 10, roundToInt(width * scale), 26);
+        selector.setBounds(cursor, 11, roundToInt(width * scale), 24);
         cursor = selector.getRight() + roundToInt(gap * scale);
     };
     place(signalTypeSelector, typeWidth);

@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace Amaranth::Properties {
@@ -19,7 +20,12 @@ struct PropertySegmentOption {
 
 class PropertySegmentedSelector final : public juce::Component {
 public:
-    explicit PropertySegmentedSelector(std::vector<PropertySegmentOption> options);
+    enum class Style { Segmented, Underlined };
+
+    explicit PropertySegmentedSelector(
+            std::vector<PropertySegmentOption> options,
+            std::optional<juce::Font> labelFont = std::nullopt,
+            Style style = Style::Segmented);
     ~PropertySegmentedSelector() override;
 
     void setSelectedValue(
@@ -42,6 +48,8 @@ private:
     void focus(int index);
 
     std::vector<PropertySegmentOption> optionDefinitions;
+    std::optional<juce::Font> labelFont;
+    Style style;
     std::vector<std::unique_ptr<OptionButton>> buttons;
     juce::String value;
     std::function<juce::String(const juce::String&)> hoverMessageProvider;

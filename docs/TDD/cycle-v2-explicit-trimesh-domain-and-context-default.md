@@ -44,10 +44,11 @@ the graph.
 
 ### Magnitude mode and polarity
 
-The Mode pill on a magnitude Trimesh edits `magnitudeMode`. Spectrum
-(`spectrum`, the default) produces harmonic amplitudes. Filter (`filter`)
-produces gain factors. Both support Unipolar and Bipolar. Phase meshes keep
-their Absolute and Velocity choices. Time meshes hide Mode.
+The magnitude choices in the Trimesh header edit `magnitudeMode`. Amplitude
+(`spectrum`, the default) produces harmonic amplitudes. Gain (`filter`)
+produces gain factors. Both support Unipolar and Bipolar. The stored values
+remain compatible with presets saved under the Spectrum and Filter labels.
+Phase meshes keep their Absolute and Velocity choices. Time meshes hide Mode.
 
 The audio raster stays in the Cycle 1 range of zero to one. Applying
 polarity before the range curve would clip the negative half of a filter.
@@ -61,10 +62,10 @@ For canonical magnitude `x`, let `d` be `magnitudeDynamicRange(range)`,
 
 | Mode | Unipolar | Bipolar | Disabled or fully panned away |
 | --- | --- | --- | --- |
-| Spectrum | `q * s * a` | `(q * s - 1) * a` | 0 |
-| Filter | `q` | `q * s` | 1 |
+| Amplitude | `q * s * a` | `(q * s - 1) * a` | 0 |
+| Gain | `q` | `q * s` | 1 |
 
-The bipolar midpoint is zero in Spectrum and unity in Filter. Pan follows
+The bipolar midpoint is zero in Amplitude and unity in Gain. Pan follows
 the same mode when interpolating toward the neutral value. The preview and
 audio paths share the source setting.
 
@@ -91,15 +92,15 @@ Voice Context parameters or traverse downstream consumers for Trimesh type.
 changes. Legacy resolution happens once on load.
 
 - Format 6 derives missing signal types from context and wiring. Additive
-  becomes Spectrum and multiplicative becomes Filter. Missing polarity uses
+  becomes Amplitude and multiplicative becomes Gain. Missing polarity uses
   the original Unipolar and Bipolar defaults respectively. The loader removes
   obsolete mode, domain and redundant single-context edges.
 - For an old automatic choice or a missing magnitude mode, follow Pan and
-  single-input arithmetic. Only Multiply consumers select Filter. Mixed
+  single-input arithmetic. Only Multiply consumers select Gain. Mixed
   legacy branches had different shapes per consumer. One node cannot express
-  both, so Spectrum wins independently of edge order.
+  both, so Amplitude wins independently of edge order.
 - The Cycle 1 converter writes the layer mode before simplifying the graph.
-  Removing a silent FFT and initial Add therefore leaves a Spectrum mesh
+  Removing a silent FFT and initial Add therefore leaves an Amplitude mesh
   even if it next feeds Multiply.
 - Refresh clean factory graphs only when the entire diff consists of adding
   `magnitudeMode` fields. Older graphs keep their existing sound on load

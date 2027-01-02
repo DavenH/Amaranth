@@ -1,5 +1,6 @@
 #include "Nodes/Trimesh/Rendering/TrimeshSidePanelRenderer.h"
 
+#include <UI/HeadingFont.h>
 #include <cmath>
 
 #include "Nodes/Trimesh/Editor/TrimeshLayout.h"
@@ -243,7 +244,7 @@ void drawInspectorHeader(Graphics& g, const TrimeshLayout& layout, int selected,
     g.setColour(selected >= 0 ? kVertex : kMutedText);
     g.fillEllipse(row.getX(), y - 3.5f, 7.f, 7.f);
     g.setColour(kText);
-    g.setFont(FontOptions(13.f).withStyle("Bold"));
+    g.setFont(Amaranth::headingFont(15.f));
     const String title = selected >= 0 ? "Vertex " + String(selected + 1) : String("Vertex");
     g.drawText(title, header.withTrimmedLeft(27.f).withWidth(75.f), Justification::centredLeft);
     for (int direction : { -1, 1 }) {
@@ -254,7 +255,7 @@ void drawInspectorHeader(Graphics& g, const TrimeshLayout& layout, int selected,
         g.drawLine(x + dx, y, x - dx, y + 4.f, 1.6f);
     }
     g.setColour(Colour(0xffb1c0d0));
-    g.setFont(FontOptions(11.5f));
+    g.setFont(Amaranth::headingFont(12.5f));
     auto labels = row.withY(header.getY()).withHeight(header.getHeight());
     g.drawText("Guide", vertexGuideBounds(labels), Justification::centred);
     g.drawText("Gain", labels.removeFromRight(kVertexGainSize), Justification::centred);
@@ -265,7 +266,7 @@ void drawAxisRow(Graphics& g, const TrimeshLayout& layout, int i,
     const auto button = layout.axisButton(i);
     if (i == 0) {
         g.setColour(Colour(0xffaab8c7));
-        g.setFont(FontOptions(11.f));
+        g.setFont(Amaranth::headingFont(12.5f));
         const float top = layout.row(0).getY() - 14.f;
         g.drawText("Axis", button.withY(top).withHeight(14.f), Justification::centred);
         g.drawText("Link", layout.link(i).withY(top).withHeight(14.f), Justification::centred);
@@ -276,7 +277,7 @@ void drawAxisRow(Graphics& g, const TrimeshLayout& layout, int i,
     g.setColour(axis.primary ? axis.colour : Colour(0xff394655));
     g.drawRoundedRectangle(button.reduced(0.5f), 4.f, 1.f);
     g.setColour(axis.colour);
-    g.setFont(FontOptions(12.f).withStyle("Bold"));
+    g.setFont(Amaranth::headingFont(14.f));
     g.drawText(axis.shortLabel, button, Justification::centred);
 }
 
@@ -289,7 +290,7 @@ void TrimeshSidePanelRenderer::drawSidePanel(
         const std::array<String, 6>& guideAttachmentLabels,
         int dimensionCount, const String& feedbackParameter, int selected, int interceptCount) {
     g.setColour(kText);
-    g.setFont(FontOptions(13.f).withStyle("Bold"));
+    g.setFont(Amaranth::headingFont(15.f));
     g.drawText("Morph", layout.morph.withHeight(26.f).withTrimmedLeft(7.f), Justification::centredLeft);
     const auto dimensions = MorphDimensions::trimesh(dimensionCount);
     if (dimensionCount == 3) {

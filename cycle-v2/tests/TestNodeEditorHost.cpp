@@ -4821,7 +4821,7 @@ TEST_CASE("Time Trimesh gain is visible and edits as one undo transaction",
     REQUIRE(parameterValueForNode(*document.graph().findNode("mesh"), "gain") == "0.5");
 }
 
-TEST_CASE("Trimesh signal type and polarity use shared segmented selectors",
+TEST_CASE("Trimesh signal type and magnitude choices preserve the authored mode and polarity",
         "[cycle-v2][editor][trimesh][signal-type]") {
     ScopedJuceInitialiser_GUI juce;
     CurveTableScope curveTables;
@@ -4876,6 +4876,20 @@ TEST_CASE("Trimesh signal type and polarity use shared segmented selectors",
     REQUIRE(mode != nullptr);
     REQUIRE(mode->isVisible());
     REQUIRE(mode->selectedValue() == "spectrum");
+    auto* amplitude = dynamic_cast<TextButton*>(mode->findChildWithID("trimeshEditor.magnitudeMode.spectrum"));
+    auto* gain = dynamic_cast<TextButton*>(mode->findChildWithID("trimeshEditor.magnitudeMode.filter"));
+    REQUIRE(amplitude != nullptr);
+    REQUIRE(gain != nullptr);
+    REQUIRE(amplitude->getButtonText() == "Amplitude");
+    REQUIRE(gain->getButtonText() == "Gain");
+    gain->onClick();
+    REQUIRE(parameterValueForNode(*document.graph().findNode("mesh"), "magnitudeMode") == "filter");
+    REQUIRE(polaritySelector->selectedValue() == "unipolar");
+    amplitude->onClick();
+    REQUIRE(parameterValueForNode(*document.graph().findNode("mesh"), "magnitudeMode") == "spectrum");
+    REQUIRE(document.undo());
+    REQUIRE(parameterValueForNode(*document.graph().findNode("mesh"), "magnitudeMode") == "filter");
+    REQUIRE(document.undo());
     REQUIRE(mode->getRight() < polaritySelector->getX());
     auto* dimensions = host.component()->findChildWithID("trimeshEditor.dimensions");
     REQUIRE(dimensions != nullptr);

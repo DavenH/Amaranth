@@ -2,6 +2,7 @@
 
 #include <Audio/CycleDsp/EffectParameterMapping.h>
 #include <Audio/CycleDsp/SpectralLayerCore.h>
+#include <UI/HeadingFont.h>
 #include <UI/Properties/RotaryDial.h>
 
 namespace CycleV2 {
@@ -29,11 +30,11 @@ void OutputScaleControlRenderer::draw(Graphics& g, Rectangle<float> bounds, Port
     };
     Amaranth::Properties::paintRotaryDial(g, bounds.removeFromLeft(38.f), value, 0.5f, colours, false, 0.8f);
     bounds.removeFromLeft(3.f);
-    g.setFont(FontOptions(11.5f));
+    g.setFont(Amaranth::headingFont(13.f));
     g.setColour(Colour(0xffb1c0d0));
     g.drawText((compact ? "" : "Output ") + name, bounds.removeFromTop(19.f), Justification::bottomLeft);
     g.setColour(Colour(0xffedf2f8));
-    g.setFont(FontOptions(12.5f).withStyle("Bold"));
+    g.setFont(Amaranth::headingFont(14.f));
     g.drawText(valueText(domain, value), bounds, Justification::topLeft);
 }
 
