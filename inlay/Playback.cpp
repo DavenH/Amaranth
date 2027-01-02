@@ -1,6 +1,5 @@
 #include "Playback.h"
 
-
 namespace Inlay {
 
 using namespace juce;
@@ -35,6 +34,16 @@ const FilterBank& filters() {
 
 Playback::Playback() {
     (void) filters();
+}
+
+void Playback::enqueue(Audition request) {
+    auto write = fifo.write(1);
+    if (write.blockSize1 + write.blockSize2 == 0) {
+        overflow = true;
+        return;
+    }
+    request.generation = generation.load();
+    write.forEach([&](int i) { requests[(size_t) i] = request; });
 }
 
 void Playback::prepareSources(const Instrument& instrument) {
@@ -89,13 +98,21 @@ void Playback::trigger(const Instrument& instrument, const Settings& settings, i
     }
     voice.overlap = settings.overlap;
     voice.envelope.reset();
-    voice.envelope.setParameters(settings.envelope);
+    voice.released = false;
+    voice.fadeStep = (float) (1. / (.001 * rate));
+    voice.stopGain = 1.f;
+    voice.endFade = voice.fadeStep / (float) (voice.cycles ? voice.speed : voice.speed * voice.shift);
+    auto shape = settings.envelope;
+    shape.attack = jmax(.001f, shape.attack);
+    shape.release = jmax(.001f, shape.release);
+    voice.envelope.setParameters(shape);
     voice.envelope.noteOn();
 }
 
 void Playback::release(int channel, int key) {
     for (auto& voice : voices) {
-        if (voice.zone && voice.channel == channel && (voice.key == key || key < 0)) {
+        if (voice.zone && !voice.released && voice.channel == channel && (voice.key == key || key < 0)) {
+            voice.released = true;
             voice.envelope.noteOff();
         }
     }
@@ -138,7 +155,7 @@ void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
     Amaranth::SampleStream::Window window;
     const float* inputs[2] {};
     for (int i = start; i < start + count; ++i) {
-        if (time >= zone->end || !envelope.isActive()) {
+        if (stopGain <= 0.f || time >= zone->end || !envelope.isActive()) {
             zone = nullptr;
             return;
         }
@@ -149,7 +166,7 @@ void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
                     zone = nullptr;
                     return;
                 }
-                if (channel == 0) {
+                if (channel <= 0 && stopGain == 1.f) {
                     return;
                 }
                 // Keep MIDI voices synchronized even if a disk stalls. Retry
@@ -175,7 +192,11 @@ void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
                 phase += 1.;
             }
         }
-        const float gain = envelope.getNextSample() * volume;
+        if (stopGain < 1.f) {
+            stopGain = jmax(0.f, stopGain - fadeStep);
+        }
+        const float edge = jmin(stopGain, (float) (zone->end - time) * endFade);
+        const float gain = envelope.getNextSample() * volume * edge;
         time += step;
         if (!window.audio) {
             continue;
@@ -200,31 +221,37 @@ void Playback::render(AudioBuffer<float>& output, int start, int count) {
 }
 
 void Playback::audition(const Instrument& instrument, const Settings& settings, Audition request) {
-    // Channel zero belongs to the editor. Retrigger from a new position
-    // without overlapping the previous preview or touching incoming MIDI.
+    // Wave clicks play through independently. Keyboard releases address
+    // the matching key only. Neither gesture owns host MIDI channels.
     if (request.action == Audition::KeyOff) {
-        if (!auditioning.load()) {
-            release(0, -1);
+        release(0, request.key);
+    } else if (request.action == Audition::Stop) {
+        for (auto& voice : voices) {
+            if (voice.zone && voice.channel <= 0 && voice.stopGain == 1.f) {
+                voice.stopGain -= voice.fadeStep;
+            }
         }
-        return;
-    }
-    for (auto& voice : voices) {
-        if (voice.channel == 0) {
-            voice.zone = nullptr;
-        }
-    }
-    auditioning = request.action == Audition::Play;
-    if (request.action != Audition::Stop) {
-        trigger(instrument, settings, 0, request.key, request.velocity, request.frame);
+    } else if (request.action == Audition::Play) {
+        trigger(instrument, settings, -1, request.key, request.velocity, request.frame);
+    } else if (request.action == Audition::KeyOn) {
+        release(0, request.key);
+        trigger(instrument, settings, 0, request.key, request.velocity);
     }
 }
 
 void Playback::process(const Instrument& instrument, const Settings& settings, AudioBuffer<float>& output,
-        const MidiBuffer& midi, Audition request) {
+        const MidiBuffer& midi) {
     offline = settings.offline;
     output.clear();
-    if (request.action != Audition::Idle) {
-        audition(instrument, settings, request);
+    const auto current = generation.load();
+    fifo.read(fifo.getNumReady()).forEach([&](int i) {
+        const auto& request = requests[(size_t) i];
+        if (request.generation == current) {
+            audition(instrument, settings, request);
+        }
+    });
+    if (overflow.exchange(false)) {
+        audition(instrument, settings, { Audition::Stop });
     }
     int offset = 0;
     for (const auto event : midi) {
@@ -257,7 +284,7 @@ void Playback::process(const Instrument& instrument, const Settings& settings, A
         if (!voice.zone || !voice.zone->sample->streamed()) {
             streams.release(i);
         }
-        previewActive |= voice.zone && voice.channel == 0;
+        previewActive |= voice.zone && voice.channel < 0 && voice.stopGain == 1.f;
         if (voice.zone && (!newest || voice.age > newest->age)) {
             newest = &voice;
         }
@@ -265,9 +292,7 @@ void Playback::process(const Instrument& instrument, const Settings& settings, A
     if (newest) {
         cursor = (float) (newest->time / newest->zone->sample->frames);
     }
-    if (!previewActive) {
-        auditioning = false;
-    }
+    auditioning = previewActive;
     playingZone = newest ? (int) (newest->zone - instrument.zones.data()) : -1;
     playing = newest ? newest->key : -1;
 }

@@ -20,23 +20,23 @@ struct Settings {
     float overlap = .25f;
 };
 
-// One pending audition gesture. The newest seek supersedes earlier ones
-// within the same audio block.
 struct Audition {
     enum Action : uint8_t { Idle, KeyOn, KeyOff, Play, Stop };
     Action action = Idle;
     uint8_t key {};
     uint8_t velocity {};
     int frame {};
+    unsigned generation {};
 };
-static_assert(std::atomic<Audition>::is_always_lock_free);
 
 class Playback {
 public:
     Playback();
+    void enqueue(Audition);
+    void discardRequests() { ++generation; }
     void prepareSources(const Instrument&);
     void reset(double sampleRate);
-    void process(const Instrument&, const Settings&, juce::AudioBuffer<float>&, const juce::MidiBuffer&, Audition);
+    void process(const Instrument&, const Settings&, juce::AudioBuffer<float>&, const juce::MidiBuffer&);
 
     std::atomic<int> playing { -1 };
     std::atomic<int> playingZone { -1 };
@@ -58,6 +58,10 @@ private:
         float volume {};
         float overlap {};
         bool cycles {};
+        bool released {};
+        float fadeStep {};
+        float stopGain {};
+        float endFade {};
         juce::ADSR envelope;
 
         float period();
@@ -69,6 +73,12 @@ private:
     void release(int channel, int key);
     void render(juce::AudioBuffer<float>&, int start, int count);
 
+    // Single producer on the message thread. A new map invalidates queued
+    // gestures without touching the audio thread's read position.
+    std::array<Audition, 64> requests;
+    juce::AbstractFifo fifo { (int) requests.size() };
+    std::atomic<unsigned> generation {};
+    std::atomic<bool> overflow {};
     static constexpr int voiceCount = 32;
     std::array<Voice, voiceCount> voices;
     Amaranth::SampleStream streams { voiceCount };

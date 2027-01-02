@@ -59,8 +59,10 @@ public:
         style.apply(synth.light);
         setLookAndFeel(&style);
         setOpaque(true);
+        setWantsKeyboardFocus(true);
         for (auto* control : std::initializer_list<TextButton*> {
                 &open, &folder, &apply, &cancel, &review, &undo, &redo, &play, &fit, &smaller, &larger, &automap }) {
+            control->setMouseClickGrabsKeyboardFocus(false);
             addAndMakeVisible(control);
         }
         addAndMakeVisible(map.view);
@@ -238,6 +240,10 @@ public:
         if (auto* focus = getCurrentlyFocusedComponent(); dynamic_cast<TextEditor*>(focus) && isParentOf(focus)) {
             return false;
         }
+        if (key == KeyPress::spaceKey && play.isEnabled()) {
+            play.onClick();
+            return true;
+        }
         if (key.getModifiers().isCommandDown() && !key.getModifiers().isAltDown()
                 && (key.getKeyCode() == 'Z' || key.getKeyCode() == 'z')) {
             auto& button = key.getModifiers().isShiftDown() ? redo : undo;
@@ -385,13 +391,13 @@ private:
         };
         wave.listen = [this](int frame) {
             if (auto* z = selected()) {
-                synth.audition.store({ Audition::Play, (uint8_t) z->root, (uint8_t) z->velocity, frame });
+                synth.playback.enqueue({ Audition::Play, (uint8_t) z->root, (uint8_t) z->velocity, frame });
             }
         };
         play.setTooltip({});
         play.onClick = [this] {
             if (synth.playback.auditioning.load()) {
-                synth.audition.store({ Audition::Stop });
+                synth.playback.enqueue({ Audition::Stop });
             } else {
                 wave.listen(0);
             }

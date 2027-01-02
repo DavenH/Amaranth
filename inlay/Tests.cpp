@@ -169,7 +169,7 @@ void comparePlayback(Instrument resident, bool cycles) {
         }
     }
     for (auto* synth : { &ram, &disk }) {
-        synth->audition.store({ Audition::Play, 69, 127, 36000 });
+        synth->playback.enqueue({ Audition::Play, 69, 127, 36000 });
     }
     compare();
     check(reference.getMagnitude(0, 257) > .01f, "seek into tail");
@@ -352,6 +352,32 @@ void verifyShortSample(const File& dir, Instrument existing) {
     check(mode.selectedValue() == "cycles" && fade.isEnabled(), "tonal selection restores cycle controls");
 }
 
+void verifyRetrigger(const Instrument& instrument) {
+    Processor synth;
+    synth.prepareToPlay(44100, 128);
+    synth.publish(instrument);
+    *synth.attack = 0;
+    *synth.sustain = 100;
+    AudioBuffer<float> block(2, 128);
+    MidiBuffer midi;
+    for (auto action : { Audition::Play, Audition::KeyOn }) {
+        synth.prepareToPlay(44100, 128);
+        synth.playback.enqueue({ action, 69, 127 });
+        synth.processBlock(block, midi);
+        const float last = block.getSample(0, 127);
+        if (action == Audition::KeyOn) {
+            synth.playback.enqueue({ Audition::KeyOff, 69 });
+        }
+        synth.playback.enqueue({ action, 69, 127 });
+        synth.processBlock(block, midi);
+        check(std::abs(last) > .2f && std::abs(block.getSample(0, 0) - last) < .02f,
+                "retrigger keeps the sounding voice continuous");
+        synth.playback.enqueue({ Audition::Stop });
+        synth.processBlock(block, midi);
+        check(block.getMagnitude(48, 80) == 0.f, "stop releases all overlapping editor voices");
+    }
+}
+
 void verifyGestures(const Instrument& instrument) {
     Processor synth;
     const bool streamed = instrument.zones.front().sample->streamed();
@@ -380,7 +406,13 @@ void verifyGestures(const Instrument& instrument) {
             && std::abs(synth.playback.cursor.load() - .5f) < .01f, "plot seeks without editing the map");
     control<Amaranth::Toolbar::IconButton>(*editor, "Play").onClick();
     synth.processBlock(output, midi);
-    check(output.getMagnitude(0, 128) == 0.f && !synth.playback.auditioning, "stop audition");
+    check(output.getMagnitude(48, 80) == 0.f && !synth.playback.auditioning, "fade out stopped audition");
+    check(editor->keyPressed(KeyPress(KeyPress::spaceKey)), "Space starts audition");
+    synth.processBlock(output, midi);
+    check(synth.playback.auditioning && output.getMagnitude(0, 128) > 0.f, "Space plays selected sample");
+    check(editor->keyPressed(KeyPress(KeyPress::spaceKey)), "Space stops audition");
+    synth.processBlock(output, midi);
+    check(!synth.playback.auditioning, "Space releases preview");
     String error;
     int revision = 0;
     auto start = [&] { return synth.snapshot(error, revision).zones.front().start; };
@@ -411,6 +443,23 @@ void verifyView(const Instrument& dense) {
     auto centre = [&] {
         return (view.getViewPositionX() + view.getWidth() * .5f) / view.getViewedComponent()->getWidth();
     };
+    auto& keys = control<AmaranthMidiKeyboard>(*view.getViewedComponent());
+    auto& root = control<ComboBox>(*editor, "Root");
+    const int selected = root.getSelectedId();
+    const auto target = keys.getRectangleForKey(77).getCentre();
+    MouseEvent click(Desktop::getInstance().getMainMouseSource(), target, ModifierKeys::leftButtonModifier,
+            0, 0, 0, 0, 0, &keys, &keys, Time::getCurrentTime(), target, Time::getCurrentTime(), 1, false);
+    auto& component = static_cast<Component&>(keys);
+    component.mouseDown(click);
+    component.mouseUp(click);
+    check(root.getSelectedId() == selected && selected != 78, "audition keeps selection");
+    const int width = keys.getWidth();
+    const auto pointer = juce::Point<float>(view.getViewPositionX() + 140.f, 40.f);
+    MouseEvent event(Desktop::getInstance().getMainMouseSource(), pointer, {}, 0, 0, 0, 0, 0,
+            &keys, &keys, Time::getCurrentTime(), pointer, Time::getCurrentTime(), 1, false);
+    component.mouseWheelMove(event, { 0.f, .5f, false, true, false });
+    check(keys.getWidth() > width && std::abs((view.getViewPositionX() + 140.f)
+            - pointer.x * keys.getWidth() / width) <= 1.f, "keys zoom the map at the pointer");
     const float before = centre();
     editor->setSize(960, 635);
     check(std::abs(before - centre()) * view.getViewedComponent()->getWidth() <= 1.f, "resize retains panned notes");
@@ -591,6 +640,7 @@ void run(int argc, char** argv) {
     verifyIcons();
     verifyDialPointer();
     verifyCrossfade();
+    verifyRetrigger(single.result);
     verifyGestures(single.result);
   #if JUCE_MAC
     verifyPlots(single.result);

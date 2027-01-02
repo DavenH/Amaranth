@@ -31,23 +31,16 @@ KeyMap::KeyMap(Processor& processor, Instrument& data, const Amaranth::Instrumen
 KeyMap::~KeyMap() {
     state.removeListener(this);
     view.setViewedComponent(nullptr, false);
-    synth.audition.store({ Audition::Stop });
+    synth.playback.enqueue({ Audition::Stop });
 }
 
 void KeyMap::handleNoteOn(MidiKeyboardState*, int, int note, float velocity) {
     const int strength = jlimit(1, 127, roundToInt(127 * velocity));
-    held = note;
-    synth.audition.store({ Audition::KeyOn, (uint8_t) note, (uint8_t) strength });
-    if (const auto* zone = instrument.find(note, strength)) {
-        select((int) (zone - instrument.zones.data()));
-    }
+    synth.playback.enqueue({ Audition::KeyOn, (uint8_t) note, (uint8_t) strength });
 }
 
 void KeyMap::handleNoteOff(MidiKeyboardState*, int, int note, float) {
-    if (note == held) {
-        held = -1;
-        synth.audition.store({ Audition::KeyOff });
-    }
+    synth.playback.enqueue({ Audition::KeyOff, (uint8_t) note });
 }
 
 void KeyMap::resized() {

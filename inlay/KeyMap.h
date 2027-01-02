@@ -44,9 +44,15 @@ private:
     Instrument& instrument;
     const Amaranth::InstrumentTheme& theme;
     juce::MidiKeyboardState state;
-    AmaranthMidiKeyboard keys;
+    struct Keyboard : AmaranthMidiKeyboard {
+        using AmaranthMidiKeyboard::AmaranthMidiKeyboard;
+
+        void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override {
+            juce::Component::mouseWheelMove(e, wheel);
+        }
+    };
+    Keyboard keys;
     int selected {};
-    int held = -1;
     int dragging = -1;
     int original {};
     float magnification = 2.f;

@@ -212,6 +212,9 @@ void Waveform::paint(Graphics& g) {
     if (image.isValid()) {
         g.drawImage(shadow, body, RectanglePlacement::stretchToFit);
         g.drawImage(image, plot, RectanglePlacement::stretchToFit);
+    } else if (source->overview.isValid()) {
+        g.setColour(theme.periwinkle);
+        g.drawImage(source->overview, plot, RectanglePlacement::stretchToFit, true);
     }
     const float a = xAt(zone->start);
     const float b = xAt(zone->end);
