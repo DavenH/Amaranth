@@ -79,13 +79,13 @@ public:
 
 private:
     String text(Bytes v) const {
-        if (v.size() > 8192 || (unicode && v.size() % 2)) {
+        if (v.size() > 8192 || (song.unicode && v.size() % 2)) {
             throw String("Invalid FL Studio text field");
         }
         if (v.empty()) {
             return {};
         }
-        if (unicode) {
+        if (song.unicode) {
             // FL text events are UTF-16LE without a BOM.
             MemoryOutputStream utf16;
             utf16.writeByte((char) 0xff);
@@ -106,11 +106,14 @@ private:
                 const auto length = number(v, 8);
                 const int pitch = compact ? v[12] : word(v, 12);
                 const int velocity = v[compact ? 17 : 21];
-                if (!length || length >= 0x80000000 || pitch > 127 || !velocity) {
+                const bool slide = (code & 8) != 0;
+                const int colour = v[compact ? 15 : 19] & 15;
+                if (!length || length >= 0x80000000 || pitch > 127 || (!velocity && !slide)) {
                     song.warnings.addIfNotAlreadyThere("Skipped unsupported step or note events");
                     continue;
                 }
-                pattern->lanes[{ ch, -1 }].push_back({ number(v), length, pitch, jmin(127, velocity) });
+                pattern->lanes[{ ch, -1 }].push_back({ number(v), length, pitch, jmin(127, velocity),
+                        colour, slide });
             } else if (code >= 0x9000 && code < 0x9080 && number(v, 8) <= 127) {
                 pattern->lanes[{ ch, code & 127 }].push_back({ number(v), 0, code & 127, v[8] });
             } else {
@@ -214,7 +217,7 @@ private:
                 if (v.empty() || v.size() > 64 || version) {
                     throw String("Invalid FL version");
                 }
-                versionText = MemoryBlock(v.data(), v.size());
+                song.versionText = MemoryBlock(v.data(), v.size());
                 auto value = text(v);
                 version = value.getIntValue();
                 if (version < 4 || version > 21) {
@@ -222,7 +225,7 @@ private:
                 }
                 const int minor = value.fromFirstOccurrenceOf(".", false, false).getIntValue();
                 compact = version < 8 || (version == 8 && minor < 5);
-                unicode = version > 11 || (version == 11 && minor >= 5);
+                song.unicode = version > 11 || (version == 11 && minor >= 5);
                 break;
             }
             case 67:  song.selected = word(v); break;
@@ -253,50 +256,6 @@ private:
         }
     }
 
-    // A single unsequenced Sytrus voice for channel 1. Do not forward
-    // another generator, sample path, playlist or original mixer to the AU.
-    MemoryBlock sytrusProject(Bytes patch) const {
-        MemoryOutputStream body;
-        body.writeByte((char) 199);
-        body.writeByte((char) versionText.getSize());
-        body.write(versionText.getData(), versionText.getSize());
-        body.writeByte(64);
-        body.writeShort(0);
-        body.writeByte(21);
-        body.writeByte(2);
-        body.writeByte((char) 201);
-        body.writeByte(unicode ? 14 : 7);
-        for (char letter : "Sytrus") {
-            body.writeByte(letter);
-            if (unicode) {
-                body.writeByte(0);
-            }
-        }
-        body.writeByte((char) 212);
-        body.writeByte((char) wrapper.getSize());
-        body.write(wrapper.getData(), wrapper.getSize());
-        body.writeByte((char) 213);
-        auto size = patch.size();
-        while (size >= 128) {
-            body.writeByte((char) (128 | (size & 127)));
-            size >>= 7;
-        }
-        body.writeByte((char) size);
-        body.write(patch.data(), patch.size());
-        body.writeByte(0);
-        body.writeByte(1);
-        MemoryOutputStream file;
-        file.write("FLhd", 4);
-        file.writeInt(6);
-        file.writeShort(0);
-        file.writeShort(1);
-        file.writeShort((short) song.ppq);
-        file.write("FLdt", 4);
-        file.writeInt((int) body.getDataSize());
-        file.write(body.getData(), body.getDataSize());
-        return file.getMemoryBlock();
-    }
-
     void rack(int id, Bytes v) {
         switch (id) {
             case 0:   channel->enabled = v[0] != 0; break;
@@ -314,7 +273,8 @@ private:
                 if (channel->generator.equalsIgnoreCase("Fruity Wrapper")) {
                     channel->state = unwrapPlugin(MemoryBlock(v.data(), v.size()), channel->generator);
                 } else if (channel->generator == "Sytrus" && wrapper.getSize() && version) {
-                    channel->state = sytrusProject(v);
+                    channel->sytrusWrapper = wrapper;
+                    channel->state = MemoryBlock(v.data(), v.size());
                 }
                 break;
         }
@@ -325,11 +285,10 @@ private:
     };
 
     std::optional<Link> pendingLink;
-    MemoryBlock versionText, wrapper;
+    MemoryBlock wrapper;
     Song song;
     int version = 0;
     bool compact = false;
-    bool unicode = false;
     bool hasPlaylist = false;
     Pattern* pattern = nullptr;
     Channel* channel = nullptr;

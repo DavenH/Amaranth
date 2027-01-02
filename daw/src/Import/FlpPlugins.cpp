@@ -176,7 +176,11 @@ void installPlugins(Song& song, Catalog& catalog, const std::map<int, Tree>& tra
         }
         const auto type = available.find(channel.generator);
         if (type != available.end() && type->second.isInstrument && channel.state.getSize()) {
-            attach(track, type->second, channel.state);
+            if (channel.sytrusWrapper.getSize()) {
+                attach(track, type->second, sytrusProject(song, channel));
+            } else {
+                attach(track, type->second, channel.state);
+            }
         } else {
             auto missing = channel.sample.isNotEmpty() ? channel.sample : channel.generator;
             song.warnings.add(track["name"].toString() + " - unassigned " + missing);

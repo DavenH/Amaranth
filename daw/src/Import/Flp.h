@@ -11,7 +11,9 @@ struct Channel {
     juce::String name, generator, sample;
     int insert = 0;
     bool enabled = true;
-    juce::MemoryBlock state;
+    juce::MemoryBlock state, sytrusWrapper;
+    int pitchRange = 2;
+    int pitchVoices = 0;
 };
 
 using MixerSlot = std::pair<int, int>; // Insert and effect slot.
@@ -27,6 +29,9 @@ struct Event {
     juce::int64 length;
     int key;
     int value;
+    int colour = 0;
+    bool slide = false;
+    Amaranth::NoteCurve pitch;
 };
 
 using Lane = std::pair<int, int>; // Rack channel, then controller (-1 for notes).
@@ -44,6 +49,8 @@ struct Placement {
 };
 
 struct Song {
+    juce::MemoryBlock versionText;
+    bool unicode = false;
     int ppq = 0;
     int selected = 0;
     double tempo = 0;
@@ -56,6 +63,8 @@ struct Song {
     juce::StringArray warnings;
 };
 
+void resolveSlides(Song& song);
+juce::MemoryBlock sytrusProject(const Song& song, const Channel& channel);
 Song read(const juce::File& file);
 juce::String replacement(const juce::String& name);
 juce::MemoryBlock unwrapPlugin(const juce::MemoryBlock& wrapper, juce::String& name);

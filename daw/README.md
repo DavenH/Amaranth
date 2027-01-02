@@ -112,12 +112,20 @@ lanes use Simplify with a maximum deviation of 2.5 of 127 from the linear
 source curve. Track gains start at −12 dB for audition.
 
 Scan Cycle and Amaranth effects first. On macOS, scan FL Studio AU and keep
-the default isolation profile for Sytrus. Each supported Sytrus voice has its
-own helper. Unassigned tracks retain MIDI for choosing replacement sounds.
+the default isolation profile for Sytrus. Each Sytrus track has its own
+helper. Unassigned tracks retain MIDI for choosing replacement sounds.
 Check the report for missing instruments, bypassed effects and unmatched
 inserts. Direct mixer inserts are approximated per track. Master inserts
 apply once. Replacements use factory defaults and do not translate control
 values. Inspect the result before playing at full volume.
+
+Slide notes become editable **Pitch** curves (press **B**) on held notes
+of the same colour. The highest matching note sets the chord's pitch change.
+Strata retains the slide timing and holds the new pitch until another slide
+or the note ends. Check the reported wheel range when assigning an instrument.
+For Sytrus, the importer sets up the wheel links and copies the patch inside
+the same FL Studio helper for each simultaneous bent voice (up to 15). If
+you add more overlapping bends later, the FL rack may need more voices.
 
 An active Fruity Peak Controller linked to Fruity Balance volume by
 `1-Input` or `0.8*(1-Input)` can become a native Ducker. The trigger must
@@ -128,8 +136,8 @@ settings are not transferred.
 
 The reader targets FL 4–21 layouts with variable coverage. Only a single
 tempo is imported. Audio clips, sample relinking, standalone automation clips,
-slide expression, sends and third-party state other than Cycle are outside
-the current scope. Unzip packages before importing.
+portamento, non-pitch slide properties, sends and third-party state other
+than Cycle are outside the current scope. Unzip packages before importing.
 
 ## Share an instrument
 

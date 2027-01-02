@@ -38,6 +38,22 @@ bypassed, ambiguous, missing and feedback routes. Use Strata connection
 validation and default Ducker settings. The whole trigger track replaces the
 original mixer tap. Sample-dependent tracks still need their sounds assigned.
 
+## Slide notes
+
+Decode the slide bit and colour in the pattern reader. Follow the
+[FL piano roll rules](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/pianoroll.htm)
+for held notes of the same colour, top voice as the chord reference and
+pitch held after a slide. Resolve source curves before arranging and
+clipping, then discard slide markers. Bound expansion across notes and
+repeated placements. Reuse NoteExpression interpolation, Project event
+serialization, and SequenceNode member playback. Leave portamento and
+non-pitch slide properties out of this conversion.
+
+For imported Sytrus use the isolated FL Studio rack to receive member
+channels independently. Verify pitch audibly in rendered audio as well as
+in the saved score. No original FL playlist, mixer or sample paths enter
+the helper.
+
 ## Verification
 
 Exercise corrupt and truncated files, repeats, automation accuracy, inactive
@@ -67,3 +83,10 @@ keeps those missing sample parts unassigned.
 A private FLP with a scaled inverse link retained its Ducker target and
 trigger across a save and reopen. A second project with an absent trigger
 track produced a routing warning. Both retained their whole-song loops.
+
+The Bells trial produced 56 sounding notes and seven editable slide curves
+across four placements with slides. A separate Sytrus rack entry receives
+the wheel via event 226, with the matching range in event 215 at byte 112.
+Both copies of the patch matched the prior audition after AU recall.
+The isolated render confirmed the upper voice moved while the other held.
+The four-track audition reopened and rendered with no clipped samples.

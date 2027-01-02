@@ -18,6 +18,7 @@ using Regions = std::map<Lane, std::vector<Region>>;
 Regions arrange(Song& song, const std::vector<Placement>& playlist) {
     Regions result;
     size_t remaining = 250000;
+    size_t remainingPoints = 1000000;
     for (const auto& item : playlist) {
         const auto pattern = song.patterns.find(item.pattern);
         if (pattern == song.patterns.end() || !item.length) {
@@ -30,17 +31,30 @@ Regions arrange(Song& song, const std::vector<Placement>& playlist) {
             }
             remaining -= events.size();
             Region region { item.offset ? 0 : item.pattern, item.start, item.start + item.length, {} };
-            for (auto event : events) {
+            for (const auto& source : events) {
+                if (source.pitch.points.size() > remainingPoints) {
+                    throw String("Too many arranged FL Studio slide points");
+                }
+                remainingPoints -= source.pitch.points.size();
+                auto event = source;
                 event.tick -= item.offset;
                 if (event.tick >= item.length || (event.tick < 0 && event.tick + event.length <= 0)) {
                     continue;
+                }
+                if (!event.pitch.empty()) {
+                    auto& shape = event.pitch;
+                    shape.start = (float) (jmax(int64(0), -event.tick) / (double) event.length);
+                    shape.end = (float) (jmin(event.length, item.length - event.tick) / (double) event.length);
+                    if (shape.start >= shape.end) {
+                        shape = {};
+                    }
                 }
                 if (event.tick < 0) {
                     event.length += event.tick;
                     event.tick = 0;
                 }
                 event.length = jmin(event.length, item.length - event.tick);
-                region.events.push_back(event);
+                region.events.push_back(std::move(event));
             }
             if (!region.events.empty()) {
                 result[lane].push_back(std::move(region));
@@ -92,9 +106,9 @@ void mergeOverlaps(std::vector<Region>& regions) {
             }
             continue;
         }
-        for (auto event : b.events) {
+        for (auto& event : b.events) {
             event.tick += b.start - a.start;
-            a.events.push_back(event);
+            a.events.push_back(std::move(event));
         }
         a.end = jmax(a.end, b.end);
         a.pattern = 0;
@@ -102,11 +116,17 @@ void mergeOverlaps(std::vector<Region>& regions) {
     regions.resize(last + 1);
 }
 
-var notes(const Region& region, double ppq) {
+var notes(const Region& region, double ppq, int range) {
     Array<var> values;
     for (const auto& e : region.events) {
-        values.add(object({ { "beat", e.tick / ppq }, { "duration", e.length / ppq },
-                { "pitch", e.key }, { "velocity", e.value } }));
+        auto note = object({ { "beat", e.tick / ppq }, { "duration", e.length / ppq },
+                { "pitch", e.key }, { "velocity", e.value } });
+        if (!e.pitch.empty()) {
+            Amaranth::NoteExpression shape { e.pitch };
+            shape.range = range;
+            note.getDynamicObject()->setProperty("expression", writeExpression(shape));
+        }
+        values.add(std::move(note));
     }
     return identifyEvents(values);
 }
@@ -126,7 +146,7 @@ var controls(const Region& region, double ppq, int controller) {
     return identifyEvents(AutomationFit::replace(values, points, fit));
 }
 
-Tree makeClip(Song& song, Region& region, int controller) {
+Tree makeClip(Song& song, Region& region, int controller, int range) {
     std::stable_sort(region.events.begin(), region.events.end(), [](const Event& a, const Event& b) {
         return a.tick < b.tick;
     });
@@ -146,7 +166,7 @@ Tree makeClip(Song& song, Region& region, int controller) {
         }
     }
     return Tree("clip", { { "id", Uuid().toString() }, { "name", name }, { "startBeat", start },
-            { "lengthBeats", length }, { "notes", notes(region, ppq) } });
+            { "lengthBeats", length }, { "notes", notes(region, ppq, range) } });
 }
 
 Tree makeTrack(const Channel& ch, int index) {
@@ -158,7 +178,40 @@ Tree makeTrack(const Channel& ch, int index) {
             { "channel", 1 }, { "mute", !ch.enabled }, { "gain", -12. } });
 }
 
-void placeClips(Tree track, Song& song, int controller, std::vector<Region>& parts) {
+void preparePitch(Channel& channel, const std::vector<Region>& parts, StringArray& report, String name) {
+    std::map<int64, int> changes;
+    int bent = 0;
+    for (const auto& part : parts) {
+        for (const auto& event : part.events) {
+            if (!event.pitch.empty()) {
+                channel.pitchRange = jmax(channel.pitchRange, event.pitch.range);
+                ++changes[part.start + event.tick];
+                --changes[part.start + event.tick + event.length];
+                ++bent;
+            }
+        }
+    }
+    if (!bent) {
+        return;
+    }
+    int active = 0;
+    for (const auto& [tick, change] : changes) {
+        active += change;
+        channel.pitchVoices = jmax(channel.pitchVoices, active);
+    }
+    if (channel.pitchVoices > 15) {
+        channel.pitchVoices = 15;
+        report.add(name + " - more than 15 simultaneous slides, extra voices play at base pitch");
+    }
+    report.add(name + " - " + String(bent) + " notes with slide pitch curves, wheel range +/-"
+            + String(channel.pitchRange));
+}
+
+void placeClips(Tree track, Song& song, Lane lane, std::vector<Region>& parts) {
+    auto& channel = song.rack.at(lane.first);
+    if (lane.second == -1) {
+        preparePitch(channel, parts, song.warnings, track["name"].toString());
+    }
     mergeOverlaps(parts);
     std::map<std::pair<int, int64>, Tree> originals;
     for (auto& part : parts) {
@@ -172,7 +225,7 @@ void placeClips(Tree track, Song& song, int controller, std::vector<Region>& par
             clip.setProperty("id", Uuid().toString(), nullptr);
             clip.setProperty("startBeat", (double) part.start / song.ppq, nullptr);
         } else {
-            clip = makeClip(song, part, controller);
+            clip = makeClip(song, part, lane.second, channel.pitchRange);
             original = clip;
         }
         track.appendChild(clip, nullptr);
@@ -183,6 +236,7 @@ void placeClips(Tree track, Song& song, int controller, std::vector<Region>& par
 
 var importProject(const File& file, Catalog& catalog, Tree& project) {
     auto song = read(file);
+    resolveSlides(song);
     auto regions = arrangement(song);
     if (regions.empty()) {
         throw String("No supported pattern clips in the first FL Studio playlist");
@@ -197,7 +251,7 @@ var importProject(const File& file, Catalog& catalog, Tree& project) {
             track = makeTrack(song.rack[lane.first], lane.first);
             next.appendChild(track, nullptr);
         }
-        placeClips(track, song, lane.second, parts);
+        placeClips(track, song, lane, parts);
     }
     next.setProperty("loop", true, nullptr);
     next.setProperty("loopEnd", jmax(0.0625, endBeat(next)), nullptr);

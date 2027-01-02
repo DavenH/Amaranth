@@ -2,6 +2,7 @@
 
 #include "Commands/Session.h"
 #include "Import/Flp.h"
+#include "Playback/Nodes.h"
 
 namespace {
 
@@ -290,6 +291,116 @@ TEST_CASE("FLP inverse Peak Controller links duck the Balance track using the so
         REQUIRE(slots.front()["peerId"].toString() == "kick");
     } else {
         REQUIRE(slots.empty());
+    }
+}
+
+TEST_CASE("FL slide markers bend held voices by colour and carry through trims and recall", "[daw][flp]") {
+    ScopedJuceInitialiser_GUI init;
+    TemporaryFile source(".flp"), cache(".xml"), saved(".amr");
+    Catalog catalog(cache.getFile());
+    MemoryOutputStream events, notes, playlist;
+    events.writeByte(66);
+    events.writeShort(120);
+    events.writeByte(65);
+    events.writeShort(1);
+    const auto note = [&](int tick, int length, int key, int colour, bool slide) {
+        notes.writeInt(tick);
+        notes.writeShort(slide ? 0x4008 : 0x4000);
+        notes.writeShort(2);
+        notes.writeInt(length);
+        notes.writeShort((short) key);
+        notes.writeShort(0);
+        notes.writeByte(120);
+        notes.writeShort(0);
+        notes.writeByte((char) colour);
+        notes.writeByte(64);
+        notes.writeByte(slide ? 0 : 90);
+        notes.writeShort(0);
+    };
+    note(48, 48, 61, 4, true);
+    note(0, 192, 72, 0, false);
+    note(0, 192, 64, 4, false);
+    note(0, 192, 60, 4, false);
+    note(144, 96, 63, 4, true);
+    note(192, 48, 65, 4, true);
+    block(events, 224, notes);
+    for (int start : { 0, 192, 384 }) {
+        playlist.writeInt(start);
+        playlist.writeShort(20480);
+        playlist.writeShort(20481);
+        playlist.writeInt(start == 384 ? 48 : 192);
+        playlist.writeRepeatedByte(0, 12);
+        playlist.writeInt(start == 384 ? 72 : -1);
+        playlist.writeInt(-1);
+    }
+    block(events, 233, playlist);
+    writeProject(source.getFile(), events);
+    Tree project, reopened;
+    const auto result = Flp::importProject(source.getFile(), catalog, project);
+    REQUIRE(result["report"].toString().contains("no held note"));
+    REQUIRE(saveProject(project, saved.getFile(), {}).wasOk());
+    REQUIRE(readProject(saved.getFile(), reopened).wasOk());
+    auto track = reopened.getChild(1);
+    const auto first = track.getChild(0);
+    REQUIRE(first.hasProperty("patternId"));
+    REQUIRE(first["patternId"] == track.getChild(1)["patternId"]);
+    const auto full = phrase(first, 120.);
+    REQUIRE(full.notes.size() == 3);
+    REQUIRE_FALSE(full.notes[0].expression.hasExpression());
+    const auto& curve = full.notes[1].expression;
+    REQUIRE(curve.range == 12);
+    REQUIRE(curve == full.notes[2].expression);
+    REQUIRE(curve.pitchAt(.25f) == 0.f);
+    REQUIRE(curve.pitchAt(.375f) == -1.5f);
+    REQUIRE(curve.pitchAt(.625f) == -3.f);
+    REQUIRE(curve.pitchAt(1.f) == -2.f);
+    const auto trimmed = phrase(track.getChild(2), 120.);
+    const auto& excerpt = trimmed.notes.at(1).expression;
+    REQUIRE(excerpt.pitchAt(excerpt.source(0.f)) == -1.5f);
+    REQUIRE(excerpt.pitchAt(excerpt.source(1.f)) == -3.f);
+
+    SequenceNode::Schedule schedule(SequenceNode::prepare(track, 120., 48000.));
+    size_t index = 0;
+    const auto held = schedule.before(30000, index);
+    REQUIRE(held.notes[72] == 90);
+    REQUIRE(held.voices[1].wheel == 6144);
+    REQUIRE(held.voices[2].wheel == 6144);
+}
+
+TEST_CASE("An interrupted FL slide starts at the in-flight pitch", "[daw][flp]") {
+    Flp::Song song;
+    auto& notes = song.patterns[1].lanes[{ 2, -1 }];
+    notes = { { 0, 192, 60, 90 }, { 48, 96, 64, 90, 0, true }, { 96, 48, 59, 90, 0, true } };
+    Flp::resolveSlides(song);
+    REQUIRE(notes.size() == 1);
+    REQUIRE(notes.front().pitch.pitchAt(.5f) == 2.f);
+    REQUIRE(notes.front().pitch.pitchAt(.75f) == -1.f);
+    REQUIRE(notes.front().pitch.pitchAt(1.f) == -1.f);
+}
+
+TEST_CASE("Imported Sytrus racks reserve one identical patch per overlapping wheel", "[daw][flp]") {
+    Flp::Song song;
+    song.ppq = 96;
+    song.versionText = MemoryBlock("10.0", 5);
+    Flp::Channel channel;
+    channel.state = MemoryBlock("Patch", 5);
+    channel.sytrusWrapper = MemoryBlock("Wrapper", 7);
+    channel.pitchRange = 12;
+    for (int voices : { 0, 2 }) {
+        channel.pitchVoices = voices;
+        const auto bytes = Flp::sytrusProject(song, channel);
+        TemporaryFile source(".flp");
+        REQUIRE(source.getFile().replaceWithData(bytes.getData(), bytes.getSize()));
+        const auto rack = Flp::read(source.getFile());
+        REQUIRE(rack.patterns.empty());
+        REQUIRE(rack.playlist.empty());
+        REQUIRE(rack.rack.size() == (size_t) voices + 1);
+        for (int i = 0; i <= voices; ++i) {
+            const auto& copy = rack.rack.at(i);
+            REQUIRE(copy.generator == "Sytrus");
+            REQUIRE(copy.state == channel.state);
+            REQUIRE(copy.sytrusWrapper == channel.sytrusWrapper);
+        }
     }
 }
 
