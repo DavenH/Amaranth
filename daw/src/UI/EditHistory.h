@@ -144,7 +144,7 @@ private:
     Filter all { palette, "All paths" }, main { palette, "Current path" }, saved { palette, "Checkpoints" };
     juce::ToggleButton priorScores { "Prior scores" };
     Action headphones { palette, "Audition", Icon::Headphones };
-    juce::TextButton more { "More actions" };
+    IconButton more { Icon::MoreActions };
     juce::TextButton restore { "Return here" };
     Action jump { palette, "Go to current", Icon::History };
     Action undo { palette, "Undo", Icon::Undo };

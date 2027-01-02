@@ -77,14 +77,12 @@ void EditHistory::configureControls() {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
     }
-    for (auto* button : { &more, &restore }) {
+    for (auto* button : std::initializer_list<TextButton*> { &more, &restore }) {
         button->setColour(TextButton::buttonColourId, palette.surface.interpolatedWith(palette.master, .14f));
         button->setColour(TextButton::textColourOffId, palette.master);
     }
     restore.setConnectedEdges(Button::ConnectedOnRight);
     more.setConnectedEdges(Button::ConnectedOnLeft);
-    more.setButtonText(String::fromUTF8("⌄"));
-    more.setTooltip("More actions");
     restore.onClick = [this] {
         if (usePoint) {
             usePoint(target(hearBefore), false);

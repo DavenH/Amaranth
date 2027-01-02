@@ -2316,6 +2316,31 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
     REQUIRE(restore->isEnabled());
     REQUIRE(branch->getBounds().getCentreX() == latest);
     REQUIRE(restore->getRight() == branch->getX());
+    if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
+        File output(path.replace(".png", "-actions.png"));
+        output.deleteFile();
+        FileOutputStream out(output);
+        const auto bounds = restore->getBounds().getUnion(branch->getBounds()).expanded(5);
+        REQUIRE(PNGImageFormat().writeImageToStream(panel->createComponentSnapshot(bounds, true, 2.f), out));
+    }
+    for (int scale : { 1, 2 }) {
+        const auto image = branch->createComponentSnapshot(branch->getLocalBounds(), true, (float) scale);
+        const auto tint = branch->findColour(TextButton::textColourOffId);
+        const auto fill = branch->findColour(TextButton::buttonColourId);
+        const auto threshold = tint.interpolatedWith(fill, .5f).getGreen();
+        Rectangle<int> ink;
+        for (int y = 0; y < image.getHeight(); ++y) {
+            for (int x = 0; x < image.getWidth(); ++x) {
+                if (image.getPixelAt(x, y).getGreen() > threshold) {
+                    ink = ink.getUnion({ x, y, 1, 1 });
+                }
+            }
+        }
+        CAPTURE(scale, ink.toString());
+        REQUIRE(ink.getWidth() > ink.getHeight() * 1.5f);
+        REQUIRE(std::abs(ink.getX() - (image.getWidth() - ink.getRight())) <= 1);
+        REQUIRE(std::abs(ink.getY() - (image.getHeight() - ink.getBottom())) <= 1);
+    }
     const auto* viewport = dynamic_cast<Viewport*>(history->findChildWithID("branches"));
     REQUIRE(viewport);
     REQUIRE(restore->getY() >= viewport->getBottom());
