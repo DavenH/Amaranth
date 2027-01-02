@@ -54,10 +54,17 @@ public:
         return { index - centre, rows.data() + row, (float) (phase - row) };
     }
 
-    void prepare(double cutoff = 1., double beta = 12.5) {
-        using Window = juce::dsp::WindowingFunction<double>;
-        std::vector<double> window(taps * phases + 1);
-        Window::fillWindowingTables(window.data(), window.size(), Window::kaiser, false, beta);
+    // The window is independent of cutoff. Share it across rate bands.
+    struct Kaiser {
+        explicit Kaiser(double beta) : weights(taps * phases + 1) {
+            using Window = juce::dsp::WindowingFunction<double>;
+            Window::fillWindowingTables(weights.data(), weights.size(), Window::kaiser, false, beta);
+        }
+
+        std::vector<double> weights;
+    };
+
+    void prepare(const Kaiser& window, double cutoff = 1.) {
         for (int phase = 0; phase <= phases; ++phase) {
             auto& row = rows[(size_t) phase];
             double sum = 0;
@@ -65,7 +72,7 @@ public:
                 const int offset = (tap - centre) * phases - phase;
                 const double x = juce::MathConstants<double>::pi * cutoff * offset / phases;
                 const double sinc = offset == 0 ? 1.0 : std::sin(x) / x;
-                const double weight = sinc * window[(size_t) (offset + taps * phases / 2)];
+                const double weight = sinc * window.weights[(size_t) (offset + taps * phases / 2)];
                 row[(size_t) tap] = (float) weight;
                 sum += weight;
             }

@@ -13,9 +13,10 @@ struct FilterBank {
     std::array<SampleKernel, bands + 1> kernels;
 
     FilterBank() {
-        kernels[0].prepare(1., 9.);
+        const SampleKernel::Kaiser window(9.);
+        kernels[0].prepare(window);
         for (int i = 1; i <= bands; ++i) {
-            kernels[i].prepare(.94 * std::exp2(-i / 24.), 9.);
+            kernels[i].prepare(window, .94 * std::exp2(-i / 24.));
         }
     }
 

@@ -78,7 +78,7 @@ const SincTable& sincTable() {
     // A doubled IFFT leaves the upper half of the table spectrum empty.
     static const auto table = [] {
         SincTable kernel;
-        kernel.prepare();
+        kernel.prepare(SincTable::Kaiser(12.5));
         return kernel;
     }();
     return table;
