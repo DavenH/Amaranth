@@ -4,6 +4,7 @@
 #endif
 
 #include "Processor.h"
+#include "Patch.h"
 #include "EnvelopeEditor.h"
 #include "Waveform.h"
 #include "UI/Properties/PropertySegmentedSelector.h"
@@ -256,6 +257,18 @@ void verifyMap(const File& dir, const File& a, Instrument map) {
     const auto* linked = relink.result.find(69, 100);
     check(relink.action == Import::Action::Relink, "relink does not replace a root");
     check(linked && linked->sample->audio.getNumSamples() && linked->start == 100 && linked->low == 60, "relink");
+
+    auto external = patchState("External map");
+    external.appendChild(zoneState(missing, 42, 0, 127, { 1, 128 }), nullptr);
+    auto pending = Instrument::restore(external, error);
+    pending = Instrument::restore(pending.save(), error);
+    Import replacement;
+    replacement.load({ a.getFullPathName() }, pending, cancel, {}, 0);
+    const auto* full = replacement.result.find(42, 100);
+    check(full && full->root == 42 && full->end > 1 && full->end == full->sample->frames, "full-length relink");
+    external.getChild(0).setProperty("file", a.getFullPathName(), nullptr);
+    const auto complete = Instrument::restore(external, error);
+    check(complete.zones.front().end == full->end, "full-length external source");
 }
 
 Instrument chromatic(const File& dir) {

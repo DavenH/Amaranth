@@ -80,14 +80,14 @@ void visitProject(Bytes data, bool extended, Visitor&& visit) {
 class Reader {
 public:
     Song decode(Bytes data) {
+        if (data.size() < 22 || !word(data, 12)) {
+            throw String("Invalid FL Studio timing");
+        }
+        song.ppq = word(data, 12);
         visitProject(data, false, [this](int id, Bytes value) {
             event(id, value);
             return true;
         });
-        song.ppq = word(data, 12);
-        if (!song.ppq) {
-            throw String("Invalid FL Studio timing");
-        }
         return std::move(song);
     }
 
@@ -117,11 +117,16 @@ private:
             const int ch = word(v, 6);
             const int code = word(v, 4);
             if (notes) {
-                const auto length = number(v, 8);
+                auto length = number(v, 8);
                 const int pitch = compact ? v[12] : word(v, 12);
                 const int velocity = v[compact ? 17 : 21];
                 const bool slide = (code & 8) != 0;
                 const int colour = v[compact ? 15 : 19] & 15;
+                // FL stores a step trigger without a note-off. Give it one sixteenth on the roll.
+                if (!length && code == 0x4000 && velocity && pitch <= 127) {
+                    length = jmax(1, song.ppq / 4);
+                    song.warnings.addIfNotAlreadyThere("Converted step triggers to sixteenth notes");
+                }
                 if (!length || length >= 0x80000000 || pitch > 127 || (!velocity && !slide)) {
                     song.warnings.addIfNotAlreadyThere("Skipped unsupported step or note events");
                     continue;
@@ -273,7 +278,13 @@ private:
     void rack(int id, Bytes v) {
         switch (id) {
             case 0:   channel->enabled = v[0] != 0; break;
+            case 21:  channel->kind = v[0]; break;
             case 22:  channel->insert = v[0]; break;
+            case 135:
+                if (number(v) <= 127) {
+                    channel->root = (int) number(v);
+                }
+                break;
             case 192:
             case 203: channel->name = text(v); break;
             case 196: channel->sample = text(v); break;
@@ -286,6 +297,8 @@ private:
             case 213:
                 if (channel->generator.equalsIgnoreCase("Fruity Wrapper")) {
                     channel->state = unwrapPlugin(MemoryBlock(v.data(), v.size()), channel->generator);
+                } else if (channel->generator.equalsIgnoreCase("DirectWave")) {
+                    channel->directWave = MemoryBlock(v.data(), v.size());
                 } else if (channel->generator == "Sytrus" && wrapper.getSize() && version) {
                     channel->sytrusWrapper = wrapper;
                     channel->state = MemoryBlock(v.data(), v.size());

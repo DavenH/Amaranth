@@ -1,4 +1,5 @@
 #include "Instrument.h"
+#include "Patch.h"
 
 #include "Algo/Pitch/PitchTracker.h"
 #include "Algo/Pitch/RealTimePitchTracker.h"
@@ -398,6 +399,9 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
             }
             sample->periods = original.sample->periods;
             sample->pitch = original.sample->pitch;
+            if (!original.end) {
+                original.end = sample->frames;
+            }
             original.sample = sample;
             action = Action::Relink;
             selection = relink;
@@ -455,12 +459,15 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
 }
 
 ValueTree Instrument::save() const {
-    ValueTree tree("Inlay", { { "name", name } });
+    auto tree = patchState(name);
     for (const auto& z : zones) {
-        ValueTree item("Zone", { { "file", z.sample->file.getFullPathName() }, { "root", z.root },
-                { "low", z.low }, { "high", z.high }, { "velocity", z.velocityHint }, { "tune", z.tune },
-                { "velocityMin", z.velocities.getStart() }, { "velocityMax", z.velocities.getEnd() - 1 },
-                { "gainDb", z.gainDb }, { "start", z.start }, { "end", z.end }, { "pitch", z.sample->pitch } });
+        auto item = zoneState(z.sample->file, z.root, z.low, z.high, z.velocities);
+        item.setProperty("velocity", z.velocityHint, nullptr);
+        item.setProperty("tune", z.tune, nullptr);
+        item.setProperty("gainDb", z.gainDb, nullptr);
+        item.setProperty("start", z.start, nullptr);
+        item.setProperty("end", z.end, nullptr);
+        item.setProperty("pitch", z.sample->pitch, nullptr);
         MemoryOutputStream frames;
         for (const auto& period : z.sample->periods) {
             frames.writeInt(period.frame);
@@ -513,11 +520,11 @@ Instrument Instrument::restore(const ValueTree& state, String& error) {
         z.low = jlimit(0, z.root, (int) item["low"]);
         z.high = jlimit(z.root, 127, (int) item["high"]);
         z.tune = jlimit(-99, 99, (int) item["tune"]);
-        z.end = jmax(1, (int) item["end"]);
+        z.end = jmax(0, (int) item["end"]);
         if (sample->frames) {
-            z.end = jmin(z.end, sample->frames);
+            z.end = z.end ? jmin(z.end, sample->frames) : sample->frames;
         }
-        z.start = jlimit(0, z.end - 1, (int) item["start"]);
+        z.start = z.end ? jlimit(0, z.end - 1, (int) item["start"]) : 0;
         result.zones.push_back(z);
         if (!storage.append(result)) {
             error = "Sample set exceeds memory limit";

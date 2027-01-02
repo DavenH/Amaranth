@@ -1,6 +1,7 @@
 add_executable(AmaranthDaw_tests
     ../src/Import/FlpPlugins.cpp
     ../src/Import/FlpReader.cpp
+    ../src/Import/FlpSamples.cpp
     ../src/Import/FlpScore.cpp
     ../src/Import/FlpSlides.cpp
     ../src/Import/FlpSytrus.cpp

@@ -239,7 +239,7 @@ void placeClips(Tree track, Song& song, Lane lane, std::vector<Region>& parts) {
 
 }
 
-var importProject(const File& file, Catalog& catalog, Tree& project) {
+var importProject(const File& file, Catalog& catalog, Tree& project, const File& sampleFolder) {
     auto song = read(file);
     resolveSlides(song);
     auto regions = arrangement(song);
@@ -260,12 +260,14 @@ var importProject(const File& file, Catalog& catalog, Tree& project) {
     }
     next.setProperty("loop", true, nullptr);
     next.setProperty("loopEnd", jmax(0.0625, endBeat(next)), nullptr);
+    const auto samples = prepareSamples(song, tracks, file.getParentDirectory(), sampleFolder);
     installPlugins(song, catalog, tracks, next);
     if (auto result = validate(next); result.failed()) {
         throw result.getErrorMessage();
     }
     project = next;
-    return object({ { "tracks", (int) tracks.size() }, { "report", song.warnings.joinIntoString("\n") } });
+    return object({ { "tracks", (int) tracks.size() }, { "samples", samples },
+            { "report", song.warnings.joinIntoString("\n") } });
 }
 
 }

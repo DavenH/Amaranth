@@ -323,6 +323,21 @@ void Workspace::addRelinkMenu(PopupMenu& items, Tree slot) {
     items.addSubMenu(slot.hasType("instrument") ? "Relink instrument" : "Relink effect", copies);
 }
 
+static File findInlay(const Catalog& catalog) {
+    for (const auto& type : catalog.plugins.getTypes()) {
+        if (type.isInstrument && type.pluginFormatName == "VST3" && type.name == "Inlay"
+                && (type.manufacturerName == "Amaranth Audio Inc" || type.manufacturerName == "Amaranth")) {
+            return {};
+        }
+    }
+    for (auto* format : catalog.formats.getFormats()) {
+        if (format->getName() == "VST3") {
+            return inlayBundle(File::getSpecialLocation(File::currentApplicationFile), format->getDefaultLocationsToSearch());
+        }
+    }
+    return {};
+}
+
 void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
     PopupMenu items;
     if (effect) {
@@ -336,15 +351,7 @@ void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
         }
         send(cmd);
     };
-    File inlay;
-    if (!effect) {
-        for (auto* format : session.catalog.formats.getFormats()) {
-            if (format->getName() == "VST3") {
-                inlay = inlayBundle(File::getSpecialLocation(File::currentApplicationFile), format->getDefaultLocationsToSearch());
-                break;
-            }
-        }
-    }
+    const auto inlay = effect ? File() : findInlay(session.catalog);
     const auto select = [this, track, choose, inlay](String plugin) {
         if (inlay == File() || plugin != inlay.getFullPathName()) {
             choose(plugin);
@@ -663,13 +670,25 @@ void Workspace::filesDropped(const StringArray& files, int x, int y) {
     } else if (File(files[0]).hasFileExtension("vst3")) {
         scanPlugins(files[0]);
     } else {
-        confirmDiscard([this, file = files[0]] {
-            const bool flp = File(file).hasFileExtension("flp");
+        const bool flp = File(files[0]).hasFileExtension("flp");
+        const auto open = [this, file = files[0], flp] {
             auto result = send(object({ { "type", flp ? "importFlp" : "openProject" }, { "path", file } }));
             if (flp && result.isObject()) {
                 showReport("FL Studio import",
                         result["tracks"].toString() + " tracks. Effects use approximate matches at default settings.\n"
                         + result["report"].toString());
+            }
+        };
+        const auto inlay = flp ? findInlay(session.catalog) : File();
+        if (inlay == File()) {
+            confirmDiscard(open);
+            return;
+        }
+        notice("Scanning Inlay...");
+        session.catalog.scan(inlay.getFullPathName(), [safe = SafePointer<Workspace>(this), open,
+                revision = session.revision()](Catalog::ScanResult) {
+            if (safe && safe->session.revision() == revision) {
+                safe->confirmDiscard(open);
             }
         });
     }

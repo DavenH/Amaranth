@@ -77,8 +77,7 @@ pattern and two FL 21 Sytrus projects. Eight legacy Cycle voices retained
 their expected names in reserialized VST3 state. One arrangement's 2,096
 modulation points simplified to 103 with a measured 1.89% peak deviation
 at 32 subdivisions per source interval. The separate four-track audition
-used two hand-selected Cycle piano replacements. The generic importer
-keeps those missing sample parts unassigned.
+used two hand-selected Cycle piano replacements. That trial predates the Inlay mapping below.
 
 A private FLP with a scaled inverse link retained its Ducker target and
 trigger across a save and reopen. A second project with an absent trigger
@@ -115,3 +114,34 @@ the linked wheel's range, clamping at that range. A saved two-entry rack
 reproduced the missing attack before the fix and restored it after. A
 fresh import retained its extra voices, wheel links, patch content, clips
 and gains across save and reopen. The full render completed without clipping.
+
+## Inlay sample maps
+
+Read FL Sampler root keys and the first populated DirectWave program into
+Inlay zones. The FL adapter owns record bounds, key and velocity translation
+and file references. Share Inlay's patch and zone writers with its existing
+save path. Inlay still owns decoding, streaming, playback and relinking.
+An end of zero on an untrimmed missing source means use the full file when
+it returns. Existing positive trim ends keep their original semantics.
+
+Use the scanned Amaranth VST3. The workspace can discover it with the same
+isolated scan as the instrument menu. Resolve direct files and nearby copies
+without a library crawl. Accept the sample collection kit's unambiguous
+matches under the selected folder. Preserve unavailable zones, report
+omissions and retain the score when Inlay is absent. Verify both DirectWave
+layouts, missing and ambiguous paths, full-length relink, project recall
+and a real VST3 render with a synthetic sample.
+
+DirectWave layouts 32 and 34 use fixed records. Layouts 36 through 38
+nest tagged programs, zones and fields. Limit each imported program to
+512 zones. Preserve ranges that fit Inlay's ordered key and velocity map
+and report overlapping layers. A standard zero-length FL step gets a
+sixteenth-note gate. Imported zones use resampling, zero attack and full
+sustain. No pitch analysis or recursive search runs during import.
+
+A single-zone test with a 220 Hz WAV at root 48 played at 440 Hz on key
+60 after save and reopen through the VST3. A legacy piano restored 88
+zones. The four-track Sytrus trial retained both FL Studio instances,
+88 DirectWave zones and the single sampler at root 19 on a second save.
+All 89 piano files were absent, so that trial verifies the map and missing
+references only.
