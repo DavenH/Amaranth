@@ -138,7 +138,7 @@ public:
             bands[i].setSize(2, frames);
             compressors[i].prepare(rate, frames);
         }
-        prepareLatency(rate, frames, limiter.prepare(rate));
+        prepareLatency(frames, limiter.prepare(rate));
     }
 
     void reset() override {

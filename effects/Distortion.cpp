@@ -61,9 +61,8 @@ public:
             channel.setOversampleFactor(factor);
         }
         const int latency = oversampling.front().getLatencySamples();
-        prepareLatency(hz, frames, latency);
+        prepareLatency(frames, latency);
         dry.prepare(spec);
-        dry.setWetLatency((float) latency);
         bypass.prepare(spec);
         bypass.setDelay((float) latency);
         dc.prepare(spec);
@@ -206,7 +205,7 @@ private:
         }
         dsp::AudioBlock<float> block(audio);
         dry.setWetMixProportion(value(Wet) * 0.01f);
-        dry.pushDrySamples(block);
+        dry.pushDrySamples(delayedInput(audio.getNumSamples()));
         const bool first = value(First) != 0;
         if (!first) {
             shape(block);
@@ -231,7 +230,7 @@ private:
     dsp::Convolution convolution;
     std::array<Oversampler, 2> oversampling;
     dsp::DelayLine<float, dsp::DelayLineInterpolationTypes::None> bypass { 512 };
-    dsp::DryWetMixer<float> dry { 512 };
+    dsp::DryWetMixer<float> dry;
     dsp::StateVariableTPTFilter<float> dc;
     AudioBuffer<float> scratch;
 };
