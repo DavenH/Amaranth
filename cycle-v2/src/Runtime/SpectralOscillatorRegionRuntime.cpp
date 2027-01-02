@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "Runtime/SpectralOscillatorRegionRuntime.h"
 
 #include "Runtime/AudioPerformanceMetrics.h"
@@ -17,7 +19,8 @@ bool SpectralOscillatorRegionRuntime::prepare(
         int controlIntervalSamplesToUse,
         bool pitchIndependentControlToUse,
         int minimumFixedFrameSizeToUse,
-        bool varyingScratch) {
+        bool varyingScratch,
+        CycleDsp::FrameInterpolation interpolation) {
     if (maximumFrameCountToUse == 0
             || maximumCycleSamplesToUse <= 0
             || maximumFixedFrameSizeToUse <= 2
@@ -42,7 +45,10 @@ bool SpectralOscillatorRegionRuntime::prepare(
     layout = layoutToUse;
     lanes = std::vector<LaneState>((size_t) layout.order);
     const size_t frameCount = varyingScratch ? (size_t) layout.order : 1;
+    cubicWeights.clear();
     if (pitchIndependentControl) {
+        cubicWeights = CycleDsp::FixedTimeCyclicFrameCompositor::makeCubicWeights(
+                interpolation, controlIntervalSamples);
         if (!fixedTimeClock.prepare(controlIntervalSamples)) {
             return false;
         }
@@ -59,7 +65,9 @@ bool SpectralOscillatorRegionRuntime::prepare(
     }
 
     const int maximumHalfSize = maximumFixedFrameSize / 2;
-    const int sharedFrameValues = 4 * (int) frameCount * maximumFixedFrameSize
+    const int historySize = cubicWeights.empty() ? 2 : 4;
+    frameHistory.resize((size_t) historySize);
+    const int sharedFrameValues = 2 * historySize * (int) frameCount * maximumFixedFrameSize
             + 2 * maximumHalfSize
             + 3 * maximumFixedFrameSize
             + maximumHalfSize
@@ -68,10 +76,10 @@ bool SpectralOscillatorRegionRuntime::prepare(
             + 2 * maximumCycleSamples;
     frameMemory.resize(sharedFrameValues);
     frameMemory.resetPlacement();
-    for (auto* set : { &currentFrames, &previousFrames }) {
-        set->frames.resize(frameCount);
-        set->owners.assign(frameCount, 0);
-        for (auto& frame : set->frames) {
+    for (auto& set : frameHistory) {
+        set.frames.resize(frameCount);
+        set.owners.assign(frameCount, 0);
+        for (auto& frame : set.frames) {
             for (auto& channel : frame) {
                 channel = frameMemory.place(maximumFixedFrameSize);
                 channel.zero();
@@ -87,7 +95,7 @@ bool SpectralOscillatorRegionRuntime::prepare(
     shiftedPreviousFrame = frameMemory.place(maximumFixedFrameSize);
     previousHalfFrame = frameMemory.place(maximumHalfSize);
     transitionWeights = frameMemory.place(controlIntervalSamples + 1);
-    if (pitchIndependentControl
+    if (pitchIndependentControl && cubicWeights.empty()
             && !CycleDsp::FixedTimeCyclicFrameCompositor::makeRaisedCosineWeights(
                     controlIntervalSamples,
                     transitionWeights)) {
@@ -216,7 +224,8 @@ bool SpectralOscillatorRegionRuntime::renderFrames(
         bool refreshTimeSources) {
     // Retain each lane's previous owner for interpolation when lanes split or rejoin.
     framesLatched = false;
-    std::swap(previousFrames, currentFrames);
+    std::rotate(frameHistory.rbegin(), frameHistory.rbegin() + 1, frameHistory.rend());
+    auto& currentFrames = frameHistory.front();
     auto& target = currentFrames.frames.front();
     const size_t before = renderer.frameRenderCount();
     const uint64_t started = context.performanceCounts == nullptr
@@ -270,7 +279,7 @@ bool SpectralOscillatorRegionRuntime::initializeSharedFrames(
 
     for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
         for (int channel = 0; channel < 2; ++channel) {
-            currentFrames.forLane(laneIndex)[(size_t) channel]
+            frameHistory.front().forLane(laneIndex)[(size_t) channel]
                     .withSize(halfSize)
                     .copyTo(lanes[(size_t) laneIndex]
                                     .lastLerpHalf[(size_t) channel]
@@ -286,7 +295,7 @@ bool SpectralOscillatorRegionRuntime::initializeSharedFrames(
     if (pitchIndependentControl) {
         fixedTimeClock.reset();
         for (int i = 0; i < (int) compositors.size(); ++i) {
-            const auto& frame = currentFrames.forLane(i);
+            const auto& frame = frameHistory.front().forLane(i);
             compositors[(size_t) i].setFrames(frame, frame, fixedFrameSize);
         }
         for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
@@ -369,11 +378,13 @@ bool SpectralOscillatorRegionRuntime::processFixedTime(
         }
 
         const int weightIndex = jmin(controlIntervalSamples, (int) (voiceSample - transitionStart));
-        const float targetWeight = transitionWeights[weightIndex];
+        const auto* cubic = cubicWeights.empty() ? nullptr : &cubicWeights[(size_t) weightIndex];
         for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
             auto& lane = lanes[(size_t) laneIndex];
             const auto& compositor = compositors[compositors.size() == 1 ? 0 : (size_t) laneIndex];
-            const auto stereo = compositor.composeStereo(lane.phaseCycles, targetWeight);
+            const auto stereo = cubic == nullptr
+                    ? compositor.composeStereo(lane.phaseCycles, transitionWeights[weightIndex])
+                    : compositor.composeStereo(lane.phaseCycles, *cubic);
             left[sampleIndex] += stereo[0] * level * leftPans[(size_t) laneIndex];
             right[sampleIndex] += stereo[1] * level * rightPans[(size_t) laneIndex];
             lane.phaseCycles += increments[(size_t) laneIndex];
@@ -416,7 +427,7 @@ bool SpectralOscillatorRegionRuntime::renderFixedTimeFrontier(
     lastSharedFrameFrontier = frontier;
     transitionStart = frontier;
     for (int i = 0; i < (int) compositors.size(); ++i) {
-        compositors[(size_t) i].advanceFrame(currentFrames.forLane(i));
+        compositors[(size_t) i].advanceFrame(frameHistory.front().forLane(i));
     }
     fixedTimeClock.advance();
     return true;
@@ -572,8 +583,8 @@ bool SpectralOscillatorRegionRuntime::renderLaneCycle(
                     sharedFramePeriod);
     // Keep the authored rotation on the same grid as the fixed-time phase origin.
     const int shift = (int) (layout[laneIndex].phaseCycles * spectralFrameSize);
-    const auto& current = currentFrames.forLane(laneIndex);
-    const auto& previous = framesLatched ? current : previousFrames.forLane(laneIndex);
+    const auto& current = frameHistory.front().forLane(laneIndex);
+    const auto& previous = framesLatched ? current : frameHistory[1].forLane(laneIndex);
     for (int channel = 0; channel < 2; ++channel) {
         auto composed = CycleDsp::CyclicFrameLaneRenderer::compose(
                 {

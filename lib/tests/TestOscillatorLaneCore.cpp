@@ -325,6 +325,53 @@ TEST_CASE("Fixed-time stereo transitions match independent channel sampling",
     REQUIRE(compositor.composeStereo(0.125, 0.5f) == silence);
 }
 
+TEST_CASE("Cubic frame blends use four phase-aligned snapshots and restart with a full attack",
+        "[cycle-dsp][oscillator-lane][fixed-time-control]") {
+    using Compositor = CycleDsp::FixedTimeCyclicFrameCompositor;
+    using Mode = CycleDsp::FrameInterpolation;
+    const auto cat = Compositor::makeCubicWeights(Mode::CatmullRom, 16);
+    const auto spline = Compositor::makeCubicWeights(Mode::CubicBSpline, 16);
+    REQUIRE(cat.size() == 17);
+    REQUIRE(spline.size() == 17);
+    REQUIRE(Compositor::makeCubicWeights(Mode::RaisedCosine, 16).empty());
+
+    Compositor compositor;
+    float samples[4][2][16] {};
+    const auto frame = [&](int slot) {
+        return std::array {
+            Buffer<float>(samples[slot][0], 16),
+            Buffer<float>(samples[slot][1], 16)
+        };
+    };
+    // A single stereo impulse travels through otherwise mono history.
+    samples[0][0][4] = 1.f;
+    samples[0][1][4] = -0.5f;
+    const auto check = [&](Compositor::CubicWeights weights, float expected) {
+        const auto stereo = compositor.composeStereo(0.25, weights);
+        REQUIRE(stereo[0] == Catch::Approx(expected).margin(1.e-6));
+        REQUIRE(stereo[1] == Catch::Approx(-0.5f * expected).margin(1.e-6));
+    };
+
+    compositor.setFrames(frame(1), frame(1), 16);
+    compositor.advanceFrame(frame(0));
+    check(cat[8], -1.f / 16.f);
+    check(spline[8], 1.f / 48.f);
+    compositor.advanceFrame(frame(2));
+    check(cat[16], 1.f);
+    check(spline[16], 4.f / 6.f);
+    compositor.advanceFrame(frame(3));
+    check(cat[0], 1.f);
+    check(spline[0], 4.f / 6.f);
+    check(cat[8], 9.f / 16.f);
+    check(spline[8], 23.f / 48.f);
+    compositor.advanceFrame(frame(1));
+    check(cat[8], -1.f / 16.f);
+    check(spline[8], 1.f / 48.f);
+    compositor.setFrames(frame(0), frame(0), 16);
+    check(cat[0], 1.f);
+    check(spline[0], 1.f);
+}
+
 TEST_CASE("Fixed-time frame rotation preserves periodic samples as size and stereo content change",
         "[cycle-dsp][oscillator-lane][fixed-time-control][unison][parity]") {
     using Compositor = CycleDsp::FixedTimeCyclicFrameCompositor;

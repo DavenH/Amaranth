@@ -100,7 +100,33 @@ These results concern individual bands. Any refresh policy change needs
 to preserve the first-cycle behavior documented in
 [pitch-independent spectral control](pitch-independent-spectral-frame-control.md).
 
+### PWM-2 frame blend comparison
+
+Use the same dry four-note sequence with the factory pitch envelope and
+Unison. At the 64-sample interval, measure RMS from 30 through 400 Hz in
+the left channel. Average power over 100 ms Blackman-Harris windows centered
+100–840 ms after note-on, with a 5 ms hop and 9,600-point FFT at 48 kHz.
+
+| Frame blend | C5 | G5 |
+| --- | ---: | ---: |
+| Raised cosine | −86.7 dBFS | −97.0 dBFS |
+| Catmull-Rom | −85.8 dBFS | −102.7 dBFS |
+| Cubic B-spline | −89.6 dBFS | −111.7 dBFS |
+
+All four raised-cosine interval renders match the original WAV bytes.
+B-spline reduced energy most on G5. The C5 peak within 286–306 Hz fell
+only 3.9 dB. The blend leaves the time-source refresh clock unchanged.
+These measurements include all signal in the band and cannot establish
+how much of it is audible or caused by aliasing.
+
 ### Existing runtime test failures
+
+The `[voice-context][scratch]` selection fails the same six of eleven
+cases on the pre-existing December 31 test binary and with frame blending
+enabled. Four GraphCompiler cases fail scratch inheritance or attachment
+checks, GraphEditor fails inherited scratch lookup and NodeCanvasQueryModel
+fails the inherited hover text check.
+
 
 At f35a7da0, CycleV2_tests with
 `[runtime],[oscillator-region],[spectral-frame],[oversampling],[offline-audio]`

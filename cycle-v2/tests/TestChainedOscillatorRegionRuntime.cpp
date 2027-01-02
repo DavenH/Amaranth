@@ -994,6 +994,42 @@ TEST_CASE("Pitch-independent spectral control updates a bass note within one cyc
   #endif
 }
 
+TEST_CASE("Voice Context frame blends survive reload and host block boundaries",
+        "[cycle-v2][voice-context][runtime][fixed-time-control]") {
+  #if defined(CYCLE_V2_SOURCE_DIR)
+    using Mode = CycleDsp::FrameInterpolation;
+    NodeGraph graph = loadOscillatorPresetGraph("acoustic-2");
+    const auto original = GraphCompiler().compile(graph);
+    REQUIRE(original.succeeded());
+    REQUIRE(original.plan.voiceContexts.front().frameInterpolation == Mode::RaisedCosine);
+    const auto cosine = renderPreparedGraph(original.plan, 512, 2048, -1, 72);
+    std::vector<float> previous;
+    for (const String mode : { "catmullRom", "cubicBSpline" }) {
+        CAPTURE(mode);
+        REQUIRE(GraphNodeStateEditor().setNodeParameter(
+                graph, "voice", "frameInterpolation", "Frame Interpolation", mode).succeeded());
+        const GraphSerializer serializer;
+        const auto restored = serializer.loadJsonString(serializer.toJsonString(graph));
+        REQUIRE(restored.succeeded());
+        const auto compiled = GraphCompiler().compile(restored.graph);
+        REQUIRE(compiled.succeeded());
+        REQUIRE(compiled.plan.voiceContexts.front().frameInterpolation
+                == (mode == "catmullRom" ? Mode::CatmullRom : Mode::CubicBSpline));
+        const auto result = renderPreparedGraph(compiled.plan, 512, 2048, -1, 72);
+        const auto split = renderPreparedGraph(compiled.plan, 127, 2048, -1, 72);
+        REQUIRE(result.frameRenderCount == cosine.frameRenderCount);
+        REQUIRE(split.left == result.left);
+        REQUIRE(split.right == result.right);
+        REQUIRE(std::equal(result.left.begin(), result.left.begin() + 64, cosine.left.begin()));
+        REQUIRE(result.left != cosine.left);
+        REQUIRE(result.left != previous);
+        previous = result.left;
+    }
+  #else
+    SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
+  #endif
+}
+
 TEST_CASE("Fixed-time spectral frames retain the time source until its cycle boundary",
         "[cycle-v2][runtime][oscillator-region][spectral-frame][fixed-time-control][time-source]") {
   #if defined(CYCLE_V2_SOURCE_DIR)

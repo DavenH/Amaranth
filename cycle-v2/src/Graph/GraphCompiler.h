@@ -6,6 +6,7 @@
 #include "Runtime/NodeModuleRegistry.h"
 #include "Runtime/SpectralMagnitudeTransfer.h"
 
+#include <Audio/CycleDsp/FixedTimeCyclicFrameCompositor.h>
 #include <Audio/CycleDsp/UnisonCore.h>
 
 #include <unordered_map>
@@ -124,6 +125,7 @@ struct CompiledVoiceContext {
     bool pitchIndependentSpectralControl {};
     int oversampling { 1 };
     int controlIntervalSamples { 16 };
+    CycleDsp::FrameInterpolation frameInterpolation { CycleDsp::FrameInterpolation::RaisedCosine };
     std::shared_ptr<const INodeDspConfiguration> defaultModulation;
     std::shared_ptr<const INodeDspConfiguration> pitchEnvelope;
     String pitchEnvelopeNodeId;

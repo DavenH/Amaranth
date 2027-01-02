@@ -127,7 +127,8 @@ public:
                         context.pitchIndependentSpectralControl,
                         context.monophonicLegato
                                 ? plan.steps[(size_t) region.materializationStepIndex].cycleFrames : 0,
-                        renderer.hasVaryingScratch());
+                        renderer.hasVaryingScratch(),
+                        context.frameInterpolation);
     }
 
     void reset() override {

@@ -25,7 +25,8 @@ public:
             int controlIntervalSamplesToUse = 16,
             bool pitchIndependentControlToUse = false,
             int minimumFixedFrameSizeToUse = 0,
-            bool varyingScratch = false);
+            bool varyingScratch = false,
+            CycleDsp::FrameInterpolation interpolation = CycleDsp::FrameInterpolation::RaisedCosine);
     void reset();
     void setVoiceLayout(const CycleDsp::UnisonVoiceLayout& next) {
         if (layout.order == next.order) {
@@ -112,8 +113,8 @@ private:
     std::vector<CycleDsp::FixedTimeCyclicFrameCompositor> compositors;
     CycleDsp::UnisonVoiceLayout layout;
     std::vector<LaneState> lanes;
-    SpectralFrameSet currentFrames;
-    SpectralFrameSet previousFrames;
+    std::vector<SpectralFrameSet> frameHistory;
+    std::vector<CycleDsp::FixedTimeCyclicFrameCompositor::CubicWeights> cubicWeights;
     Buffer<float> fadeIn;
     Buffer<float> fadeOut;
     Buffer<float> biasedFrame;

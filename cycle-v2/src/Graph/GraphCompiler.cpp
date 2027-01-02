@@ -643,6 +643,12 @@ std::vector<CompiledVoiceContext> compileVoiceContexts(
         context.controlIntervalSamples = jmax(
                 1,
                 parameters.stringValue("controlInterval", "16").getIntValue());
+        const auto interpolation = parameters.stringValue("frameInterpolation", "raisedCosine");
+        if (interpolation == "catmullRom") {
+            context.frameInterpolation = CycleDsp::FrameInterpolation::CatmullRom;
+        } else if (interpolation == "cubicBSpline") {
+            context.frameInterpolation = CycleDsp::FrameInterpolation::CubicBSpline;
+        }
         context.defaultModulation = defaultModulation;
         auto unison = defaultUnison;
         context.unison = unison;

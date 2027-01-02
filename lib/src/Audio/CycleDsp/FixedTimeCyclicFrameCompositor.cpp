@@ -33,6 +33,28 @@ void FixedTimeFrameClock::advance() {
     frontier += (uint64_t) interval;
 }
 
+std::vector<FixedTimeCyclicFrameCompositor::CubicWeights>
+FixedTimeCyclicFrameCompositor::makeCubicWeights(
+        FrameInterpolation interpolation, int intervalSamples) {
+    if (intervalSamples <= 0 || interpolation == FrameInterpolation::RaisedCosine) {
+        return {};
+    }
+
+    std::vector<CubicWeights> weights((size_t) intervalSamples + 1);
+    for (int i = 0; i <= intervalSamples; ++i) {
+        const float u = (float) i / (float) intervalSamples;
+        const float v = 1.f - u;
+        if (interpolation == FrameInterpolation::CatmullRom) {
+            weights[(size_t) i] = { -0.5f * u * v * v,
+                    u * (0.5f + u * (2.f - 1.5f * u)), -0.5f * u * u * v };
+        } else {
+            weights[(size_t) i] = { v * v * v / 6.f,
+                    (1.f + 3.f * u * (1.f + u * v)) / 6.f, u * u * u / 6.f };
+        }
+    }
+    return weights;
+}
+
 bool FixedTimeCyclicFrameCompositor::makeRaisedCosineWeights(
         int intervalSamples,
         Buffer<float> weights) {
@@ -188,6 +210,7 @@ void FixedTimeCyclicFrameCompositor::setFrames(
     }
     frameSize = size;
     previousFrame.update(previous, size);
+    oldestFrame = olderFrame = previousFrame;
     targetFrame.update(target, size);
 }
 
@@ -196,7 +219,9 @@ void FixedTimeCyclicFrameCompositor::advanceFrame(const std::array<Buffer<float>
         frameSize = 0;
         return;
     }
-    std::swap(previousFrame, targetFrame);
+    oldestFrame = olderFrame;
+    olderFrame = previousFrame;
+    previousFrame = targetFrame;
     targetFrame.update(target, frameSize);
 }
 
@@ -212,6 +237,23 @@ std::array<float, 2> FixedTimeCyclicFrameCompositor::composeStereo(
     };
     const float left = blend(0);
     return { left, previousFrame.mono && targetFrame.mono ? left : blend(1) };
+}
+
+std::array<float, 2> FixedTimeCyclicFrameCompositor::composeStereo(
+        double phaseCycles, CubicWeights weights) const {
+    if (frameSize == 0) {
+        return {};
+    }
+    const auto position = positionFor(frameSize, phaseCycles);
+    const auto blend = [&](size_t channel) {
+        const float base = position.sample(olderFrame.samples[channel]);
+        return base + weights.first * (position.sample(oldestFrame.samples[channel]) - base)
+                + weights.third * (position.sample(previousFrame.samples[channel]) - base)
+                + weights.fourth * (position.sample(targetFrame.samples[channel]) - base);
+    };
+    const float left = blend(0);
+    const bool mono = oldestFrame.mono && olderFrame.mono && previousFrame.mono && targetFrame.mono;
+    return { left, mono ? left : blend(1) };
 }
 
 float FixedTimeCyclicFrameCompositor::compose(const FixedTimeCyclicFrameSampleRequest& request) {

@@ -478,6 +478,9 @@ NodeDefinitionRegistry::NodeDefinitionRegistry() {
                                     dsp | reset | presentation),
                             choice("controlInterval", "Control Interval", "16",
                                     { "16", "64", "256", "1024" },
+                                    dsp | reset | presentation),
+                            choice("frameInterpolation", "Frame Interpolation", "raisedCosine",
+                                    { "raisedCosine", "catmullRom", "cubicBSpline" },
                                     dsp | reset | presentation)
                     }))
                     .help("Sets pitch, timing, and voice behaviour before synthesis.")
