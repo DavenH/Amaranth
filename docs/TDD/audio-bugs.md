@@ -1,5 +1,33 @@
 # Audio Bug Notes
 
+## Cycle 2 spectral oscillator images on Basic Lead
+
+At `4e5f9f13`, open factory `pwm-2` or `res-lead`, expand
+`factory-basic-lead` with `exportPatternSchedule` and pass its events to
+`captureAudio` for 4000 ms (native rate, block 256, voiceDurationSeconds 0,
+randomSeed 34). At 48 kHz each preset produced identical WAV bytes with
+Voice oversampling set to 1x, 2x and 8x. GraphCompiler reads the setting,
+but the spectral playback path does not use it.
+
+To isolate G4, disable delay and pitchEnvelope1 and set PWM unison order
+to 1. Measure the left channel from 1.10 to 1.38 s with a coherent-gain
+corrected Blackman-Harris window. The following peaks move with sample
+rate while their source harmonics stay put.
+
+| Preset | Source | Image at 44.1 kHz | Image at 48 kHz | Level at 48 kHz |
+| --- | ---: | ---: | ---: | ---: |
+| pwm-2 | H42, 16464 Hz | 10388 Hz | 14288 Hz | −56.5 dBFS |
+| res-lead | H27, 10584 Hz | 4508 Hz | 8408 Hz | −60.1 dBFS |
+
+SpectralOscillatorRegionRuntime uses 128 samples per G4 frame at both
+rates. FixedTimeCyclicFrameCompositor (PWM) and Resampling::resample
+(Res Lead) both use six-point Hermite interpolation. Its first image
+folds to `abs(sampleRate - (128 - h) * f0)`. Predicted image levels
+relative to H42 and H27 are −18.9 and −37.8 dB. Both match within 0.2 dB.
+At 96 kHz the frame doubles to 256 samples and the old 48 kHz peaks
+fall to −85 and −111 dBFS at those frequencies. These measurements
+isolate the mechanism. Audibility in the full mix is unverified.
+
 ## Strata VST3 reopen fixture compared the wrong capture (fixed)
 
 On 2026-12-29 the standalone `[plugin-host]` test with a debug CycleV2
