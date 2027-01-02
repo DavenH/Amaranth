@@ -37,6 +37,13 @@ public:
             }
             return vaddvq_f32(vfmaq_n_f32(a, vsubq_f32(b, a), fraction));
           #else
+            // Candidate for IPP builds, using read-only Buffer<float> views of
+            // samples, row[0] and row[1] (taps elements each):
+            //   const float a = input.dot(rowA);
+            //   const float b = input.dot(rowB);
+            //   return a + fraction * (b - a);
+            // Benchmark both 16 and 64 taps on x86. Two calls read the input
+            // twice, while the NEON loop shares each load across both rows.
             float value = 0.f;
             for (int i = 0; i < taps; ++i) {
                 const auto j = (size_t) i;
