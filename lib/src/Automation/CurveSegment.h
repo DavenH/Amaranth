@@ -75,9 +75,13 @@ inline juce::Point<float> grip(juce::Point<float> start, juce::Point<float> end,
 
 enum class Hit { None, Curve, Grip };
 
+inline bool hitGrip(juce::Point<float> centre, juce::Point<float> position) {
+    return position.getDistanceFrom(centre) <= 10.f;
+}
+
 inline bool hitGrip(juce::Point<float> a, juce::Point<float> b, const ControlBend& bend, juce::Point<float> position) {
     return hasGrip(a, b) && position.x >= a.x && position.x <= b.x
-            && position.getDistanceFrom(grip(a, b, bend)) <= 10.f;
+            && hitGrip(grip(a, b, bend), position);
 }
 
 inline Hit hitSegment(juce::Point<float> a, juce::Point<float> b, const ControlBend& bend, juce::Point<float> position) {

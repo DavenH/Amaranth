@@ -118,7 +118,6 @@ protected:
             }
             moveTime(next, delta.x);
         } else {
-            p.bend = initial.points[active.index].bend;
             if (!gesture.move(p.bend, e.position - origin, e.mods.isShiftDown())) {
                 return;
             }

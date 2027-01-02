@@ -44,7 +44,7 @@ struct Geometry {
     }
 
     bool hasGrip() const {
-        return transfer.curve.ratio() > 1 && transfer.end().x - transfer.knee().x >= Curve::gripWidth;
+        return transfer.curve.ratio() > 1 && Curve::hasGrip(transfer.knee(), transfer.end());
     }
 
     Band::Parameter hit(Point<float> p) const {
@@ -54,7 +54,7 @@ struct Geometry {
         if (p.getDistanceFrom(transfer.end()) <= 10) {
             return Band::Ratio;
         }
-        if (hasGrip() && p.getDistanceFrom(grip()) <= 9) {
+        if (hasGrip() && Curve::hitGrip(grip(), p)) {
             return Band::BendX;
         }
         const float x = jlimit(transfer.bounds.getX(), transfer.bounds.getRight(), p.x);
