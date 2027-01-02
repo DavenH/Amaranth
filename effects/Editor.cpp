@@ -1,4 +1,5 @@
 #include <UI/GrainWash.h>
+#include <UI/PlotGrid.h>
 #include <Midi/CanvasChromePalette.h>
 #include <UI/Properties/PropertyControls.h>
 #include <UI/Properties/PropertySegmentedSelector.h>
@@ -33,14 +34,8 @@ Colour Plot::gridColour(bool major) {
 }
 
 void Plot::grid(int columns, int rows, int majorX, int majorY) const {
-    for (int i = 0; i <= columns; ++i) {
-        g.setColour(gridColour(i % majorX == 0));
-        g.drawVerticalLine(roundToInt(area.getX() + area.getWidth() * i / columns), area.getY(), area.getBottom());
-    }
-    for (int i = 0; i <= rows; ++i) {
-        g.setColour(gridColour(i % majorY == 0));
-        g.drawHorizontalLine(roundToInt(area.getY() + area.getHeight() * i / rows), area.getX(), area.getRight());
-    }
+    const Amaranth::PlotGrid grid { columns, rows, majorX, majorY };
+    grid.draw(g, area, gridColour(false), gridColour(true));
 }
 
 void Plot::frequencyGrid(float upperHz) const {

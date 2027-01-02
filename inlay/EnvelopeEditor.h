@@ -33,6 +33,8 @@ private:
         bool operator==(const Target& other) const { return index == other.index && vertex == other.vertex; }
     };
 
+    juce::Rectangle<float> plotArea() const;
+    void drawGrid(juce::Graphics&, float releaseStart) const;
     float travel() const;
     std::array<Leg, 3> legs() const;
     Target hit(Point) const;

@@ -49,8 +49,10 @@ detected pitch and tuning correction.
 
 ## Envelope and playback
 
-Use the shared effects pigment wash from GrainWash behind the envelope.
-Cache it once and keep it fixed while dragging the curve. The envelope and
+Follow Cycle 2's linear envelope with fine subdivisions, stronger major
+lines and a cool-to-warm change at the release handle. Keep the grid
+untextured. Clip the shared effects pigment wash to the area under the
+curve at low opacity and keep it fixed while dragging. The envelope and
 four equally spaced dials share the same insets. Keep the import actions
 clear of the appearance selector at minimum width.
 

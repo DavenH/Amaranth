@@ -2,6 +2,7 @@
 
 #include "Automation/CurveSegment.h"
 #include "UI/GrainWash.h"
+#include "UI/PlotGrid.h"
 
 namespace Inlay {
 
@@ -29,14 +30,18 @@ EnvelopeEditor::~EnvelopeEditor() {
     finish();
 }
 
-// Each timed stage starts at zero width. Reserve only the margins and
-// the minimum distance between the two sustain handles.
+Rectangle<float> EnvelopeEditor::plotArea() const {
+    return getLocalBounds().toFloat().reduced(10.f);
+}
+
+// Each timed stage starts at zero width. Reserve the minimum distance
+// between the two sustain handles.
 float EnvelopeEditor::travel() const {
-    return jmax(1.f, (getWidth() - 44.f) / 3.f);
+    return jmax(1.f, (plotArea().getWidth() - 24.f) / 3.f);
 }
 
 std::array<EnvelopeEditor::Leg, 3> EnvelopeEditor::legs() const {
-    const auto plot = getLocalBounds().toFloat().reduced(10.f);
+    const auto plot = plotArea();
     const auto width = [&](AudioProcessorParameter* p) { return travel() * p->getValue(); };
     const float level = plot.getBottom() - plot.getHeight() * synth.sustain->get() * .01f;
     const Point peak(plot.getX() + width(synth.attack), plot.getY());
@@ -51,33 +56,44 @@ bool EnvelopeEditor::Leg::hasGrip() const {
     return start.x < end.x && start.y != end.y && start.getDistanceFrom(end) >= 24.f;
 }
 
+void EnvelopeEditor::drawGrid(Graphics& g, float releaseStart) const {
+    const auto plot = plotArea();
+    g.setColour(theme.canvasBackground);
+    g.fillRoundedRectangle(getLocalBounds().toFloat(), 4.f);
+
+    // Cycle 2's envelope distinguishes the held note from its release.
+    g.setColour(theme.periwinkle.withAlpha(.06f));
+    g.fillRect(plot.withRight(releaseStart));
+    g.setColour(theme.copper.withAlpha(.08f));
+    g.fillRect(plot.withLeft(releaseStart));
+
+    const int rows = plot.getHeight() < plot.getWidth() * .75f ? 32 : 64;
+    const Amaranth::PlotGrid grid { 64, rows, 8, 8 };
+    grid.draw(g, plot, theme.mutedText.withAlpha(.05f), theme.mutedText.withAlpha(.15f));
+}
+
 void EnvelopeEditor::paint(Graphics& g) {
-    const auto plot = getLocalBounds().toFloat();
-    {
-        Graphics::ScopedSaveState save(g);
-        Path paper;
-        paper.addRoundedRectangle(plot, 4.f);
-        g.reduceClipRegion(paper);
-        g.fillAll(theme.canvasBackground);
-        Amaranth::paintPigmentWash(g, plot, .45f);
-    }
-    g.setColour(theme.border.withAlpha(.55f));
-    for (int i = 1; i < 4; ++i) {
-        g.drawHorizontalLine(roundToInt(10.f + (plot.getHeight() - 20.f) * i / 4.f), 10.f, plot.getRight() - 10.f);
-    }
     const auto segments = legs();
+    drawGrid(g, segments[2].start.x);
     Path path;
     path.startNewSubPath(segments[0].start);
     for (const auto& leg : segments) {
         path.lineTo(leg.start);
         Curve::append(path, leg.end, leg.bend);
     }
+    {
+        const auto plot = plotArea();
+        Graphics::ScopedSaveState save(g);
+        Path fill = path;
+        fill.closeSubPath();
+        g.reduceClipRegion(fill);
+        g.setGradientFill(ColourGradient(theme.master.withAlpha(.19f), 0, plot.getY(),
+                theme.master.withAlpha(.02f), 0, plot.getBottom(), false));
+        g.fillRect(plot);
+        Amaranth::paintPigmentWash(g, plot, .09f);
+    }
     g.setColour(theme.master);
     g.strokePath(path, PathStrokeType(1.8f, PathStrokeType::curved));
-    path.closeSubPath();
-    g.setGradientFill(ColourGradient(theme.master.withAlpha(.19f), 0, 10,
-            theme.master.withAlpha(.02f), 0, plot.getBottom(), false));
-    g.fillPath(path);
 
     const auto focus = active.index >= 0 ? active : hover;
     for (int i = 0; i < 3; ++i) {
@@ -165,7 +181,7 @@ void EnvelopeEditor::mouseDrag(const MouseEvent& e) {
         const float dx = active.index == 2 ? -delta.x : delta.x;
         editing[0]->setValueNotifyingHost(jlimit(0.f, 1.f, initial[0] + dx / travel()));
         if (editing[1]) {
-            editing[1]->setValueNotifyingHost(jlimit(0.f, 1.f, initial[1] - delta.y / (getHeight() - 20.f)));
+            editing[1]->setValueNotifyingHost(jlimit(0.f, 1.f, initial[1] - delta.y / plotArea().getHeight()));
         }
     } else {
         auto bend = synth.curves[active.index].get();

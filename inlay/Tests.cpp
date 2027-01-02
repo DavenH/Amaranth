@@ -539,6 +539,35 @@ void verifyView(const Instrument& dense) {
             "chromatic neighbours have no alternate boundary");
 }
 
+void verifyEnvelopeGrid() {
+    Processor synth;
+    *synth.attack = 0.f;
+    *synth.decay = 0.f;
+    *synth.release = 0.f;
+    for (bool light : { false, true }) {
+        const Amaranth::InstrumentTheme theme(light);
+        EnvelopeEditor curve(synth, theme);
+        curve.setSize(270, 140);
+        auto snapshot = [&](float sustain) {
+            *synth.sustain = sustain;
+            return curve.createComponentSnapshot(curve.getLocalBounds().reduced(20));
+        };
+        const auto empty = snapshot(0.f);
+        const auto full = snapshot(100.f);
+        Array<Colour> across, down, filled;
+        for (int x = 0; x < empty.getWidth(); ++x) {
+            across.addIfNotAlreadyThere(empty.getPixelAt(x, 10));
+            filled.addIfNotAlreadyThere(full.getPixelAt(x, 10));
+        }
+        for (int y = 0; y < empty.getHeight(); ++y) {
+            down.addIfNotAlreadyThere(empty.getPixelAt(10, y));
+        }
+        // Outside the fill each scan crosses only the base, minor and major lines.
+        check(across.size() == 3 && down.size() == 3, "clean two-level envelope grid on both axes");
+        check(filled.size() > across.size(), "pigment confined to the envelope fill");
+    }
+}
+
 void verifyCrossfade() {
     for (bool light : { false, true }) {
         Processor synth;
@@ -773,6 +802,7 @@ void run(int argc, char** argv) {
     verifyDownsampling(dir);
     verifyIcons();
     verifyDialPointer();
+    verifyEnvelopeGrid();
     verifyCrossfade();
     verifyLayerEditing(single.result);
     verifyRetrigger(single.result);
