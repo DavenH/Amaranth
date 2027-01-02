@@ -224,6 +224,81 @@ Both have the same response. At 48 kHz output, a 28 kHz tone folds to
 20 kHz. A fixed 64-tap filter becomes less selective as the input rate
 increases. Evaluate filter quality separately from the cost of decimation.
 
+## Cycle 2 playback interpolation experiment
+
+The [Basic Lead captures](audio-bugs.md#cycle-2-spectral-oscillator-images-on-basic-lead)
+isolate images introduced when reading the reconstructed cycle. Increasing
+the time mesh sampling density **before** the forward FFT cannot remove
+these playback images. Conversely, padding the inverse FFT cannot repair
+aliases already baked into a time mesh.
+
+### Playback candidates
+
+Apple M3 Pro, arm64 Release, 48 kHz, single precision. Compare isolated
+sinusoids in a 128-sample periodic frame. H27 and H42 at 392 Hz approximate
+the Res Lead and PWM examples. H58 at 376 Hz stresses the upper edge.
+For each one-second coherent render, sum the power in every DFT bin except
+the wanted tone and report it relative to that tone. More negative is
+better. Doubling the frame preserves harmonic indices. The prototype uses
+1,024 fractional intervals, Blackman-windowed sinc normalized per phase,
+and linear interpolation between adjacent coefficient rows.
+
+| Read method | H27 dBc | H42 dBc | H58 dBc | ns/sample median | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hermite | −37.8 | −18.9 | −4.8 | 2.01 | 2.12 |
+| Double frame, Hermite | −67.4 | −48.6 | −34.7 | 1.98 | 2.18 |
+| JUCE WindowedSincInterpolator | −102.3 | −95.5 | −82.9 | 258.67 | 261.93 |
+| 24 taps, two vDSP_dotpr calls | −84.9 | −76.5 | −17.9 | 8.65 | 9.03 |
+| 24 taps, inline NEON | −84.9 | −76.5 | −17.9 | 3.73 | 4.12 |
+| Double frame, 16 taps, NEON | −92.2 | −81.3 | −85.7 | 2.54 | 2.68 |
+| Double frame, 24 taps, NEON | −95.5 | −93.0 | −95.3 | 3.67 | 3.83 |
+
+These are single-channel reads from prepared samples. JUCE consumes a
+continuous repeated stream with 256 warmup outputs per render. Its
+100-input-sample base latency needs explicit handling. The periodic
+readers use wrap padding. Neither interpolation alone nor a fixed
+source-rate sinc cutoff prevents a true harmonic above output Nyquist
+from folding during upward pitch modulation.
+
+### Cost including reconstruction
+
+Synthetic mono split spectrum, one shared Accelerate real inverse FFT
+per 64 outputs, wrap padding, previous and current frame reads for two
+detuned lanes, raised-cosine crossfade and sum. No coefficient cache.
+Scale the nominal 392 Hz pitch inversely with base size. Values are
+median / p95 microseconds per interval over 31 interleaved batches of
+2,048 intervals. Both tables use thread CPU time and percentiles of
+batch means. The read benchmark uses three 48,000-output runs per batch.
+These exclude graph, rasterization, forward FFT and scheduling costs.
+
+| Base size | Hermite | 24 taps | Double frame, 16 taps |
+| --- | ---: | ---: | ---: |
+| 128 | 0.436 / 0.457 | 0.709 / 0.731 | 0.591 / 0.623 |
+| 256 | 0.493 / 0.514 | 0.762 / 0.801 | 1.351 / 1.509 |
+| 512 | 1.212 / 1.331 | 1.573 / 1.654 | 1.775 / 1.902 |
+
+Prototype the double frame with 16 taps first. At 256 samples the jump
+to a 512-point transform is expensive. For sparse spectra test keeping
+the base size with 24 taps when the highest possible active bin is at
+most one third of the frame length. Use a stable bound across a note to
+avoid transitions. Verify moving meshes, bends, stereo, note boundaries
+and callback cost on real presets before choosing a default.
+
+### Where to combine
+
+- In chained time regions, sample at the selected Voice factor. Sum
+  compatible high-rate lanes and decimate once per output channel with
+  continuous filter history, as in CycleBasedVoice.
+- In spectral regions with time inputs, oversample the time sources
+  before spectral processing. Retain the original harmonic coordinates.
+  Sum compatible complex spectra before the inverse transform or combine
+  aligned cycle buffers before playback. Preserve graph order around
+  nonlinear operations, changing gains and independent probe taps.
+- Share the reconstructed frame across matching lanes. Each distinct
+  phase or pitch trajectory needs its own read. Fixed-time crossfades
+  change every output sample, so a single constant blend of two whole
+  frames would change the sound.
+
 ## Deferred work
 
 - Compare the full voice against direct FIR decimation and retained-bin
