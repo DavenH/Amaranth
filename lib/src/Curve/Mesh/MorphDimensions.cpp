@@ -95,12 +95,15 @@ void MorphDimensions::project(
                     continue;
                 }
                 Vertex reduced;
-                VertCube::vertexAt(position[axis], axis,
+                cube->railVertexAt(position[axis], axis,
                         &corners[(size_t) corner], &corners[(size_t) (corner | bit)], &reduced);
                 corners[(size_t) corner] = reduced;
                 corners[(size_t) (corner | bit)] = reduced;
                 corners[(size_t) corner].values[axis] = 0.f;
                 corners[(size_t) (corner | bit)].values[axis] = 1.f;
+            }
+            if (cube->railBends) {
+                cube->setRailBend(axis, {});
             }
         }
         if (guides != nullptr) {

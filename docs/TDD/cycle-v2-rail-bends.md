@@ -24,3 +24,18 @@ guides continue to add displacement after interpolation.
    flat rails and explicit guide conversion. Conversion must preserve the
    trajectory across hidden coordinates and avoid overwriting assignments.
    No automatic resource creation. Independent physical edges are deferred.
+
+### Implementation evidence
+
+Strata and effects share BendGesture and the grip renderer. The main automation
+editor is now 264 lines. Reverb still owns coupled band constraints and
+session boundaries. Cube bends use sparse immutable data, shared across
+property copies. Mesh deep copy also requires the XML codec. The ordinary
+and chained voice paths both reduce through the cube.
+
+An optimized microbenchmark compared 21 batches of 262144 exact evaluations
+against 257 linearly interpolated samples. Median direct cost was 2.79 and
+8.69 ns for elbows (0.25, 0.75) and (0, 1) at maximum sharpness. The table
+lost 0.683 normalized units near the extreme endpoint. Keep direct evaluation.
+This isolated test does not measure callback latency. Prepared voice tests
+cover allocation and slice, sort and bake counts with straight and bent rails.

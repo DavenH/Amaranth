@@ -17,6 +17,7 @@ namespace Rasterization {
         struct Context {
             float voiceTime {};
             float oscPhase {};
+            const VertCube* cube {};
         };
 
         struct Result {
@@ -38,7 +39,11 @@ namespace Rasterization {
             jassert(a->values[Vertex::Phase] >= 0.f);
 
             normalizeOverlapEndpoints(context.voiceTime, a, b);
-            VertCube::vertexAt(context.voiceTime, Vertex::Time, a, b, vertex);
+            if (context.cube != nullptr) {
+                context.cube->railVertexAt(context.voiceTime, Vertex::Time, a, b, vertex);
+            } else {
+                VertCube::vertexAt(context.voiceTime, Vertex::Time, a, b, vertex);
+            }
 
             return { true, wrapPhase(vertex->values[Vertex::Phase] + context.oscPhase) };
         }

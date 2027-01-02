@@ -788,3 +788,10 @@ note sent its entire gate to empty channel 3. A solo FL AU render lost
 the second attack and its 357 Hz component even before the bend started.
 The same render restored that attack when overflow returned to the
 ordinary track channel. See `strata-flp.md` for the routing policy.
+
+## Rail bend development build
+
+A Debug run of the prepared voice allocation test asserted at VoicePolicies.h:38
+and segfaulted after the voice context header changed during compilation.
+Relinking against the rebuilt library cleared it. Both straight and bent cases
+passed. Check for mixed objects before investigating any recurrence.

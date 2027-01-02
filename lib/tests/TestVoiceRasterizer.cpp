@@ -394,6 +394,12 @@ TEST_CASE("Prepared voice rendering performs no heap allocation", "[rasterizatio
 
     Rasterization::VoiceCycleState state;
     Rasterization::VoiceRasterizer rasterizer;
+    SECTION("Linked and independent bends") {
+        const Amaranth::ControlBend bend({ 0.2, 0.8 }, 0.5);
+        mesh.getCubes()[0]->setRailBend(Vertex::Time, { bend, bend });
+        mesh.getCubes()[1]->setRailBend(Vertex::Time, { bend, {} });
+    }
+    SECTION("Straight rails") {}
     // Hidden dimensions own storage, so copying the request would allocate.
     rasterizer.setDims(Dimensions(Vertex::Phase, Vertex::Amp, Vertex::Time, Vertex::Red, Vertex::Blue));
     rasterizer.setMesh(&mesh);

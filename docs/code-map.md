@@ -77,7 +77,7 @@ Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Audio/CycleHostControls.h`, `lib/src/Audio/HostParameters.h` — Shared JUCE controls, gestures and block delivery.
 - `lib/src/Audio/Filters/` — Filters and delay primitives for node processors.
 - `lib/src/Curve/HarmonicCurveTable.h` — Time-domain oscillator projection and sharpness-dependent knot spacing for both Cycle versions.
-- `lib/src/Curve/Mesh/` — Mesh topology, morph dimensions, and orthogonal projection; shared representation.
+- `lib/src/Curve/Mesh/`, `lib/src/Curve/Mesh/RailBends.h` — Mesh topology, morph projection and cube-axis rail interpolation.
 - `lib/src/Curve/Rasterization/` — Mesh/curve preparation and sampling, including sparse intervals in Sampling/WaveformSampler.cpp.
 - `lib/src/Curve/Rasterization/Rasterizer/`, `lib/src/Curve/Rasterization/Builders/CurveWaveformBuilder.h` — Rasterizer interfaces and shared mesh, point-list and envelope baking.
 - `lib/src/Curve/Rasterization/EnvelopePlaybackEngine.h` — Shared envelope playback semantics; reuse across apps.

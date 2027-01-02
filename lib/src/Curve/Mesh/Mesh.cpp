@@ -172,6 +172,9 @@ void Mesh::writeXML(XmlElement* parentElem) const {
         cubeElem->setAttribute("ampGain",   cube->guideCurveGains[Vertex::Amp]    );
         cubeElem->setAttribute("curveGain", cube->guideCurveGains[Vertex::Curve]  );
 
+        if (cube->railBends) {
+            cubeElem->setAttribute("railBends", JSON::toString(cube->railBends->writeJSON(), true, 17));
+        }
         meshElem->addChildElement(cubeElem);
     }
 }
@@ -218,6 +221,12 @@ bool Mesh::readXML(const XmlElement* repoElem) {
     auto readCube = [this, &idMap, &failedVerts, &failedLines](const XmlElement* currentCube) -> void {
         auto* cube = new VertCube();
 
+        if (currentCube->hasAttribute("railBends")) {
+            auto bends = std::make_shared<RailBends>();
+            if (bends->readJSON(JSON::parse(currentCube->getStringAttribute("railBends"))) && !bends->empty()) {
+                cube->railBends = std::move(bends);
+            }
+        }
         cube->guideCurveGains[Vertex::Amp]   = currentCube->getDoubleAttribute("ampGain",   0.5);
         cube->guideCurveGains[Vertex::Blue]  = currentCube->getDoubleAttribute("modGain",   0.5);
         cube->guideCurveGains[Vertex::Curve] = currentCube->getDoubleAttribute("curveGain", 0.5);
@@ -342,6 +351,9 @@ var Mesh::writeJSON() const {
         gains->setProperty("amp",   cube->guideCurveGains[Vertex::Amp]);
         gains->setProperty("curve", cube->guideCurveGains[Vertex::Curve]);
 
+        if (cube->railBends) {
+            cubeJson->setProperty("railBends", cube->railBends->writeJSON());
+        }
         cubeJson->setProperty("vertexIds", var(vertexIds));
         cubeJson->setProperty("guides", PresetJson::toVar(guides));
         cubeJson->setProperty("gains", PresetJson::toVar(gains));
@@ -411,6 +423,18 @@ bool Mesh::readJSON(const var& object) {
             }
 
             auto* cube = new VertCube();
+            const auto rails = PresetJson::property(cubeValue, "railBends");
+            if (!rails.isVoid()) {
+                auto bends = std::make_shared<RailBends>();
+                if (!bends->readJSON(rails)) {
+                    delete cube;
+                    destroy();
+                    return false;
+                }
+                if (!bends->empty()) {
+                    cube->railBends = std::move(bends);
+                }
+            }
 
             cube->guideCurveChans[Vertex::Time]  = PresetJson::intProperty(guides, "time", -1);
             cube->guideCurveChans[Vertex::Red]   = PresetJson::intProperty(guides, "key", -1);
@@ -533,6 +557,11 @@ bool Mesh::equals(const Mesh& other) const {
         }
     }
     for (size_t cubeIndex = 0; cubeIndex < cubes.size(); ++cubeIndex) {
+        const auto& left = cubes[cubeIndex]->railBends;
+        const auto& right = other.cubes[cubeIndex]->railBends;
+        if (left != right && (!left || !right || !(*left == *right))) {
+            return false;
+        }
         for (int vertexIndex = 0; vertexIndex < (int) VertCube::numVerts; ++vertexIndex) {
             const auto lhsVertex = std::find(
                     verts.begin(), verts.end(), cubes[cubeIndex]->getVertex(vertexIndex));
