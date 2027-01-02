@@ -466,3 +466,18 @@ from the former JUCE engine was 1.20e-7 or less over 14,749,280 finite
 samples. The combined residual was 125.7 dB below the reference. Library
 tests check sparse echoes across reset against direct convolution.
 ReverbEditorTest replays off-grid impulses separated by a full tail.
+
+## Compact stereo inserts
+
+Implemented. Use the shared Processor, host state, A/B, meter and preset header. Keep the
+680 px editor width and one 46 px row of equal-width property sliders. Omit
+the graph for these direct edits. Gain and Pan return to unity and centre.
+Use Strata's stereoGain in lib for both clients, removing the private copy.
+Smooth the insert's channel gains independently of track state.
+
+Ring Modulator uses one continuous sine phase for both channels and a skewed
+frequency range. Bitcrusher samples both channels on one clock and quantizes
+their values independently. Both use a linear wet mix. Carry phase and held
+samples across arbitrary host blocks, clear them on reset and allocate only
+during preparation. Verify audible endpoints, intermediate mixes, automation,
+block boundaries, state recall and editor input in the built targets.

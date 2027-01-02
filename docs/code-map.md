@@ -51,7 +51,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Stereo Effects
 
-- `effects/`, `effects/Processor.cpp`, `effects/Editor.cpp`, `scripts/check_effects.py`, `effects/tests/EffectBenchmark.cpp` — Six stereo VST3 inserts, shared presets, A/B state, hosted Strata checks and DSP and paint benchmarks.
+- `effects/`, `effects/Processor.cpp`, `effects/Editor.cpp`, `effects/MixedInsert.cpp`, `scripts/check_effects.py`, `effects/tests/EffectBenchmark.cpp` — Nine stereo VST3 inserts, shared wet/dry processing, presets, A/B state, Strata checks and benchmarks.
 - `effects/Chorus.cpp`, `effects/ChorusEngine.h` — Selectable 2–8 voices per side, cross-channel feedback and mono return.
 - `effects/GainEditor.h`, `effects/TailEnvelope.cpp` — Shared gain overlay, bend editing and dB envelope processing for Reverb and Distortion.
 - `lib/src/Algo/AutoModeller.cpp`, `lib/src/Algo/AutoModellerInteractor.cpp` — Buffer-to-curve fitting and the separate Cycle interactor adapter.
@@ -72,7 +72,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/src/Algo/`, `lib/src/Algo/ConvReverb.h` — FFT, resampling, Oversampler, FirDecimator and shared partitioned convolution for Cycle and Reverb.
 - `lib/src/Algo/StreamingStft.h`, `lib/src/UI/SpectrumHistory.h`, `lib/src/UI/SignalPreview.h` — Live and offline waveform density, shared Soft Alum colours and STFT views.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
-- `lib/src/Audio/` — Audio/DSP; WavePeriodFolding and WavePeriodSpectrum own shared cycle analysis for Cycle 1/2.
+- `lib/src/Audio/`, `lib/src/Audio/StereoGain.h` — WavePeriodFolding and WavePeriodSpectrum for Cycle 1/2, stereo gain and pan for Strata and Balance.
 - `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and the gain law used by processing and plots.
 - `lib/src/Audio/CycleHostControls.h`, `lib/src/Audio/HostParameters.h` — Shared JUCE controls, gestures and block delivery.
 - `lib/src/Audio/Filters/` — Filters and delay primitives for node processors.

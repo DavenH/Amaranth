@@ -1,10 +1,19 @@
 # Amaranth Effects
 
-Six stereo VST3 inserts share a compact editor. Drag knobs vertically and
+Nine stereo VST3 inserts share a compact editor. Drag knobs vertically and
 sliders horizontally. Hold Shift before dragging for ten times finer adjustment.
 Arrow keys step a focused control. Return edits its number. Double-click a
 knob or slider to restore the default.
 
+- **Balance** trims or boosts gain separately from the track fader. The range
+  runs from mute at −96 dB to +12 dB. Pan attenuates the opposite channel.
+  Both controls start neutral and ramp over 10 ms.
+- **Ring Modulator** multiplies both channels by one sine carrier. Set its
+  frequency from 0.1 Hz to 20 kHz. Try 5 Hz at 50% wet for tremolo or 100%
+  wet at audio frequencies for metallic sidebands.
+- **Bitcrusher** quantizes to 2–24 bits and holds each stereo sample for
+  1–64 frames. At 48 kHz, 4x reduction gives a 12 kHz sampling rate.
+  Use 1x to change only bit depth. Wet mix blends the result with the input.
 - **Equalizer** has two shelves and three bells. Positive Q selects the
   parametric response in EqualizerCore. The frequency and Q controls refer
   to the peak and its bandwidth. Drag a dot for frequency and gain, scroll
@@ -33,8 +42,9 @@ knob or slider to restore the default.
 The arrows step through factory programs. Click the name to choose one,
 open a saved preset or save the active sound as an `.amfx` file. An asterisk
 marks edits. Each bank has at most ten entries including Default. Neutral
-sets Chorus, Delay and Reverb dry, disables both Distortion stages or sets all
-Maximizer ratios to unity with a 0 dB ceiling. Default is flat for Equalizer.
+sets Ring Modulator, Bitcrusher, Chorus, Delay and Reverb dry, disables both
+Distortion stages or sets all Maximizer ratios to unity with a 0 dB ceiling.
+Default is neutral for Balance and Equalizer.
 
 Click B to copy A the first time. Edit B or load a different sound, then
 switch between A and B to compare. Projects remember both sounds and the
@@ -174,7 +184,7 @@ between waveform density and the spectrogram.
 ## Install for your macOS account
 
 Run `./scripts/deploy_plugins.py effects` from the repository root.
-This publishes the six signed Release builds under
+This publishes the nine signed Release builds under
 `~/Library/Audio/Plug-Ins/VST3/Amaranth/`. Restart running hosts to load
 the new binaries. Use `./scripts/deploy_plugins.py effects --rollback`
 to restore the previous set.
@@ -193,9 +203,12 @@ Use the repository dependency setup with a full JUCE checkout. From the root:
 
 ```sh
 cmake --preset plugin-debug -DBUILD_EFFECTS=ON
-cmake --build --preset plugin-debug --target AmaranthEffects ChorusEditorTest EffectEditorTest DistortionEditorTest EqualizerEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
+cmake --build --preset plugin-debug --target AmaranthEffects BalanceEditorTest RingModulatorEditorTest BitcrusherEditorTest ChorusEditorTest EffectEditorTest DistortionEditorTest EqualizerEditorTest ReverbEditorTest MaximizerEditorTest Cycle --parallel 10
 cmake --preset standalone-debug -DBUILD_DAW=ON
 cmake --build --preset standalone-debug --target AmaranthDaw --parallel 10
+build/plugin-debug/effects/BalanceEditorTest
+build/plugin-debug/effects/RingModulatorEditorTest
+build/plugin-debug/effects/BitcrusherEditorTest
 build/plugin-debug/effects/ChorusEditorTest
 build/plugin-debug/effects/EffectEditorTest
 build/plugin-debug/effects/DistortionEditorTest
@@ -208,7 +221,7 @@ python3 scripts/check_effects.py --chain
 The checker loads `build/plugin-debug/effects/VST3/` bundles with an
 isolated catalog, opens editors sequentially
 and tests impulses, tones and parameter recall. Use `--chain` for a batched
-six-insert SimpleBass project or `--incremental` to add the original five
+nine-insert SimpleBass project or `--incremental` to add the original five
 inserts one at a time after loading OohAah. Both checks reopen the project,
 require audible output at 44.1 and 48 kHz and verify bypassed audio. Omit
 both flags to skip Cycle.
@@ -220,7 +233,7 @@ Build the opt-in Release benchmarks and run them sequentially on an idle machine
 ```sh
 cmake --preset plugin-release -DBUILD_EFFECTS=ON
 cmake --build --preset plugin-release --target EffectBenchmarks --parallel 10
-for effect in Chorus Distortion Delay Equalizer Maximizer Reverb; do
+for effect in Balance Bitcrusher RingModulator Chorus Distortion Delay Equalizer Maximizer Reverb; do
     "build/plugin-release/effects/${effect}Benchmark"
 done
 ```
