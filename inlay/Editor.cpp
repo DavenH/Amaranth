@@ -257,37 +257,77 @@ private:
         repaint(side);
     }
 
+    void paintCrossfade(Graphics& g, Rectangle<float> plot, float overlap) const {
+        const auto& theme = style.theme;
+        const float start = .5f * (1.f - overlap);
+        const auto fade = plot.withSizeKeepingCentre(plot.getWidth() * overlap, plot.getHeight());
+        const float top = plot.getY();
+        const float bottom = plot.getBottom();
+        g.setColour(theme.text.withAlpha(.16f));
+        g.drawHorizontalLine(roundToInt(plot.getCentreY()), plot.getX(), plot.getRight());
+        if (overlap > 0.f) {
+            g.drawVerticalLine(roundToInt(fade.getX()), top, bottom);
+            g.drawVerticalLine(roundToInt(fade.getRight()), top, bottom);
+        }
+
+        Path outgoing, incoming;
+        outgoing.startNewSubPath(plot.getX(), top);
+        outgoing.lineTo(fade.getX(), top);
+        incoming.startNewSubPath(fade.getX(), bottom);
+        const int steps = overlap > 0.f ? 64 : 1;
+        for (int i = 1; i <= steps; ++i) {
+            const float u = i / (float) steps;
+            const float x = fade.getX() + u * fade.getWidth();
+            const float offset = cycleMix(start + u * overlap, overlap) * plot.getHeight();
+            outgoing.lineTo(x, top + offset);
+            incoming.lineTo(x, bottom - offset);
+        }
+        incoming.lineTo(plot.getRight(), top);
+
+        auto drawGain = [&](Path& curve, float edge, Colour colour) {
+            g.setColour(colour);
+            g.strokePath(curve, PathStrokeType(2.f, PathStrokeType::curved, PathStrokeType::rounded));
+            curve.lineTo(edge, bottom);
+            curve.closeSubPath();
+            g.setGradientFill(ColourGradient(colour.withAlpha(.32f), edge, top,
+                    colour.withAlpha(.05f), edge, bottom, false));
+            g.fillPath(curve);
+        };
+        drawGain(outgoing, plot.getX(), theme.master);
+        drawGain(incoming, plot.getRight(), theme.copper);
+    }
+
+    void paintResample(Graphics& g, Rectangle<float> area) const {
+        constexpr int points = 169;
+        float values[points], harmonic[points];
+        const float phase = MathConstants<float>::pi / .36f;
+        const float delta = 2.f * phase / (points - 1);
+        Buffer<float> wavelet(values, points), overtone(harmonic, points);
+        overtone.ramp(-2 * phase, 2 * delta).sin();
+        wavelet.ramp(-phase, delta).sin().addProduct(overtone, .28f);
+        Path trace;
+        for (int j = 0; j < points; ++j) {
+            const float x = area.getX() + area.getWidth() * j / (points - 1);
+            const float y = area.getCentreY() - values[j] * area.getHeight() * .32f;
+            if (j == 0) {
+                trace.startNewSubPath(x, y);
+            } else {
+                trace.lineTo(x, y);
+            }
+        }
+        g.setColour(style.theme.master);
+        g.strokePath(trace, PathStrokeType(1.8f));
+    }
+
     void paintBlend(Graphics& g) {
         const auto& theme = style.theme;
         const auto area = blend.toFloat();
         g.setColour(theme.canvasBackground);
         g.fillRoundedRectangle(area, 4.f);
-        const float width = cross.isVisible() ? (float) cross.getValue() * .01f : 0.f;
-        const float span = area.getWidth() * .36f;
-        g.setColour(theme.copper.withAlpha(.18f));
-        g.fillRect(area.withSizeKeepingCentre(width * span, area.getHeight()));
-        for (int i : { -1, 1 }) {
-            Path trace;
-            const float start = i < 0 ? -area.getWidth() * .5f : -width * span * .5f;
-            const float end = i < 0 ? width * span * .5f : area.getWidth() * .5f;
-            constexpr int points = 85;
-            float values[points], harmonic[points];
-            const float delta = (end - start) / (points - 1);
-            const float radians = MathConstants<float>::twoPi / span;
-            Buffer<float> wavelet(values, points), overtone(harmonic, points);
-            overtone.ramp(2 * radians * start + (i == 1 ? width : 0.f), 2 * radians * delta).sin();
-            wavelet.ramp(radians * start, radians * delta).sin().addProduct(overtone, .28f);
-            for (int j = 0; j < points; ++j) {
-                const float x = start + delta * j;
-                const Point<float> point(area.getCentreX() + x, area.getCentreY() - values[j] * area.getHeight() * .32f);
-                if (j == 0) {
-                    trace.startNewSubPath(point);
-                } else {
-                    trace.lineTo(point);
-                }
-            }
-            g.setColour(i < 0 || !cross.isVisible() ? theme.master : theme.copper);
-            g.strokePath(trace, PathStrokeType(1.8f));
+        if (cross.isVisible()) {
+            paintCrossfade(g, area.reduced(8.f, 12.f), (float) cross.getValue() * .01f);
+        } else {
+            paintResample(g, area);
         }
         g.setColour(theme.text);
         g.setFont(FontOptions(14.f));

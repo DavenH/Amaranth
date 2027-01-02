@@ -390,6 +390,44 @@ void verifyView(const Instrument& dense) {
             "chromatic neighbours have no alternate boundary");
 }
 
+void verifyCrossfade() {
+    for (bool light : { false, true }) {
+        Processor synth;
+        synth.setLight(light);
+        std::unique_ptr<AudioProcessorEditor> editor(synth.createEditor());
+        auto& mode = control<Amaranth::Properties::PropertySegmentedSelector>(*editor, "Playback");
+        auto& cross = control<Slider>(*editor, "Crossfade");
+        const auto area = mode.getBounds().withY(mode.getBottom()).withBottom(cross.getY());
+        const Amaranth::InstrumentTheme theme(light);
+        auto matches = [](Colour a, Colour b) {
+            return std::abs(a.getRed() - b.getRed()) < 32 && std::abs(a.getGreen() - b.getGreen()) < 32
+                    && std::abs(a.getBlue() - b.getBlue()) < 32;
+        };
+        auto separation = [&](int percent) {
+            cross.setValue(percent, sendNotificationSync);
+            auto image = editor->createComponentSnapshot(area);
+            // Above the midpoint the outgoing stroke must be left of the incoming one.
+            const int y = image.getHeight() / 3;
+            int left = -1, right = -1;
+            for (int x = 0; x < image.getWidth(); ++x) {
+                const auto pixel = image.getPixelAt(x, y);
+                if (matches(pixel, theme.master)) {
+                    left = x;
+                }
+                if (matches(pixel, theme.copper)) {
+                    right = x;
+                }
+            }
+            check(right >= 0 && (percent == 0 || left >= 0), "visible crossfade strokes");
+            return left < 0 ? 0 : right - left;
+        };
+        const int cut = separation(0);
+        const int quarter = separation(25);
+        const int half = separation(50);
+        check(cut == 0 && quarter > 0 && std::abs(half - 2 * quarter) <= 2, "fade width follows the control");
+    }
+}
+
 void verifyDialPointer() {
     Amaranth::Properties::DialColours palette {};
     palette.pointer = Colours::white;
@@ -472,6 +510,7 @@ void run(int argc, char** argv) {
     check(preview.isValid() && preview.getFormat() == Image::SingleChannel, "cached waveform mask");
     verifyIcons();
     verifyDialPointer();
+    verifyCrossfade();
     verifyGestures(single.result);
   #if JUCE_MAC
     auto cached = single.result;

@@ -133,9 +133,7 @@ void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
             // share a phase and hand off near the middle of the period.
             length = period();
             position += length * phase;
-            mix = overlap > 0.f ? jlimit(0.f, 1.f, (float) ((phase - .5) / overlap + .5))
-                                : (phase >= .5 ? 1.f : 0.f);
-            mix = mix * mix * (3.f - 2.f * mix);
+            mix = cycleMix(phase, overlap);
             phase += speed * (shift - 1.) / length;
             phase -= (int) phase;
             if (phase < 0.) {

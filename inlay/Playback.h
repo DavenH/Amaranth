@@ -4,6 +4,15 @@
 
 namespace Inlay {
 
+// Fraction of the second read at this point in the cycle.
+inline float cycleMix(double phase, float overlap) {
+    if (overlap <= 0.f) {
+        return phase >= .5 ? 1.f : 0.f;
+    }
+    const float t = juce::jlimit(0.f, 1.f, (float) ((phase - .5) / overlap + .5));
+    return t * t * (3.f - 2.f * t);
+}
+
 struct Settings {
     juce::ADSR::Parameters envelope;
     bool cycles = true;

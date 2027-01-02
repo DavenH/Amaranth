@@ -40,14 +40,14 @@ per source during decode and apply the zone tint at paint time. Keep the
 main heat palette and halo unchanged. Spell out cent and cents on both the
 detected pitch and tuning correction.
 
-## UI queue
+## Cycles crossfade
 
-- **Make the Cycles crossfade visible.** The two traces in
-  `Editor::paintBlend` nearly coincide, so the shaded band gives little
-  indication of how one cycle yields to the next. Show the outgoing and
-  incoming contributions using the playback weighting. Check that 0%, 25%
-  and 50% look distinct while dragging in both themes. Keep Resample and
-  unpitched playback free of crossfade cues.
+The preview spans one cycle. Teal shows the outgoing gain and copper
+shows the incoming gain. Both curves use the playback mix function.
+At 0% the reads switch halfway through the cycle. At 25% and 50% the
+guides enclose one quarter and one half of the cycle, respectively.
+Check the curves during a slider drag in both themes. Resample and
+unpitched sources show a single waveform.
 
 ## Build and verify
 
