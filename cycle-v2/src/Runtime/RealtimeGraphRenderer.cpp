@@ -263,6 +263,7 @@ void RealtimeGraphRenderer::beginBlock() {
         voice.context.events.clear();
         voice.context.controlEvents.clear();
         voice.context.noteRetargets.clear();
+        voice.utilityRelease.precedingEvents = 0;
         voice.blockStartNote = voice.noteNumber;
         voice.pitchRenderedThrough = 0;
         const auto index = (size_t) (&voice - voices.data());
@@ -282,7 +283,7 @@ RealtimeGraphRenderer::consumeEvents(
     for (size_t index = 0; index < RealtimeMidiEventQueue::sourceCount; ++index) {
         const auto source = (MidiEventSource) index;
         if (queue.consumeRecoveryRequest(source)) {
-            releaseSource(source, 0);
+            endSource(source, 0, NoteLifecycleType::NoteOff);
         }
     }
 
@@ -290,7 +291,7 @@ RealtimeGraphRenderer::consumeEvents(
             MidiEventSource::PatternPlayback);
     if (currentPatternGeneration != patternPlaybackGeneration) {
         if (preparedGraph->monophonicLegato) {
-            releaseSource(MidiEventSource::PatternPlayback, 0);
+            endSource(MidiEventSource::PatternPlayback, 0, NoteLifecycleType::NoteOff);
         }
         size_t retainedCount {};
         for (size_t index = 0; index < scheduledEventCount; ++index) {
@@ -425,15 +426,7 @@ void RealtimeGraphRenderer::applyEvent(
                 }
             }
             if (oldestMatchingVoice != nullptr) {
-                const bool hasTail = preparedGraph->executor.hasVoiceTailProcessor(
-                        oldestMatchingVoice->context.voiceIndex);
-                oldestMatchingVoice->context.events.push_back({
-                        hasTail ? NoteLifecycleType::NoteOff : NoteLifecycleType::Reset,
-                        sampleOffset,
-                        oldestMatchingVoice->context.voiceIndex
-                });
-                oldestMatchingVoice->releasedAtSeconds = currentBlockStartSeconds + sampleOffset / currentSampleRate;
-                oldestMatchingVoice->released = true;
+                endVoice(*oldestMatchingVoice, sampleOffset, NoteLifecycleType::NoteOff);
             }
             return;
         }
@@ -459,49 +452,35 @@ void RealtimeGraphRenderer::applyEvent(
             return;
 
         case RealtimeMidiEvent::Kind::AllNotesOff:
-            releaseSource(event.source, sampleOffset,
+            endSource(event.source, sampleOffset, NoteLifecycleType::NoteOff,
                     preparedGraph->monophonicLegato ? event.channel : 0);
             return;
 
         case RealtimeMidiEvent::Kind::AllSoundOff:
-            resetSource(event.source, sampleOffset,
+            endSource(event.source, sampleOffset, NoteLifecycleType::Reset,
                     preparedGraph->monophonicLegato ? event.channel : 0);
             return;
     }
 }
 
-void RealtimeGraphRenderer::releaseSource(
-        MidiEventSource source,
-        size_t sampleOffset,
-        int channel) {
-    auto& pending = pendingStolenNoteOffs[(size_t) source];
-    for (size_t index = 0; index < pending.size(); ++index) {
-        if (channel == 0 || (int) index + 1 == channel) {
-            pending[index].fill(0);
-        }
-    }
-    for (auto& voice : voices) {
-        if (!voice.active || voice.released || voice.source != source
-                || (channel != 0 && voice.midiChannel != channel)) {
-            continue;
-        }
-        const bool hasTail = preparedGraph != nullptr
-                && preparedGraph->executor.hasVoiceTailProcessor(voice.context.voiceIndex);
-        renderPitchThrough(voice, sampleOffset);
-        voice.context.events.push_back({
-                hasTail ? NoteLifecycleType::NoteOff : NoteLifecycleType::Reset,
-                sampleOffset,
-                voice.context.voiceIndex
-        });
-        voice.releasedAtSeconds = currentBlockStartSeconds + sampleOffset / currentSampleRate;
-        voice.released = true;
-        voice.notes.reset();
-    }
+void RealtimeGraphRenderer::endVoice(Voice& voice, size_t sampleOffset, NoteLifecycleType type) {
+    const bool hasTail = type == NoteLifecycleType::NoteOff && preparedGraph != nullptr
+            && preparedGraph->executor.hasVoiceTailProcessor(voice.context.voiceIndex);
+    renderPitchThrough(voice, sampleOffset);
+    voice.context.events.push_back({
+            hasTail ? NoteLifecycleType::NoteOff : NoteLifecycleType::Reset,
+            sampleOffset,
+            voice.context.voiceIndex
+    });
+    voice.utilityRelease = midiControls.releaseUtilities(voice.midiChannel);
+    voice.releasedAtSeconds = currentBlockStartSeconds + sampleOffset / currentSampleRate;
+    voice.released = true;
 }
 
-void RealtimeGraphRenderer::resetSource(
+void RealtimeGraphRenderer::endSource(
         MidiEventSource source,
         size_t sampleOffset,
+        NoteLifecycleType type,
         int channel) {
     auto& pending = pendingStolenNoteOffs[(size_t) source];
     for (size_t index = 0; index < pending.size(); ++index) {
@@ -510,18 +489,11 @@ void RealtimeGraphRenderer::resetSource(
         }
     }
     for (auto& voice : voices) {
-        if (!voice.active || voice.source != source
+        if (!voice.active || (voice.released && type != NoteLifecycleType::Reset) || voice.source != source
                 || (channel != 0 && voice.midiChannel != channel)) {
             continue;
         }
-        renderPitchThrough(voice, sampleOffset);
-        voice.context.events.push_back({
-                NoteLifecycleType::Reset,
-                sampleOffset,
-                voice.context.voiceIndex
-        });
-        voice.releasedAtSeconds = currentBlockStartSeconds + sampleOffset / currentSampleRate;
-        voice.released = true;
+        endVoice(voice, sampleOffset, type);
         voice.notes.reset();
     }
 }
@@ -675,7 +647,7 @@ void RealtimeGraphRenderer::renderVoices(
             voice.context.controls.normalizedVolumeEnvelopeTimeIncrement
                     = volumeEnvelopeTimeIncrement;
             voice.context.spectralStageCapture = spectralStageCapture;
-            midiControls.populateVoice(voice.context, voice.midiChannel);
+            midiControls.populateVoice(voice.context, voice.midiChannel, voice.released ? &voice.utilityRelease : nullptr);
 
             // Oscillator frames can span callbacks; keep the last resolved
             // position while their already-rendered audio is consumed.

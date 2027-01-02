@@ -77,7 +77,15 @@ void MidiControlState::ingest(const MidiMessage& message, size_t sampleOffset) {
     }
 }
 
-void MidiControlState::populateVoice(AudioVoiceContext& voice, int midiChannel) const {
+MidiControlState::UtilityRelease MidiControlState::releaseUtilities(int midiChannel) const {
+    const auto& channel = channels[(size_t) channelIndex(midiChannel)];
+    return { channel.offsets, channel.events.size() };
+}
+
+void MidiControlState::populateVoice(
+        AudioVoiceContext& voice,
+        int midiChannel,
+        const UtilityRelease* release) const {
     const ChannelState& channel = channels[(size_t) channelIndex(midiChannel)];
     voice.controls.utilityOffsets = &channel.initialOffsets;
     voice.controls.channelPressure = channel.blockStartPressure;
@@ -87,7 +95,23 @@ void MidiControlState::populateVoice(AudioVoiceContext& voice, int midiChannel) 
         voice.controlEvents.clear();
         return;
     }
-    voice.controlEvents.assign(channel.events.begin(), channel.events.end());
+    if (release == nullptr) {
+        voice.controlEvents.assign(channel.events.begin(), channel.events.end());
+        return;
+    }
+
+    // A member channel can reset and start another note at the very same sample.
+    // Replay only the old note's offsets, but keep ordinary MIDI controls live.
+    if (release->precedingEvents == 0) {
+        voice.controls.utilityOffsets = &release->offsets;
+    }
+    voice.controlEvents.clear();
+    for (size_t i = 0; i < channel.events.size(); ++i) {
+        const auto& event = channel.events[i];
+        if (i < release->precedingEvents || event.kind != ControlEventKind::Utility) {
+            voice.controlEvents.push_back(event);
+        }
+    }
 }
 
 void MidiControlState::reset() {

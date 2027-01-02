@@ -1,5 +1,14 @@
 # Audio Bug Notes
 
+## Cycle 2 utility resets changed releasing voices (fixed)
+
+Crosslight at 96 BPM, 48 kHz, 512 frames. Hold MIDI note 50 for 7.75 beats
+with a per-note offset of −0.34 on a 0.55 voice gain source at the end.
+The host reset at note-off raised gain during the tail even when playing
+that note alone. Holding the final utility offsets reduced the first 80 ms
+peak below 48 Hz from −41 to −67 dBFS in the isolated render. Channel reuse
+and shared CC changes are covered by the modulation release test.
+
 ## Cycle 2 spectral oscillator images on Basic Lead
 
 At `4e5f9f13`, open factory `pwm-2` or `res-lead`, expand
