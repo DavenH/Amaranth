@@ -47,7 +47,7 @@ Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Inlay
 
-- `inlay/Processor.cpp`, `inlay/Instrument.cpp`, `inlay/Playback.cpp`, `inlay/Editor.cpp`, `inlay/EnvelopeEditor.cpp`, `inlay/KeyMap.cpp`, `inlay/Waveform.cpp`, `inlay/Tests.cpp`, `scripts/run_inlay.py` — VST3 sampler, pitch analysis, cycle playback, editable ADSR, key map, native editor tests and launch in Strata.
+- `inlay/Patch.h`, `inlay/Processor.cpp`, `inlay/Instrument.cpp`, `inlay/Playback.cpp`, `inlay/Editor.cpp`, `inlay/EnvelopeEditor.cpp`, `inlay/KeyMap.cpp`, `inlay/Waveform.cpp`, `inlay/Tests.cpp`, `scripts/run_inlay.py` — VST3 sampler, shared patch format, pitch analysis, cycle playback, editable ADSR, key map, native editor tests and launch in Strata.
 
 ## Stereo Effects
 

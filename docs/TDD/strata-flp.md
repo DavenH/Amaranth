@@ -115,3 +115,20 @@ the linked wheel's range, clamping at that range. A saved two-entry rack
 reproduced the missing attack before the fix and restored it after. A
 fresh import retained its extra voices, wheel links, patch content, clips
 and gains across save and reopen. The full render completed without clipping.
+
+## Inlay sample maps
+
+Read FL Sampler root keys and the first populated DirectWave program into
+Inlay zones. The FL adapter owns record bounds, key and velocity translation
+and file references. Share Inlay's patch and zone writers with its existing
+save path. Inlay still owns decoding, streaming, playback and relinking.
+An end of zero on an untrimmed missing source means use the full file when
+it returns. Existing positive trim ends keep their original semantics.
+
+Use the scanned Amaranth VST3. The workspace can discover it with the same
+isolated scan as the instrument menu. Resolve direct files and nearby copies
+without a library crawl. Accept the sample collection kit's unambiguous
+matches under the selected folder. Preserve unavailable zones, report
+omissions and retain the score when Inlay is absent. Verify both DirectWave
+layouts, missing and ambiguous paths, full-length relink, project recall
+and a real VST3 render with a synthetic sample.
