@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Instrument.h"
+#include "Midi/ControlBend.h"
 
 namespace Inlay {
 
@@ -13,7 +14,10 @@ inline float cycleMix(double phase, float overlap) {
     return t * t * (3.f - 2.f * t);
 }
 
+using Bends = std::array<Amaranth::ControlBend, 3>;
+
 struct Settings {
+    Bends bends;
     juce::ADSR::Parameters envelope;
     bool cycles = true;
     bool offline {};
@@ -63,6 +67,14 @@ private:
         float stopGain {};
         float endFade {};
         juce::ADSR envelope;
+        Bends bends;
+        float linear {};
+        float shaped {};
+        float releaseStart {};
+        float releaseGain {};
+        bool attacking {};
+
+        float nextGain();
 
         float period();
         void render(juce::AudioBuffer<float>&, int start, int count, Amaranth::SampleStream&, int lane, bool offline);

@@ -4,6 +4,7 @@
 #endif
 
 #include "Processor.h"
+#include "EnvelopeEditor.h"
 #include "Waveform.h"
 #include "UI/Properties/PropertySegmentedSelector.h"
 #include "UI/Properties/RotaryDial.h"
@@ -580,11 +581,54 @@ void verifyPlots(const Instrument& single) {
         return count;
     };
     const auto baseline = overlayInk();
-    attack.onDragStart();
     attack.setValue(140., sendNotificationSync);
-    check(overlayInk() > baseline + 50, "ADSR overlay during envelope drag");
-    attack.onDragEnd();
-    check(overlayInk() == baseline, "release the dial to clear the overlay");
+    check(overlayInk() == baseline, "changing ADSR leaves the main waveform unobstructed");
+    auto& curve = control<EnvelopeEditor>(*editor);
+    const float width = curve.getWidth();
+    const float peak = 42.f + ((width - 44.f) / 3.f - 32.f) * (float) attack.valueToProportionOfLength(140.);
+    auto drag = [&](juce::Point<float> start, juce::Point<float> delta) {
+        auto event = [&](juce::Point<float> point) {
+            return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
+                    0, 0, 0, 0, 0, &curve, &curve, Time::getCurrentTime(), start, Time::getCurrentTime(), 1, point != start);
+        };
+        curve.mouseDown(event(start));
+        curve.mouseDrag(event(start + delta));
+        curve.mouseUp(event(start + delta));
+    };
+    drag({ (peak + 10.f) * .5f, curve.getHeight() * .5f }, { -7.f, -12.f });
+    const auto bend = synth.curves[0].get();
+    check(bend.value(.5) > .58 && synth.attack->get() == 140.f, "bend automation segment without moving endpoint");
+    drag({ peak, 10.f }, { 5.f, 0.f });
+    check(synth.attack->get() > 140.f && bend == synth.curves[0].get(), "drag envelope endpoint without losing curve");
+    MemoryBlock state;
+    synth.getStateInformation(state);
+    Processor restored;
+    restored.setStateInformation(state.getData(), (int) state.getSize());
+    check(restored.curves[0].get() == bend, "persist envelope bends");
+}
+
+void verifyCurvedGain(const Instrument& instrument) {
+    Processor synth;
+    synth.prepareToPlay(44100, 221);
+    synth.publish(instrument);
+    *synth.attack = 10;
+    *synth.release = 10;
+    *synth.curves[0].y = .95f;
+    *synth.curves[2].y = .02f;
+    AudioBuffer<float> audio(2, 221);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, 69, 1.f), 0);
+    synth.processBlock(audio, midi);
+    const auto gain = [&](int frame) {
+        const float sample = instrument.zones[0].sample->audio.getSample(0, frame);
+        return audio.getSample(0, 220) / (sample * Decibels::decibelsToGain(synth.gain->get()));
+    };
+    const double attack = synth.curves[0].get().value(221. / 441.);
+    check(std::abs(gain(220) - attack) < .001, "attack uses displayed bend");
+    midi.addEvent(MidiMessage::noteOff(1, 69), 0);
+    synth.processBlock(audio, midi);
+    const double release = 1. - synth.curves[2].get().value(221. / 441.);
+    check(std::abs(gain(441) - attack * release) < .001, "release from instantaneous curved level");
 }
 
 void verifyDrop(const File& file) {
@@ -644,6 +688,7 @@ void run(int argc, char** argv) {
     verifyGestures(single.result);
   #if JUCE_MAC
     verifyPlots(single.result);
+    verifyCurvedGain(single.result);
     auto cached = single.result;
     cached.zones.front().sample = zone.sample->withAttack(0);
     verifyGestures(cached);

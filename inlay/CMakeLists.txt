@@ -7,7 +7,7 @@ else()
     set(client "${client}.cpp")
 endif()
 
-add_library(InlayCore STATIC Instrument.cpp Playback.cpp Processor.cpp SampleEditor.cpp Editor.cpp KeyMap.cpp Waveform.cpp)
+add_library(InlayCore STATIC Instrument.cpp Playback.cpp Processor.cpp SampleEditor.cpp Editor.cpp EnvelopeEditor.cpp KeyMap.cpp Waveform.cpp)
 set_target_properties(InlayCore PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(InlayCore PUBLIC AmaranthLib)
 amaranth_version_code("${PROJECT_VERSION}" version_code)

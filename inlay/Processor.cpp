@@ -21,6 +21,19 @@ Processor::Processor() :
     overlap = parameter("Crossfade", 0, 50, 25, "%");
     cycles = new AudioParameterBool(ParameterID("cycles", 1), "Cycles", true);
     addParameter(cycles);
+    // Append to preserve the parameter order of existing Strata sessions.
+    const auto bend = [this](const String& stage) {
+        const auto coordinate = [this, &stage](const String& axis, float initial) {
+            const String name = stage + " " + axis;
+            auto* parameter = new AudioParameterFloat(ParameterID(stage.toLowerCase() + axis, 1), name,
+                    NormalisableRange<float>(0.f, 1.f), initial);
+            addParameter(parameter);
+            return parameter;
+        };
+        return BendParameters { coordinate("X", .5f), coordinate("Y", .5f),
+                coordinate("Sharpness", (float) Amaranth::ControlBend::defaultSharpness) };
+    };
+    curves = { bend("Attack"), bend("Decay"), bend("Release") };
 }
 
 bool Processor::isBusesLayoutSupported(const BusesLayout& layout) const {
@@ -82,6 +95,9 @@ void Processor::processBlock(AudioBuffer<float>& output, MidiBuffer& midi) {
     }
     Settings settings;
     settings.envelope = amplitudeEnvelope();
+    for (size_t i = 0; i < curves.size(); ++i) {
+        settings.bends[i] = curves[i].get();
+    }
     settings.cycles = cycles->get();
     settings.offline = isNonRealtime();
     settings.overlap = overlap->get() * .01f;

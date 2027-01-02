@@ -2,13 +2,13 @@
 
 Inlay is a general-purpose Amaranth VST3 instrument. Use Strata's native
 editor with the Samples browser, or open files and folders in Inlay.
-Click **Play** to audition the trim, click the waveform to start partway
+Press Space or click **Play** to audition the trim, click the waveform to start partway
 through it, or play the keyboard. **Stop** ends the preview. Drag either
 copper marker to trim. Use **Review** to visit a flagged root and **Accept**
 to keep it, or choose a different Root. Choose **Apply map** or **Cancel**.
 Map history lives in the open editor. Command-Z undoes a map edit and
 Shift-Command-Z redoes it.
-Use the wheel over zones to zoom around the pointer, the scrollbar to pan,
+Use the wheel over keys or zones to zoom around the pointer, the scrollbar to pan,
 and **Fit** to see all 128 notes.
 
 ## Editor refinement
@@ -42,11 +42,12 @@ detected pitch and tuning correction.
 
 ## Envelope and playback
 
-Show the amp envelope over the selected trim in the side panel. Dragging
-an envelope dial also overlays the main plot at the source time scale.
-The illustrative note leaves at least one fifth of the trim for sustain.
-When the entire envelope needs more time, dim the curve past the sample
-end in the side panel. Actual release starts on note-off.
+Show a single editable amp envelope in the side panel. Filled points set
+stage times and sustain. Drag a segment or its hollow grip to bend it, use
+the wheel to adjust sharpness and double-click to straighten. Segment widths
+follow the dial scales with enough room to grab very short stages. Release
+begins at the actual note-off level. Keyboard and waveform auditions leave
+the edit selection alone. Repeated waveform clicks can overlap.
 
 Keep the Light/Dark selector compact. Reserve the full source's digit
 width for each trim readout, with fixed precision and units during drags.
@@ -105,7 +106,7 @@ lanes. Reuse JUCE format readers on a worker. JUCE BufferingAudioReader takes a
 lock in readSamples, so publish pages through the existing prepared slots
 instead. Requests contain numeric source IDs and absolute page numbers.
 Protect each page with neighbouring frames so both pitch-synchronous reads and
-six-point interpolation are continuous across boundaries. Real-time callers
+polyphase interpolation are continuous across boundaries. Real-time callers
 never wait or allocate. Offline rendering can wait for the worker. Retire file
 readers off the callback and reject obsolete data after source changes.
 

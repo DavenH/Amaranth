@@ -1,4 +1,5 @@
 #include "Waveform.h"
+#include "EnvelopeEditor.h"
 #include "UI/Properties/PropertySegmentedSelector.h"
 #include "UI/Properties/RotaryDial.h"
 #include "UI/ToolbarIcons.h"
@@ -52,7 +53,8 @@ public:
             AudioProcessorEditor(processor)
         ,   synth(processor)
         ,   map(processor, current, style.theme)
-        ,   wave(processor, style.theme)
+        ,   wave(style.theme)
+        ,   curve(processor, style.theme)
         ,   mode({ { "Cycles", "cycles" }, { "Resample", "resample" } })
         ,   skin({ { "Light", "light" }, { "Dark", "dark" } })
         ,   playback(*synth.cycles, [this](float) { updatePlayback(); }) {
@@ -67,6 +69,7 @@ public:
         }
         addAndMakeVisible(map.view);
         addAndMakeVisible(wave);
+        addAndMakeVisible(curve);
         addAndMakeVisible(mode);
         addAndMakeVisible(tune);
         addAndMakeVisible(skin);
@@ -168,7 +171,7 @@ public:
         for (auto& dial : envelope) {
             dial.setBounds(dials.removeFromLeft(55).withTrimmedTop(14));
         }
-        envelopePlot = panel.withTrimmedBottom(10);
+        curve.setBounds(panel.withTrimmedBottom(10));
         auto title = body.removeFromTop(44).reduced(12, 8);
         play.setBounds(title.removeFromLeft(30));
         apply.setBounds(title.removeFromRight(86));
@@ -191,13 +194,12 @@ public:
         g.setColour(theme.text);
         g.setFont(theme.boldFont(17.f));
         g.drawText(current.name, 101, 0, open.getX() - 112, 54, Justification::centredLeft);
-        g.drawText("Amp envelope", envelopePlot.getX(), side.getY() + 8, 200, 30, Justification::centredLeft);
+        g.drawText("Amp envelope", curve.getX(), side.getY() + 8, 200, 30, Justification::centredLeft);
         g.drawText("Key map", 13, smaller.getY(), 76, 28, Justification::centredLeft);
         g.setFont(theme.boldFont(15.f));
         for (auto& dial : envelope) {
             g.drawText(dial.getName().substring(0, 1), dial.getX(), dial.getY() - 16, 55, 18, Justification::centred);
         }
-        wave.paintEnvelope(g, envelopePlot.toFloat());
         paintBlend(g);
         g.setColour(theme.mutedText);
         g.setFont(FontOptions(14.f));
@@ -347,16 +349,6 @@ private:
         bind(envelope[3], synth.release);
         bind(output, synth.gain);
         bind(cross, synth.overlap);
-        for (auto& dial : envelope) {
-            dial.onDragStart = [this] { wave.showEnvelope(true); };
-            dial.onValueChange = [this] {
-                repaint(envelopePlot);
-                if (wave.overlay) {
-                    wave.repaint();
-                }
-            };
-            dial.onDragEnd = [this] { wave.showEnvelope(false); };
-        }
         cross.onValueChange = [this] { repaint(blend); };
         tune.setName("Tune");
         tune.setSliderStyle(Slider::IncDecButtons);
@@ -387,7 +379,6 @@ private:
     void setupAudition() {
         wave.trimMoved = [this] {
             repaint(timing);
-            repaint(envelopePlot);
         };
         wave.listen = [this](int frame) {
             if (auto* z = selected()) {
@@ -763,7 +754,8 @@ private:
     String warning;
     KeyMap map;
     Waveform wave;
-    Rectangle<int> side, timing, blend, envelopePlot;
+    EnvelopeEditor curve;
+    Rectangle<int> side, timing, blend;
     IconButton open { Icon::SampleFiles }, folder { Icon::SampleFolder };
     TextButton cancel { "Cancel" }, apply { "Apply map" }, review;
     TextButton fit { "Fit" }, automap { "Auto-map" };

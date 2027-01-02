@@ -31,6 +31,16 @@ public:
     void setStateInformation(const void*, int) override;
 
     juce::ADSR::Parameters amplitudeEnvelope() const;
+    struct BendParameters {
+        juce::AudioParameterFloat* x;
+        juce::AudioParameterFloat* y;
+        juce::AudioParameterFloat* sharpness;
+
+        Amaranth::ControlBend get() const {
+            return { { x->get(), y->get() }, sharpness->get() };
+        }
+    };
+    std::array<BendParameters, 3> curves;
     Instrument snapshot(juce::String& warning, int& version);
     void preview(const Instrument&);
     void publish(const Instrument&, bool notify = true, const juce::String& warning = {});

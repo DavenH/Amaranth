@@ -98,6 +98,9 @@ void Playback::trigger(const Instrument& instrument, const Settings& settings, i
     }
     voice.overlap = settings.overlap;
     voice.envelope.reset();
+    voice.bends = settings.bends;
+    voice.attacking = true;
+    voice.linear = voice.shaped = 0.f;
     voice.released = false;
     voice.fadeStep = (float) (1. / (.001 * rate));
     voice.stopGain = 1.f;
@@ -113,9 +116,32 @@ void Playback::release(int channel, int key) {
     for (auto& voice : voices) {
         if (voice.zone && !voice.released && voice.channel == channel && (voice.key == key || key < 0)) {
             voice.released = true;
+            voice.releaseStart = voice.linear;
+            voice.releaseGain = voice.shaped;
             voice.envelope.noteOff();
         }
     }
+}
+
+// JUCE owns stage timing. Shape the linear progress of each leg using the
+// same rational curve as the editor, including note-off partway up a bend.
+float Playback::Voice::nextGain() {
+    linear = envelope.getNextSample();
+    if (released) {
+        if (releaseStart <= 0.f) {
+            return 0.f;
+        }
+        const double progress = 1. - linear / releaseStart;
+        return releaseGain * (float) (1. - bends[2].value(progress));
+    }
+    if (attacking) {
+        attacking = linear < 1.f;
+        shaped = (float) bends[0].value(linear);
+    } else {
+        const float range = 1.f - envelope.getParameters().sustain;
+        shaped = range > 0.f ? 1.f - range * (float) bends[1].value((1.f - linear) / range) : 1.f;
+    }
+    return shaped;
 }
 
 float Playback::Voice::period() {
@@ -196,7 +222,7 @@ void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
             stopGain = jmax(0.f, stopGain - fadeStep);
         }
         const float edge = jmin(stopGain, (float) (zone->end - time) * endFade);
-        const float gain = envelope.getNextSample() * volume * edge;
+        const float gain = nextGain() * volume * edge;
         time += step;
         if (!window.audio) {
             continue;

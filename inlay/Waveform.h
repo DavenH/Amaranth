@@ -8,12 +8,8 @@ class Waveform final :
         public juce::Component
     ,   private juce::Timer {
 public:
-    Waveform(const Processor& processor, const Amaranth::InstrumentTheme& palette) :
-            synth(processor)
-        ,   theme(palette) {}
+    explicit Waveform(const Amaranth::InstrumentTheme& palette) : theme(palette) {}
     void setZone(Zone*);
-    void paintEnvelope(juce::Graphics&, juce::Rectangle<float>) const;
-    void showEnvelope(bool);
     void resized() override;
     void paint(juce::Graphics&) override;
     void mouseMove(const juce::MouseEvent&) override;
@@ -27,7 +23,6 @@ public:
     std::function<void(int)> listen;
     static juce::String timeLabel(double seconds, double interval);
     static juce::String trimLabel(double seconds, double interval);
-    bool overlay {};
     float cursor = -1.f;
 
 private:
@@ -39,7 +34,6 @@ private:
     Handle handleAt(juce::Point<float> point) const;
     void hover(Handle);
 
-    const Processor& synth;
     const Amaranth::InstrumentTheme& theme;
     Zone* zone {};
     std::shared_ptr<const Sample> source;
