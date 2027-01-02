@@ -1,5 +1,25 @@
 # UI bug notes
 
+## Inlay native editor review
+
+Reproduced on macOS on 2027-01-01 using the debug editor at 940 × 635.
+
+- Map roots 36 through 84 six semitones apart. Set the lower boundary
+  of MIDI 60 to 55. Changing root 84 to 83 resets that boundary to 58.
+  The Root chooser runs Auto-map on the entire instrument.
+- Stage a 50 ms unpitched `Short_C3.wav` over an existing C2. The filename
+  parser maps C3 to MIDI 48, displayed as C2. The preview says "Update map?"
+  without identifying the replacement. Cycles stays active while playback
+  falls back to resampling. Several time ticks have identical labels.
+- Drag from (210, 175) to (245, 175) on a one-second 44.1 kHz waveform.
+  The gesture starts well away from either handle and trims 2,280 frames.
+- Pan a chromatic map with roots 36 through 95 to x=850. Widen the window
+  to 960. The view jumps to x=2206 to centre the selected root.
+
+The initial review harness omitted `editorBeingDeleted` after using
+`createEditorIfNeeded`. Correcting the harness cleared the JUCE teardown
+assertion on repeat runs.
+
 ## Strata mixed incremental build (resolved)
 
 On 2027-01-01 the history suite crashed in EditJournal::Review destruction
