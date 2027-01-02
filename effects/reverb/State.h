@@ -30,6 +30,8 @@ struct TailTiming {
 };
 
 struct TailState {
+    explicit TailState(Thread* worker = nullptr) : worker(worker) {}
+
     TailDesign channels[2];
     mutable CriticalSection lock;
     std::atomic<bool> linked { true };
@@ -43,12 +45,17 @@ struct TailState {
     Amaranth::SignalPreview preview;
     Image map;
 
+    void wake() const;
+    void requestAudition();
     void changed();
     void restore(ValueTree tree);
     void save(ValueTree tree) const;
     void publish(Amaranth::SignalPreview images, Image colours);
     int side() const { return linked ? 0 : selected.load(); }
     TailDesign& current() { return channels[side()]; }
+
+private:
+    Thread* const worker;
 };
 
 std::unique_ptr<Component> createTailEditor(Processor& effect, TailState& state, Component& editor);

@@ -67,9 +67,23 @@ void TailTiming::store(TailDesign& design, TailEnvelope resolved) {
     design.curve = std::move(resolved);
 }
 
+void TailState::wake() const {
+    // Thread::notify locks a mutex. Host automation can arrive on the
+    // audio thread and is picked up by the worker's timed wait instead.
+    if (worker && MessageManager::existsAndIsCurrentThread()) {
+        worker->notify();
+    }
+}
+
+void TailState::requestAudition() {
+    audition = true;
+    wake();
+}
+
 void TailState::changed() {
     ++edits;
     ++revision;
+    wake();
 }
 
 void TailState::restore(ValueTree tree) {

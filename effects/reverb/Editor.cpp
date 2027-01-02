@@ -177,7 +177,7 @@ public:
             Fonts::styleSelector(*selector);
             addAndMakeVisible(*selector);
         }
-        button(editor, play, "ping", [this] { tail.audition = true; });
+        button(editor, play, "ping", [this] { tail.requestAudition(); });
         button(editor, undo, "undo", [this] { step(false); });
         button(editor, redo, "redo", [this] { step(true); });
         undo.setTooltip("Undo curve edit");
@@ -195,6 +195,7 @@ public:
         };
         tool.setSelectedValue("mesh");
         tail.visible = true;
+        tail.wake();
         refresh();
         startTimerHz(30);
     }
@@ -230,7 +231,7 @@ public:
             return true;
         }
         if (key == KeyPress::spaceKey) {
-            tail.audition = true;
+            tail.requestAudition();
             return true;
         }
         return false;

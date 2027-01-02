@@ -114,8 +114,9 @@ protected:
     virtual void process(AudioBuffer<float>&) = 0;
     float value(int index) const { return parameters[index]->load(); }
 
-private:
     void parameterChanged(const String&, float) override { modified = true; }
+
+private:
     dsp::DelayLine<float, dsp::DelayLineInterpolationTypes::None> hostDelay;
     AudioBuffer<float> delayed;
     ValueTree snapshot();

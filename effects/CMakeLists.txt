@@ -73,7 +73,7 @@ add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp I
     ${curve_sources} ${core}/Audio/WaveshaperTransfer.cpp ${core}/Audio/CycleDsp/IrModel.cpp
     ${core}/Algo/AutoModeller.cpp ${core}/Algo/FirDecimator.cpp ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
 add_effect(Reverb AmRv Reverb TailEnvelope.cpp
-    reverb/State.cpp reverb/Session.cpp reverb/Editor.cpp reverb/EnvelopeEditor.cpp
+    reverb/State.cpp reverb/Impulse.cpp reverb/Session.cpp reverb/Editor.cpp reverb/EnvelopeEditor.cpp
     reverb/SpectralMesh.cpp reverb/Rails.cpp reverb/SpectralEditor.cpp
     ${curve_sources}
     ${core}/UI/SignalPreview.cpp

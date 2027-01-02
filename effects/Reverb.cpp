@@ -1,12 +1,11 @@
 #include <numeric>
 
 #include <Algo/ConvReverb.h>
-#include <Audio/CycleDsp/ReverbKernel.h>
 
 #include <ReverbAssets.h>
 
 #include "Audio/PreparedSlots.h"
-#include "reverb/State.h"
+#include "reverb/Impulse.h"
 
 namespace Effects {
 
@@ -261,14 +260,21 @@ private:
         return result;
     }
 
+    void parameterChanged(const String& id, float next) override {
+        Processor::parameterChanged(id, next);
+        if (id != "mix") {
+            tail.wake();
+        }
+    }
+
     void run() override {
+        double nextPreview = 0;
         while (!threadShouldExit()) {
             // A click immediately after a drag must follow that edit through the worker.
             const bool audition = tail.audition.exchange(false);
             const auto next = settings();
             const int revision = tail.edits.load();
             const bool changed = next != last || revision != edit;
-            const bool show = tail.visible.load();
             if (changed) {
                 build(next);
                 last = next;
@@ -276,14 +282,21 @@ private:
                 slots.next() = prepareResponse();
                 slots.publish();
             }
-            if (show && (changed || !analyzed || shownSide != tail.side())) {
-                updatePreview();
+            if (changed || !tail.visible || shownSide != tail.side()) {
+                analyzed = false;
             }
-            analyzed = show;
             if (audition) {
                 pingReady = true;
             }
-            wait(45);
+            // Publish audio first. During a drag render only the latest
+            // impulse at the preview cadence, including the final edit.
+            const auto now = Time::getMillisecondCounterHiRes();
+            if (!analyzed && tail.visible && now >= nextPreview) {
+                updatePreview();
+                nextPreview = now + 50;
+                analyzed = true;
+            }
+            wait(15);
         }
     }
 
@@ -305,8 +318,6 @@ private:
     }
 
     void build(const Settings& s) {
-        const int frames = 256 * (int) std::ceil(rate.load() * s[0] / 256);
-        impulse.setSize(2, frames);
         TailDesign designs[2];
         bool linked;
         {
@@ -317,17 +328,9 @@ private:
                 designs[1] = tail.channels[1];
             }
         }
-        CycleDsp::buildReverbKernel({ 0, 0, s[4] / 100, false, false },
-                Buffer<float>(impulse.getWritePointer(0), frames),
-                Buffer<float>(impulse.getWritePointer(1), frames), (unsigned) s[2]);
         const TailTiming timing[] { { s[1], s[3], { s[5], s[6], s[7] } },
                                     { s[9], s[10], { s[11], s[12], s[13] } } };
-        for (int c = 0; c < (linked ? 1 : 2); ++c) {
-            AudioBuffer<float> side(impulse.getArrayOfWritePointers() + c, 1, frames);
-            auto& target = linked ? impulse : side;
-            designs[c].mesh.apply(target, rate.load());
-            timing[c].resolved(designs[c], s[0]).apply(target);
-        }
+        synthesis.render(impulse, rate.load(), s[0], (unsigned) s[2], s[4] / 100, designs, timing, linked);
     }
 
     struct Response {
@@ -388,7 +391,8 @@ private:
     int settleFrames {};
     int pingOffset {};
     int elapsed = -1;
-    TailState tail;
+    TailState tail { this };
+    TailImpulse synthesis;
     Settings last {};
     int edit {};
     bool analyzed {};
