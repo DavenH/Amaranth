@@ -537,3 +537,25 @@ A/B, undo and legacy preset loading. Convert old Room to pre-delay and attack
 at a 48 kHz reference and approximate Damping with editable high-band loss.
 This changes the sound of older projects and retires the two automation IDs.
 Keep the Cycle 1 kernel onset enabled by default. Only this insert opts out.
+
+## Insert processing and edit latency
+
+Compare against a20aa901 in Release on the same machine. Alternate the two
+binaries on identical seeded stereo blocks. Check 64, 128, 256 and 512 frames,
+silence after tails, control changes, host bypass and variable block sizes.
+Keep the sound, latency, parameter IDs, preset format and gain ramps intact.
+
+- Reverb owns the dry noise and filtered impulse on the synthesis worker.
+  Envelope edits reuse both. Mesh edits reuse noise and any unaffected side.
+  Wake on editor changes, coalesce busy previews and keep all synchronization
+  that could block off the audio thread. Check linked and split cold renders
+  against repeated edits and time a Body change through preview publication.
+- Chorus can share dry histories at zero feedback. Preserve modulation phase,
+  voice fades and feedback history across changes. Check a continuous reference
+  through automation and time both two and eight voices per side.
+- Stop processing flat EQ bands once their previous response settles. Exercise
+  the return to zero and reactivation. Use integer latency for the distortion
+  dry path and verify both routing orders, dry mixing and host bypass.
+- Reuse Delay tap parameters and Maximizer crossover, detector and gain
+  coefficients until their inputs change. Preserve sample-rate preparation
+  and history. Keep the three compact inserts unchanged.
