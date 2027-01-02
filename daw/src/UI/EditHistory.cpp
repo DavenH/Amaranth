@@ -72,33 +72,48 @@ EditHistory::Target EditHistory::target(bool first) const {
 }
 
 void EditHistory::configureControls() {
-    for (auto* button : std::initializer_list<TextButton*> { &all, &main, &saved, &priorScores, &headphones, &branch,
+    for (auto* button : std::initializer_list<Button*> { &all, &main, &saved, &priorScores, &headphones, &more,
             &restore, &jump, &undo, &redo, &other, &previous }) {
         addAndMakeVisible(button);
         button->setWantsKeyboardFocus(false);
     }
-    for (auto* action : { &branch, &restore }) {
-        action->onClick = [this, action] {
-            if (usePoint) {
-                usePoint(target(hearBefore), action == &branch);
-            }
-        };
+    for (auto* button : { &more, &restore }) {
+        button->setColour(TextButton::buttonColourId, palette.surface.interpolatedWith(palette.master, .14f));
+        button->setColour(TextButton::textColourOffId, palette.master);
     }
+    restore.setConnectedEdges(Button::ConnectedOnRight);
+    more.setConnectedEdges(Button::ConnectedOnLeft);
+    more.setButtonText(String::fromUTF8("⌄"));
+    more.setTooltip("More actions");
+    restore.onClick = [this] {
+        if (usePoint) {
+            usePoint(target(hearBefore), false);
+        }
+    };
+    more.onClick = [this] {
+        auto menu = actions();
+        menu.setLookAndFeel(&getLookAndFeel());
+        menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&more)
+                .withTargetScreenArea(more.getScreenBounds()).withDeletionCheck(*this));
+    };
     headphones.setVisible((bool) audition);
     headphones.onClick = [this] {
         if (headphones.getToggleState()) {
             stopListening();
         } else {
             headphones.setToggleState(true, dontSendNotification);
+            if (auditionChanged) {
+                auditionChanged();
+            }
             listen();
         }
     };
+    priorScores.setColour(ToggleButton::textColourId, palette.text);
+    priorScores.setColour(ToggleButton::tickColourId, palette.master);
+    priorScores.setColour(ToggleButton::tickDisabledColourId, palette.mutedText);
     priorScores.setComponentID("priorScores");
     priorScores.setClickingTogglesState(true);
     priorScores.onClick = [this] { filter(); };
-    all.setConnectedEdges(Button::ConnectedOnRight);
-    main.setConnectedEdges(Button::ConnectedOnLeft | Button::ConnectedOnRight);
-    saved.setConnectedEdges(Button::ConnectedOnLeft);
     for (auto* button : { &all, &main, &saved }) {
         button->onClick = [this, button] {
             for (auto* option : { &all, &main, &saved }) {
@@ -122,7 +137,8 @@ void EditHistory::bindTravel(Button& back, Button& forward) {
         if (index >= 0 && description.isNotEmpty()) {
             const auto& point = model.points[index];
             if (point.original.isNotEmpty() && point.edited.isNotEmpty()) {
-                summary = point.caption() + String::fromUTF8(" → ") + (&action == &undo ? point.original : point.edited);
+                const auto edit = point.property == "gain" ? String("Set gain") : point.caption();
+                summary = edit + String::fromUTF8(" → ") + (&action == &undo ? point.original : point.edited);
             }
         }
         action.describe(source.getName(), summary);
@@ -138,11 +154,37 @@ void EditHistory::lookAndFeelChanged() {
 }
 
 Rectangle<int> EditHistory::details() const {
-    return getLocalBounds().withTrimmedTop(viewport.getBottom() + header).withTrimmedBottom(footer + rowHeight);
+    return getLocalBounds().withTrimmedTop(viewport.getBottom() + header).withTrimmedBottom(footer);
 }
 
-Rectangle<int> EditHistory::sideTabs() const {
-    return branch.getBounds().withWidth(144).withRightX(branch.getX() - 10);
+PopupMenu EditHistory::actions() {
+    PopupMenu menu;
+    const auto add = [&](String name, std::function<void(EditHistory&)> invoke) {
+        menu.addItem(name, [safe = SafePointer<EditHistory>(this), id = target(false).point.id,
+                first = hearBefore, invoke] {
+            if (safe && safe->target(false).point.id == id && safe->hearBefore == first) {
+                invoke(*safe);
+            }
+        });
+    };
+    if (usePoint) {
+        add("New variation from here", [](EditHistory& h) { h.usePoint(h.target(h.hearBefore), true); });
+    }
+    if (retrieveNotes) {
+        add("Restore selected notes", [](EditHistory& h) {
+            if (h.retrieveNotes) {
+                h.retrieveNotes();
+            }
+        });
+    }
+    if (usePoint && !hearBefore && before.score.isObject() && !target(true).current && before.index != after.index) {
+        add("Restore score before edit", [](EditHistory& h) { h.usePoint(h.target(true), false); });
+    }
+    if (alternativeIndex >= 0) {
+        menu.addSeparator();
+        add("Other choice at this fork", [](EditHistory& h) { h.choose(h.alternativeIndex); });
+    }
+    return menu;
 }
 
 void EditHistory::resized() {
@@ -150,7 +192,7 @@ void EditHistory::resized() {
     jump.setBounds(area.removeFromTop(header).withTrimmedRight(50).removeFromRight(134));
     auto filters = area.removeFromTop(header).reduced(10, 5);
     if (priorScores.isVisible()) {
-        priorScores.setBounds(filters.removeFromRight(94));
+        priorScores.setBounds(filters.removeFromRight(112));
         filters.removeFromRight(6);
     }
     const int width = filters.getWidth() / 3;
@@ -160,19 +202,18 @@ void EditHistory::resized() {
 
     area.removeFromTop(columnsHeight);
     auto actions = area.removeFromBottom(footer).reduced(6, 2);
-    undo.setBounds(actions.removeFromLeft(actions.getWidth() / 2));
-    redo.setBounds(actions);
-    auto links = area.removeFromBottom(rowHeight).reduced(6, 0);
-    previous.setBounds(links.removeFromLeft(links.getWidth() / 2));
-    other.setBounds(links);
+    undo.setBounds(actions.removeFromLeft(76));
+    redo.setBounds(actions.removeFromLeft(76));
+    headphones.setBounds(actions.removeFromRight(108));
 
     // Split the available height evenly, leaving any partial row to the preview.
     const int rows = jmax(1, (area.getHeight() - header) / (2 * rowHeight));
     viewport.setBounds(area.removeFromTop(rows * rowHeight));
     auto tools = area.removeFromTop(header).reduced(12, 5);
-    restore.setBounds(tools.removeFromRight(30));
-    branch.setBounds(tools.removeFromRight(30));
-    headphones.setBounds(tools.withRight(sideTabs().getX() - 10).removeFromRight(30));
+    previous.setBounds(tools.removeFromLeft(30));
+    other.setBounds(tools.removeFromLeft(30));
+    more.setBounds(tools.removeFromRight(32));
+    restore.setBounds(tools.removeFromRight(116));
     layoutTree();
     reveal(after.index);
     positionActions();
@@ -346,20 +387,19 @@ void EditHistory::choose(int index, bool trackCurrent) {
 void EditHistory::updateLinks() {
     const auto& node = nodes[after.index];
     previousIndex = node.parent;
-    otherIndex = node.alternative >= 0 ? node.alternative : node.next;
-    const String title = node.alternative >= 0 ? "Other choice at this fork" : "Next on this path";
+    otherIndex = node.next;
+    alternativeIndex = node.alternative;
     const auto label = [&](int index) {
         const auto& point = model.points[index];
-        return point.edited.isEmpty() ? point.caption() : point.caption() + "  " + point.edited;
+        return (point.caption() + "  " + point.subject + "  " + point.edited).trim();
     };
-    previous.setVisible(previousIndex >= 0);
+    previous.setEnabled(previousIndex >= 0);
     if (previousIndex >= 0) {
         previous.describe("Previous on this path", label(previousIndex));
     }
-    other.setVisible(otherIndex >= 0);
+    other.setEnabled(otherIndex >= 0);
     if (otherIndex >= 0) {
-        other.icon = node.alternative >= 0 ? Icon::Branch : Icon::Later;
-        other.describe(title, label(otherIndex));
+        other.describe("Next on this path", label(otherIndex));
     }
 }
 
@@ -377,8 +417,9 @@ void EditHistory::selectSide(bool first) {
 void EditHistory::positionActions() {
     const int index = hearBefore ? before.index : after.index;
     const bool show = usePoint && index >= 0 && target(hearBefore).score.isObject();
-    branch.setVisible(show);
-    restore.setVisible(show && index != model.current);
+    more.setEnabled(show);
+    restore.setEnabled(show && index != model.current);
+    restore.setTooltip(hearBefore ? "Restore score before edit" : "Restore score after edit");
 }
 
 void EditHistory::stopListening() {
@@ -386,6 +427,9 @@ void EditHistory::stopListening() {
     if (headphones.getToggleState()) {
         headphones.setToggleState(false, dontSendNotification);
         requested = -1;
+        if (auditionChanged) {
+            auditionChanged();
+        }
         audition({}, {});
         repaint();
     }
@@ -408,6 +452,9 @@ void EditHistory::listen() {
             if (error.isNotEmpty()) {
                 self->headphones.setToggleState(false, dontSendNotification);
                 self->requested = -1;
+                if (self->auditionChanged) {
+                    self->auditionChanged();
+                }
             }
             self->repaint();
         }

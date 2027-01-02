@@ -53,9 +53,13 @@ Mark mark(const var& note, Side side) {
             false, -1, readExpression(note["expression"]) };
 }
 
-bool sameNote(const Mark& a, const Mark& b) {
-    return a.expression == b.expression && a.pitch == b.pitch && a.velocity == b.velocity && std::abs(a.beat - b.beat) < 1.e-8
+bool sameTimingAndExpression(const Mark& a, const Mark& b) {
+    return a.expression == b.expression && std::abs(a.beat - b.beat) < 1.e-8
             && std::abs(a.duration - b.duration) < 1.e-8;
+}
+
+bool sameNote(const Mark& a, const Mark& b) {
+    return a.pitch == b.pitch && a.velocity == b.velocity && sameTimingAndExpression(a, b);
 }
 
 std::vector<Mark> changes(const var& before, const var& after, NoteComparison& summary) {
@@ -152,6 +156,54 @@ double NoteComparison::patternBeat(double projectBeat, bool before) const {
         }
     }
     return -1.;
+}
+
+NoteComparison::Summary NoteComparison::summarize(const var& before, const var& after) {
+    NoteComparison diff;
+    const auto marks = changes(before, after, diff);
+    const int count = diff.added + diff.removed + diff.modified;
+    Summary result;
+    result.count = count;
+    if (count == 0) {
+        return result;
+    }
+    if (diff.added || diff.removed) {
+        if (count == diff.added || count == diff.removed) {
+            result.field = diff.added ? "add" : "remove";
+            if (count == 1) {
+                for (const auto& note : marks) {
+                    if (note.side != Side::Shared) {
+                        (diff.added ? result.after : result.before) = note.pitch;
+                        break;
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    // changes emits each modified event as an adjacent old/new pair.
+    for (size_t i = 0; i < marks.size(); ++i) {
+        if (marks[i].side != Side::Current) {
+            continue;
+        }
+        const auto& a = marks[i];
+        const auto& b = marks[++i];
+        if (!sameTimingAndExpression(a, b) || (a.pitch != b.pitch && b.velocityChanged)) {
+            return { {}, {}, {}, {}, count };
+        }
+        const String field = b.velocityChanged ? "velocity" : "pitch";
+        if (result.field.isNotEmpty() && field != result.field) {
+            return { {}, {}, {}, {}, count };
+        }
+        result.field = field;
+        if (count == 1) {
+            result.event = b.id;
+            result.before = b.velocityChanged ? a.velocity : a.pitch;
+            result.after = b.velocityChanged ? b.velocity : b.pitch;
+        }
+    }
+    return result;
 }
 
 void NoteComparison::compareNotes(const var& before, const var& after) {

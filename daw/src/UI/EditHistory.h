@@ -31,7 +31,10 @@ public:
     std::function<void(bool)> markerMoved;
     void bindTravel(juce::Button& undo, juce::Button& redo);
     juce::Rectangle<int> details() const;
-    juce::Rectangle<int> sideTabs() const;
+    juce::PopupMenu actions();
+    std::function<void()> retrieveNotes;
+    std::function<void()> auditionChanged;
+    bool auditionEnabled() const { return headphones.getToggleState(); }
     void paintSubject(juce::Graphics&, const juce::String&) const;
     std::function<void(Target, bool branch)> usePoint;
     void stopListening();
@@ -79,6 +82,12 @@ private:
         const Theme& palette;
         Icon icon;
         juce::String detail;
+    };
+
+    struct Filter final : juce::TextButton {
+        Filter(const Theme&, const juce::String&);
+        void paintButton(juce::Graphics&, bool over, bool down) override;
+        const Theme& palette;
     };
 
     struct Node {
@@ -129,13 +138,14 @@ private:
     int redoIndex = -1;
     int otherIndex = -1;
     int previousIndex = -1;
+    int alternativeIndex = -1;
     TreeView tree { *this };
     juce::Viewport viewport;
-    juce::TextButton all { "All paths" }, main { "Current only" }, saved { "Checkpoints" };
-    juce::TextButton priorScores { "Prior scores" };
-    IconButton headphones { Icon::Headphones };
-    IconButton branch { Icon::Branch };
-    IconButton restore { Icon::RestorePoint };
+    Filter all { palette, "All paths" }, main { palette, "Current path" }, saved { palette, "Checkpoints" };
+    juce::ToggleButton priorScores { "Prior scores" };
+    Action headphones { palette, "Audition", Icon::Headphones };
+    juce::TextButton more { "More actions" };
+    juce::TextButton restore { "Return here" };
     Action jump { palette, "Go to current", Icon::History };
     Action undo { palette, "Undo", Icon::Undo };
     Action redo { palette, "Redo", Icon::Redo };

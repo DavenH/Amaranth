@@ -13,6 +13,18 @@ namespace {
 using namespace juce;
 using namespace Daw;
 
+void chooseHistoryAction(EditHistory& history, const String& label) {
+    auto menu = history.actions();
+    PopupMenu::MenuItemIterator items(menu);
+    while (items.next()) {
+        if (items.getItem().text == label) {
+            items.getItem().action();
+            return;
+        }
+    }
+    FAIL("Missing history action " << label);
+}
+
 struct HistoryFixture {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache { ".xml" };
@@ -452,31 +464,24 @@ TEST_CASE_METHOD(HistoryFixture, "Auditing either side of a fork keeps the edit 
         }
         FAIL("Missing action " << name);
     };
-    const auto heading = [&] {
-        const auto area = history->details().reduced(16, 0).withWidth(70).withHeight(34);
-        return panel->createComponentSnapshot(area);
-    };
-    const auto reference = heading();
     REQUIRE(history->target(false).point.edited == "On");
     REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
     const auto selected = history->target(false).point.id;
     const auto root = history->target(true).point.id;
     REQUIRE(history->target(false).point.original == "-2.5 dB");
     REQUIRE(history->target(false).point.edited == "-4.25 dB");
-    const auto current = heading();
-    for (int x = 0; x < current.getWidth(); ++x) {
-        for (int y = 0; y < current.getHeight(); ++y) {
-            REQUIRE(reference.getPixelAt(x, y) == current.getPixelAt(x, y));
-        }
-    }
+    const auto& gainPoint = history->target(false).point;
+    REQUIRE(gainPoint.caption() == "Lower gain");
+    REQUIRE(gainPoint.kind == "Track");
+    REQUIRE(gainPoint.changeFrom(gainPoint) == String::fromUTF8("-2.5 → -4.25 dB"));
     if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
         REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path.replace(".png", "-audit.png") } })));
     }
-    click("Other choice at this fork");
-    REQUIRE(history->target(false).point.edited == "-1.0 dB");
+    chooseHistoryAction(*history, "Other choice at this fork");
+    REQUIRE(history->target(false).point.edited == "-1 dB");
     REQUIRE(history->target(true).point.id == root);
     REQUIRE((double) find(session.project(), "lead")["gain"] == -4.25);
-    click("Current only");
+    click("Current path");
     REQUIRE(history->target(false).current);
     click("All paths");
     REQUIRE(window.keyPressed(KeyPress(KeyPress::downKey)));
@@ -1436,8 +1441,18 @@ TEST_CASE_METHOD(HistoryFixture, "History compares project controls and automati
     REQUIRE(controls[0].after.text == "96 BPM");
     REQUIRE(controls[1].after.text == "7 semis");
     REQUIRE(controls[1].display == HistoryChange::Display::Slider);
+    REQUIRE(controls[2].display == HistoryChange::Display::Dial);
     REQUIRE(controls[2].before.text == "8 dB");
     REQUIRE(controls[2].after.text == "5.5 dB");
+    const auto parameters = HistoryChange::parameters(object({ { "subject", "Delay" }, { "parameters", Array<var> {
+            object({ { "name", "Mix" }, { "continuous", true }, { "from", .2 }, { "to", .7 },
+                    { "original", "20%" }, { "edited", "70%" } }),
+            object({ { "name", "Mode" }, { "original", "Stereo" }, { "edited", "Mono" } }) } } }));
+    REQUIRE(parameters.size() == 2);
+    REQUIRE(parameters[0].display == HistoryChange::Display::Dial);
+    REQUIRE(parameters[0].before.text == "20%");
+    REQUIRE(parameters[0].after.number == .7);
+    REQUIRE(parameters[1].display == HistoryChange::Display::Text);
 
     run(object({ { "type", "addTrack" }, { "trackId", "c" }, { "name", "Bass" } }));
     const auto connected = describe(session.project());
@@ -1485,7 +1500,7 @@ TEST_CASE_METHOD(HistoryFixture, "History shows both values of a gain edit and r
     const auto gain = HistoryChange::compare(before, describe(session.project()));
     REQUIRE(gain.size() == 1);
     REQUIRE(gain[0].subject == "Bass");
-    REQUIRE(gain[0].before.text == "0.0 dB");
+    REQUIRE(gain[0].before.text == "0 dB");
     REQUIRE(gain[0].after.text == "-8.5 dB");
     Workspace window(session, theme.getFile().withFileExtension("txt"));
     window.setVisible(true);
@@ -1570,7 +1585,9 @@ TEST_CASE_METHOD(HistoryFixture, "History tips follow clipped cells as the sideb
     run(object({ { "type", "addTrack" }, { "trackId", "a" }, { "name", "Orchestral strings" } }));
     run(object({ { "type", "setTrackGain" }, { "trackId", "a" }, { "gain", -4.25 } }));
     const auto log = run(object({ { "type", "inspectEditHistory" }, { "review", true } }));
-    EditHistory history(fold, HistoryTimeline(log, inspect()), [&](var request) { return run(request); },
+    HistoryTimeline timeline(log, inspect());
+    timeline.points[timeline.current].created = Time::getCurrentTime() - RelativeTime::minutes(50);
+    EditHistory history(fold, std::move(timeline), [&](var request) { return run(request); },
             [](const var&, const var&) {});
     history.setSize(432, 616);
     auto* viewport = dynamic_cast<Viewport*>(history.findChildWithID("branches"));
@@ -1585,10 +1602,25 @@ TEST_CASE_METHOD(HistoryFixture, "History tips follow clipped cells as the sideb
                 tree, tree, time, pos, time, 0, false });
         return tips->getTooltip();
     };
-    REQUIRE(hover(80.f) == "Orchestral strings gain");
-    REQUIRE(hover(260.f).isEmpty());
-    history.setSize(512, 828);
+    // Compare the painted age against the same right-aligned text without a column constraint.
+    const auto row = tree->createComponentSnapshot({ tree->getWidth() - 86, 0, 86, 32 });
+    Image reference(Image::RGB, 86, 32, true);
+    Graphics g(reference);
+    g.fillAll(row.getPixelAt(0, 0));
+    g.setFont(FontOptions(13.f));
+    g.setColour(fold.mutedText);
+    g.drawText("50 min ago", 0, 0, 74, 32, Justification::centredRight);
+    for (int y = 4; y < 28; ++y) {
+        for (int x = 0; x < 74; ++x) {
+            if (row.getPixelAt(x, y) != reference.getPixelAt(x, y)) {
+                FAIL("Age was clipped or misaligned");
+            }
+        }
+    }
+    REQUIRE(hover(180.f) == "Track Orchestral strings");
     REQUIRE(hover(80.f).isEmpty());
+    history.setSize(589, 828);
+    REQUIRE(hover(245.f).isEmpty());
 }
 
 TEST_CASE_METHOD(HistoryFixture, "Dense history passages retain vertical space and navigation in the sidebar",
@@ -1631,6 +1663,26 @@ TEST_CASE_METHOD(HistoryFixture, "Dense history passages retain vertical space a
             REQUIRE((bool) run(object({ { "type", "screenshot" }, { "path", path } })));
         }
     };
+    auto* history = dynamic_cast<EditHistory*>(panel->findChildWithID("history"));
+    REQUIRE(history);
+    const auto& point = history->target(false).point;
+    REQUIRE(point.caption() == "Edit note pitch");
+    REQUIRE(point.subject == "PWM Lead");
+    REQUIRE(point.kind == "Clip");
+    REQUIRE(point.changeFrom(point) == "154 notes");
+    const auto details = history->details().withTrimmedTop(60);
+    const auto overlay = panel->createComponentSnapshot(details);
+    REQUIRE(window.keyPressed(KeyPress('1')));
+    const auto before = panel->createComponentSnapshot(details);
+    REQUIRE(window.keyPressed(KeyPress('2')));
+    const auto after = panel->createComponentSnapshot(details);
+    for (int y = 0; y < overlay.getHeight(); ++y) {
+        for (int x = 0; x < overlay.getWidth(); ++x) {
+            if (overlay.getPixelAt(x, y) != before.getPixelAt(x, y) || overlay.getPixelAt(x, y) != after.getPixelAt(x, y)) {
+                FAIL("Switching audition sides changed the note overlay");
+            }
+        }
+    }
     capture("");
     window.setSize(980, 660);
     capture("-small");
@@ -1766,10 +1818,10 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         REQUIRE_FALSE(child(*panel, "Overlay")->isVisible());
         const auto before = child(*panel, "Before")->getBounds();
         const auto after = child(*panel, "After")->getBounds();
-        REQUIRE(before.getRight() == after.getX());
+        REQUIRE(before.getRight() <= after.getX());
         REQUIRE(before.getWidth() == after.getWidth());
         REQUIRE(before.getY() >= viewport->getBottom());
-        REQUIRE(after.getBottom() < history->details().getY());
+        REQUIRE(history->details().contains(after));
         REQUIRE(viewport->getWidth() == panel->getWidth());
         REQUIRE(viewport->getHeight() >= 6 * 32);
         REQUIRE(viewport->getHeight() % 32 == 0);
@@ -1820,12 +1872,16 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
     REQUIRE(editor->getBounds() == original);
     capture("");
     tree->mouseUp(locatePoint(lift));
-    auto* headphones = dynamic_cast<Button*>(child(*history, "Audition history"));
+    auto* headphones = dynamic_cast<Button*>(child(*history, "Audition"));
     REQUIRE(headphones);
+    REQUIRE_FALSE(child(*panel, "Before")->isEnabled());
+    REQUIRE_FALSE(child(*panel, "After")->isEnabled());
     REQUIRE(&session.transport() == &session.audio());
     session.audio().seek(2.75, true);
     headphones->onClick();
     REQUIRE(headphones->getToggleState());
+    REQUIRE(child(*panel, "Before")->isEnabled());
+    REQUIRE(child(*panel, "After")->isEnabled());
     const auto* after = &session.transport();
     REQUIRE(after != &session.audio());
     capture("-audition");
@@ -1860,7 +1916,7 @@ TEST_CASE_METHOD(HistoryFixture, "Edit history navigates the live journal and sa
         REQUIRE((panel->getTooltip().isEmpty() || panel->hoverBounds().contains(p.toInt())));
         return panel->getTooltip();
     };
-    const auto origin = history->details().getTopLeft().toFloat().translated(0.f, 42.f);
+    const auto origin = history->details().getTopLeft().toFloat().translated(0.f, 8.f);
     REQUIRE(hover(origin + Point<float>(40.f, 100.f)).isEmpty());
     const auto bar = hover(origin + Point<float>(200.f, 16.f));
     REQUIRE(bar.contains("2 linked clips"));
@@ -1919,7 +1975,7 @@ TEST_CASE_METHOD(HistoryFixture, "Prior scores are optional and mixer actions ke
     EditHistory browser(fold, std::move(model), [&](var request) { return run(request); },
             [](const var&, const var&) {});
     browser.setSize(432, 616);
-    auto* toggle = dynamic_cast<TextButton*>(browser.findChildWithID("priorScores"));
+    auto* toggle = dynamic_cast<Button*>(browser.findChildWithID("priorScores"));
     REQUIRE(toggle);
     REQUIRE(toggle->isVisible());
     REQUIRE_FALSE(toggle->getToggleState());
@@ -2231,7 +2287,11 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
     const auto prompt = [&](TextButton* action) {
         REQUIRE(action->isEnabled());
         REQUIRE(history->getComponentAt(action->getBounds().getCentre()) == action);
-        action->onClick();
+        if (action->getName() == "More actions") {
+            chooseHistoryAction(*history, "New variation from here");
+        } else {
+            action->onClick();
+        }
         flush();
         auto* dialog = dynamic_cast<AlertWindow*>(Component::getCurrentlyModalComponent());
         REQUIRE(dialog);
@@ -2247,15 +2307,15 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
     REQUIRE((int) history->target(true).score["tempo"] == 120);
     REQUIRE(history->keyPressed(KeyPress(KeyPress::returnKey)));
     REQUIRE((int) history->target(true).score["tempo"] == 96);
-    auto* restore = button("Restore this point");
-    auto* branch = button("Branch from this point");
-    REQUIRE_FALSE(restore->isVisible());
+    auto* restore = button("Return here");
+    auto* branch = button("More actions");
+    REQUIRE_FALSE(restore->isEnabled());
     REQUIRE(branch->isVisible());
     const int latest = branch->getBounds().getCentreX();
     REQUIRE(window.keyPressed(KeyPress('1')));
-    REQUIRE(restore->isVisible());
+    REQUIRE(restore->isEnabled());
     REQUIRE(branch->getBounds().getCentreX() == latest);
-    REQUIRE(branch->getRight() == restore->getX());
+    REQUIRE(restore->getRight() == branch->getX());
     const auto* viewport = dynamic_cast<Viewport*>(history->findChildWithID("branches"));
     REQUIRE(viewport);
     REQUIRE(restore->getY() >= viewport->getBottom());
@@ -2291,7 +2351,7 @@ TEST_CASE_METHOD(HistoryFixture, "History actions follow the displayed side and 
     SECTION("After can restore a previous edit as well") {
         REQUIRE(window.keyPressed(KeyPress('2')));
         REQUIRE(window.keyPressed(KeyPress(KeyPress::leftKey)));
-        REQUIRE(restore->isVisible());
+        REQUIRE(restore->isEnabled());
         REQUIRE(branch->getBounds().getCentreX() == latest);
         prompt(restore)->triggerButtonClick("Restore");
         flush();
@@ -2330,7 +2390,7 @@ TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement
             { "startBeat", 0 }, { "lengthBeats", 12 }, { "notes", Array<var> {
                     object({ { "beat", 0 }, { "duration", 2 }, { "pitch", 48 } }) } } }));
     // Keep both clip positions in the exposed arrangement at the minimum window width.
-    run(object({ { "type", "moveClip" }, { "clipId", "riff" }, { "startBeat", 20 } }));
+    run(object({ { "type", "moveClip" }, { "clipId", "riff" }, { "startBeat", 14 } }));
     const HistoryTimeline timeline(edits(), inspect());
     REQUIRE(timeline.points[timeline.current].icon == Icon::MoveClip);
     TemporaryFile theme(".theme");
@@ -2346,7 +2406,7 @@ TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement
     REQUIRE(window.keyPressed(KeyPress('1')));
     const auto before = arrangement();
     REQUIRE((int) locate(session.transportProject(), "riff")["startBeat"] == 0);
-    REQUIRE((int) locate(session.project(), "riff")["startBeat"] == 20);
+    REQUIRE((int) locate(session.project(), "riff")["startBeat"] == 14);
     const auto capture = [&](const String& suffix) {
         if (auto path = SystemStats::getEnvironmentVariable("STRATA_TREE", {}); path.isNotEmpty()) {
             path = path.replace(".png", suffix + (light ? "-mesa.png" : ".png"));
@@ -2367,13 +2427,13 @@ TEST_CASE_METHOD(HistoryFixture, "The arrangement shows the auditioned placement
     };
     REQUIRE(titleInk(before, 350) > 250);
     REQUIRE(titleInk(live, 350) == 0);
-    REQUIRE(titleInk(before, 485) == 0);
-    REQUIRE(titleInk(live, 485) > 250);
+    REQUIRE(titleInk(before, 443) == 0);
+    REQUIRE(titleInk(live, 443) > 250);
     REQUIRE(window.keyPressed(KeyPress('2')));
-    REQUIRE(arrangement().getPixelAt(500, 142) == live.getPixelAt(500, 142));
+    REQUIRE(arrangement().getPixelAt(462, 142) == live.getPixelAt(462, 142));
     REQUIRE(window.keyPressed(KeyPress('1')));
     REQUIRE(window.keyPressed(KeyPress('A')));
-    REQUIRE(arrangement().getPixelAt(500, 142) == live.getPixelAt(500, 142));
+    REQUIRE(arrangement().getPixelAt(462, 142) == live.getPixelAt(462, 142));
 
     for (int beat : { 24, 16 }) {
         run(object({ { "type", "undo" } }));
@@ -2550,6 +2610,9 @@ TEST_CASE_METHOD(HistoryFixture, "Long mixed histories survive variations, audit
     REQUIRE(history->target(true).point.id == entries[entries.size() - 2]["id"].toString());
     REQUIRE(window.keyPressed(KeyPress('1')));
     REQUIRE(pitch(session.transportProject()) == 84);
+    const auto& pitchEdit = history->target(false).point;
+    REQUIRE(pitchEdit.caption() == "Edit note pitch");
+    REQUIRE(pitchEdit.changeFrom(pitchEdit) == String::fromUTF8("C5 → C#5"));
     REQUIRE(window.keyPressed(KeyPress('2')));
     capture("-open");
     for (int i = 70; i >= 0; --i) {

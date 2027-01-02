@@ -12,24 +12,26 @@ String HistoryTimeline::Point::description() const {
 }
 
 String HistoryTimeline::Point::caption() const {
-    if (plugin.isObject() && plugin["preset"].toString().isNotEmpty()) {
-        return subject + " preset";
+    if (fork) {
+        return "Create variation";
     }
-    if (property == "pitchOffset") {
-        return "Pitch offset";
+    if (revision || dayCheckpoint) {
+        return "Checkpoint";
     }
-    if (property == "tempo") {
-        return "Tempo";
+    return action.isNotEmpty() ? action : "Start score";
+}
+
+String HistoryTimeline::Point::changeFrom(const Point& start) const {
+    if (this != &start && mixedRun) {
+        return {};
     }
-    if (subject.isNotEmpty()) {
-        if (property == "gain" || property == "pan" || property == "solo" || property == "mute") {
-            return subject + " " + property;
-        }
-        if (property == "notes") {
-            return "Notes in " + subject;
-        }
+    if (start.original.isEmpty() || edited.isEmpty()) {
+        return start.original + edited;
     }
-    return description();
+    const auto unit = plugin.isObject() ? String() : edited.fromLastOccurrenceOf(" ", true, false);
+    const auto first = unit.startsWithChar(' ') && start.original.endsWith(unit)
+            ? start.original.dropLastCharacters(unit.length()) : start.original;
+    return first + String::fromUTF8(" → ") + edited;
 }
 
 var HistoryTimeline::Point::request(String operation) const {
@@ -101,6 +103,29 @@ static Icon editIcon(const var& item) {
     return Icon::Edit;
 }
 
+static void describeNotes(HistoryTimeline::Point& point, const var& change) {
+    const String field = change["field"];
+    const int count = change["count"];
+    point.kind = "Clip";
+    point.event = change["event"];
+    if (field == "add" || field == "remove") {
+        point.action = String(field == "add" ? "Add note" : "Remove note") + (count == 1 ? "" : "s");
+    } else {
+        point.action = field == "pitch" ? "Edit note pitch" : field == "velocity" ? "Set velocity" : "Edit notes";
+    }
+    const auto value = [&](const var& number) -> String {
+        if (number.isVoid()) {
+            return {};
+        }
+        return field == "velocity" ? number.toString() : MidiMessage::getMidiNoteName(number, true, true, 3);
+    };
+    point.original = value(change["before"]);
+    point.edited = count > 1 ? String(count) + " notes" : value(change["after"]);
+    if (count == 1 && field.isEmpty()) {
+        point.edited = "1 note";
+    }
+}
+
 static HistoryTimeline::Point editPoint(const var& item, const String& branch) {
     HistoryTimeline::Point point;
     point.id = item["id"];
@@ -114,6 +139,7 @@ static HistoryTimeline::Point editPoint(const var& item, const String& branch) {
         // The original edge predates the retained journal.
         point.icon.reset();
         point.label = "Retained score";
+        point.action = "Load score";
         point.created = created(item);
         return point;
     }
@@ -127,31 +153,55 @@ static HistoryTimeline::Point editPoint(const var& item, const String& branch) {
         }
     }
     point.label = item.getProperty("label", EditJournal::describeOperation(op)).toString();
-    if (point.subject.isNotEmpty() && item.hasProperty("edited")) {
+    point.action = op == "resume" ? "Load score" : op == "batch" ? "Edit score" : EditJournal::describeOperation(op);
+    if (op == "setConnection") {
+        for (const auto& control : Connection::controls) {
+            if (point.property == control.key) {
+                point.action = "Set " + String(control.label).toLowerCase();
+                break;
+            }
+        }
+    }
+    const String kind = item["objectKind"];
+    point.kind = kind == "project" ? "Score" : kind.substring(0, 1).toUpperCase() + kind.substring(1);
+    if (kind == "kitSample") {
+        point.kind = "Sample";
+    }
+    if (point.property == "notes") {
+        describeNotes(point, item["noteChange"]);
+    } else if (point.subject.isNotEmpty() && item.hasProperty("edited")) {
         if (point.property == "gain") {
             const bool lower = (double) item["edited"] < (double) item["original"];
+            point.action = lower ? "Lower gain" : "Raise gain";
             point.label = (lower ? "Lowered " : "Raised ") + point.subject + " gain";
         } else if (point.property == "solo") {
+            point.action = (bool) item["edited"] ? "Solo track" : "Unsolo track";
             point.label = ((bool) item["edited"] ? "Soloed " : "Unsoloed ") + point.subject;
         } else if (point.property == "mute") {
+            point.action = (bool) item["edited"] ? "Mute track" : "Unmute track";
             point.label = ((bool) item["edited"] ? "Muted " : "Unmuted ") + point.subject;
         } else if (point.property == "pan") {
+            point.action = "Set pan";
             point.label = "Panned " + point.subject;
         }
     }
     point.plugin = item["pluginReview"];
     if (point.plugin.isObject()) {
         point.subject = point.plugin["subject"];
+        point.kind = "Plug-in";
+        point.action = "Edit settings";
         point.label = point.plugin["setting"];
         const auto& controls = point.plugin["parameters"];
         if (point.plugin["preset"].toString().isNotEmpty()) {
             point.original = point.plugin["previousPreset"];
             point.edited = point.plugin["preset"];
             point.label = "Loaded " + point.edited;
+            point.action = "Load preset";
         } else if (controls.size() == 1) {
             point.original = controls[0]["original"];
             point.edited = controls[0]["edited"];
             point.label = controls[0]["name"];
+            point.action = "Set " + point.label;
         }
     }
     point.created = created(item);
@@ -165,6 +215,10 @@ static HistoryTimeline::Point revisionPoint(const var& item, const std::map<Stri
     point.revision = true;
     point.named = item["name"].toString().isNotEmpty();
     point.label = point.named ? item["name"].toString() : "Checkpoint";
+    if (point.named) {
+        point.kind = "Version";
+        point.subject = point.label;
+    }
     point.created = created(item);
     for (auto key : { "sourceEdit", "parent" }) {
         if (const auto it = indices.find(item[key]); it != indices.end()) {
@@ -205,6 +259,8 @@ HistoryTimeline::HistoryTimeline(const var& journal, const var& versions) {
         snapshots.emplace(point.id, item["snapshot"]);
         if (point.fork) {
             point.label = "From " + points[point.parent].branch;
+            point.kind = "Path";
+            point.subject = point.branch;
             // The new variation and its first journal baseline are one location.
             if (point.branch == active && !indices.count(base)) {
                 indices.emplace(point.id, (int) points.size());
@@ -316,6 +372,10 @@ void HistoryTimeline::groupEdits() {
         if (end - first >= 4) {
             for (int i = first; i < end; ++i) {
                 points[i].run = { first, end };
+                if (start.property == "notes" && (start.event.isEmpty() || points[i].event != start.event
+                        || points[i].action != start.action)) {
+                    points[end - 1].mixedRun = true;
+                }
             }
         }
     }
