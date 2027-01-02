@@ -61,10 +61,11 @@ std::vector<PropertySegmentOption> polarityOptions() {
 
 std::vector<PropertySegmentOption> magnitudeModeOptions() {
     return {
-            { "Amplitude", "spectrum", "trimeshEditor.magnitudeMode.spectrum",
-                    "Set harmonic amplitudes. In bipolar mode the midpoint is zero." },
-            { "Gain", "filter", "trimeshEditor.magnitudeMode.filter",
-                    "Scale existing harmonics. In bipolar mode the midpoint leaves their level unchanged." }
+            { "Additive", "spectrum", "trimeshEditor.magnitudeMode.spectrum",
+                    "Generate harmonics to add to the spectrum. In bipolar mode the midpoint adds nothing." },
+            { "Filter", "filter", "trimeshEditor.magnitudeMode.filter",
+                    "Attenuate existing harmonics. In bipolar mode the midpoint passes them unchanged "
+                    "and higher values boost them." }
     };
 }
 
