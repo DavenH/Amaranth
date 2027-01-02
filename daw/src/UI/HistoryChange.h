@@ -1,10 +1,9 @@
 #pragma once
 
 #include "Project/Project.h"
+#include "UI/Palette.h"
 
 namespace Daw {
-
-struct Theme;
 
 // Display values from detached scores. The live controls stay bound to the project.
 struct HistoryChange {

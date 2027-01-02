@@ -2,7 +2,7 @@
 
 #include <atomic>
 
-namespace Effects {
+namespace Amaranth {
 
 // The worker and callback own one slot each. The remaining slot can be
 // exchanged even while transport is stopped, dropping obsolete edits.

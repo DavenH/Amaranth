@@ -5,9 +5,7 @@
 
 #include "FixedTimeCyclicFrameCompositor.h"
 
-#if defined(__ARM_NEON)
-#include <arm_neon.h>
-#endif
+#include "Algo/PolyphaseSinc.h"
 
 namespace CycleDsp {
 
@@ -74,59 +72,30 @@ bool FixedTimeCyclicFrameCompositor::makeRaisedCosineWeights(
 namespace {
 
 constexpr int taps = 16;
-constexpr int phases = 1024;
-constexpr int centre = taps / 2 - 1;
-using Row = std::array<float, taps>;
-
-struct SincTable {
-    alignas(64) std::array<Row, phases + 1> rows {};
-
-    SincTable() {
-        // A doubled IFFT leaves the upper half of the table spectrum empty.
-        using Window = juce::dsp::WindowingFunction<double>;
-        std::vector<double> window(taps * phases + 1);
-        Window::fillWindowingTables(window.data(), window.size(), Window::kaiser, false, 12.5);
-        for (int phase = 0; phase <= phases; ++phase) {
-            auto& row = rows[(size_t) phase];
-            double sum = 0;
-            for (int tap = 0; tap < taps; ++tap) {
-                const int offset = (tap - centre) * phases - phase;
-                const double x = juce::MathConstants<double>::pi * offset / phases;
-                const double sinc = offset == 0 ? 1.0 : std::sin(x) / x;
-                const double weight = sinc * window[(size_t) (offset + taps * phases / 2)];
-                row[(size_t) tap] = (float) weight;
-                sum += weight;
-            }
-            Buffer<float>(row.data(), taps).mul((float) (1.0 / sum));
-        }
-    }
-};
+using SincTable = Amaranth::PolyphaseSinc<taps, 1024>;
 
 const SincTable& sincTable() {
-    static const SincTable table;
+    // A doubled IFFT leaves the upper half of the table spectrum empty.
+    static const auto table = [] {
+        SincTable kernel;
+        kernel.prepare(SincTable::Kaiser(12.5));
+        return kernel;
+    }();
     return table;
 }
 
-struct PeriodicPosition {
-    int index;
-    const Row* row;
-    float fraction;
-
+struct PeriodicPosition : SincTable::Position {
     float sample(Buffer<float> frame) const;
     float blend(Buffer<float> previous, Buffer<float> target, float weight) const;
 };
 
 PeriodicPosition positionFor(int size, double phaseCycles) {
-    const double position = phaseCycles * size;
-    const int index = (int) std::floor(position);
-    const double phase = (position - index) * phases;
-    const int row = jmin(phases - 1, (int) phase);
-    return { index - centre, sincTable().rows.data() + row, (float) (phase - row) };
+    return { sincTable().at(phaseCycles * size) };
 }
 
 float PeriodicPosition::sample(Buffer<float> frame) const {
     const float* samples = frame.get();
-    Row wrapped;
+    SincTable::Row wrapped;
     if (index < 0 || index + taps > frame.size()) {
         for (int i = 0; i < taps; ++i) {
             wrapped[(size_t) i] = samples[(index + i) & (frame.size() - 1)];
@@ -135,23 +104,7 @@ float PeriodicPosition::sample(Buffer<float> frame) const {
     } else {
         samples += index;
     }
-  #if defined(__ARM_NEON) && defined(__aarch64__)
-    auto a = vdupq_n_f32(0);
-    auto b = vdupq_n_f32(0);
-    for (int i = 0; i < taps; i += 4) {
-        const auto input = vld1q_f32(samples + i);
-        a = vfmaq_f32(a, input, vld1q_f32(row[0].data() + i));
-        b = vfmaq_f32(b, input, vld1q_f32(row[1].data() + i));
-    }
-    return vaddvq_f32(vfmaq_n_f32(a, vsubq_f32(b, a), fraction));
-  #else
-    float value = 0.f;
-    for (int i = 0; i < taps; ++i) {
-        const auto j = (size_t) i;
-        value += samples[i] * (row[0][j] + fraction * (row[1][j] - row[0][j]));
-    }
-    return value;
-  #endif
+    return apply(samples);
 }
 
 float PeriodicPosition::blend(Buffer<float> previous, Buffer<float> target, float weight) const {

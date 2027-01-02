@@ -5,7 +5,7 @@
 
 #include <ReverbAssets.h>
 
-#include "PreparedSlots.h"
+#include "Audio/PreparedSlots.h"
 #include "TailEditor.h"
 
 namespace Effects {
@@ -295,7 +295,7 @@ private:
     int edit {};
     bool analyzed {};
 
-    PreparedSlots<std::unique_ptr<Response>> slots;
+    Amaranth::PreparedSlots<std::unique_ptr<Response>> slots;
 };
 
 }

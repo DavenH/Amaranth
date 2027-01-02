@@ -17,7 +17,11 @@ Use the product's shared font roles. In Amaranth, look for the shared
   Give excess width to the editable content.
 - Read the rendered copy as a practitioner. Use familiar names and units
   (e.g. `smp` for sample positions in Strata). For pitch intervals use
-  `semis` or `semitones`. Never abbreviate to `st`. Never use slashes as visual
+  `semis` or `semitones`. Never abbreviate to `st`. For fine pitch and tuning,
+  write `cent` or `cents` in full (e.g. `-1 cent`, `0 cents`, `+2 cents`).
+  Avoid `ct` and `cts` in controls, plots and hover readouts. Allow enough
+  width for the sign, value and complete unit.
+- Never use slashes as visual
   separators. Use spacing and alignment for related values and breadcrumbs
   for hierarchy. Preserve literal characters in user content, paths and units.
   Remove redundant headings, sublabels, identifiers and totals that do not
