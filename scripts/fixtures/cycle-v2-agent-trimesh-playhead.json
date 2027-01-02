@@ -1,0 +1,22 @@
+{
+  "commands": [
+    { "command": "openGraph", "path": "../../cycle-v2/content/presets/baroque-flute.cyclegraph" },
+    { "command": "openNodeEditor", "nodeId": "timeLayer1", "waitForIdle": true, "idleDelayMs": 350 },
+    { "command": "selectVertex", "nodeId": "timeLayer1", "vertexIndex": 56 },
+    { "command": "pointer", "event": "click", "targetId": "expanded:timeLayer1.trimeshVertexStep.next", "waitForIdle": true },
+    { "command": "assertState", "path": "expandedNodeControls.trimesh.selectedVertexIndex", "equals": 68 },
+    { "command": "assertState", "path": "expandedNodeControls.trimesh.panelHoveredInterceptIndex", "equals": 4 },
+    { "command": "pointer", "event": "click", "targetId": "expanded:timeLayer1.trimeshVertexStep.previous", "waitForIdle": true },
+    { "command": "assertState", "path": "expandedNodeControls.trimesh.selectedVertexIndex", "equals": 56 },
+    { "command": "assertState", "path": "expandedNodeControls.trimesh.panelHoveredInterceptIndex", "equals": 3 },
+    { "command": "pointer", "event": "down", "targetId": "expanded:timeLayer1.trimeshPlayhead.primary", "targetX": 0.2 },
+    { "command": "assertState", "path": "expandedNodeControls.morphSliders.0.value", "op": "lessThan", "value": 0.25 },
+    { "command": "pointer", "event": "drag", "targetId": "expanded:timeLayer1.trimeshPlayhead.primary", "targetX": 0.75,
+      "downTargetId": "expanded:timeLayer1.trimeshPlayhead.primary", "downTargetX": 0.2 },
+    { "command": "pointer", "event": "up", "targetId": "expanded:timeLayer1.trimeshPlayhead.primary", "targetX": 0.75,
+      "downTargetId": "expanded:timeLayer1.trimeshPlayhead.primary", "downTargetX": 0.2, "waitForIdle": true },
+    { "command": "assertState", "path": "expandedNodeControls.morphSliders.0.value", "op": "greaterThan", "value": 0.7 },
+    { "command": "assertState", "path": "expandedNodeControls.trimesh.selectedVertexIndex", "equals": 56 }
+  ],
+  "quit": true
+}

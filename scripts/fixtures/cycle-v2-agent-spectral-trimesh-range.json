@@ -31,27 +31,27 @@
       "event": "down",
       "targetId": "expanded:phaseLayer1.trimeshOutputScale.range",
       "targetX": 0.3,
-      "targetY": 0.5
+      "targetY": 0.9
     },
     {
       "command": "pointer",
       "event": "drag",
       "targetId": "expanded:phaseLayer1.trimeshOutputScale.range",
       "downTargetId": "expanded:phaseLayer1.trimeshOutputScale.range",
-      "targetX": 0.8,
-      "targetY": 0.5,
+      "targetX": 0.3,
+      "targetY": 0.09,
       "downTargetX": 0.3,
-      "downTargetY": 0.5
+      "downTargetY": 0.9
     },
     {
       "command": "pointer",
       "event": "up",
       "targetId": "expanded:phaseLayer1.trimeshOutputScale.range",
       "downTargetId": "expanded:phaseLayer1.trimeshOutputScale.range",
-      "targetX": 0.8,
-      "targetY": 0.5,
+      "targetX": 0.3,
+      "targetY": 0.09,
       "downTargetX": 0.3,
-      "downTargetY": 0.5,
+      "downTargetY": 0.9,
       "waitForIdle": true,
       "idleDelayMs": 100
     },
@@ -59,7 +59,7 @@
       "command": "assertState",
       "path": "expandedNodeControls.range",
       "op": "greaterThan",
-      "value": 0.7
+      "value": 0.57
     },
     {
       "command": "undo",

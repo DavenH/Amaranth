@@ -2,14 +2,14 @@
 
 #include <cmath>
 
-#include "Nodes/Trimesh/Rendering/OutputScaleControlRenderer.h"
+#include "Nodes/Trimesh/Editor/TrimeshLayout.h"
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/Editors/PropertyControlLookAndFeel.h"
 #include "UI/Editors/PropertyControls.h"
 #include "UI/NodeIconRenderer.h"
 #include "UI/Editors/MorphControlLayout.h"
 #include "UI/Editors/MorphSpaceLayout.h"
-#include "UI/Editors/MeshEditorLayout.h"
+
 
 namespace CycleV2 {
 
@@ -18,7 +18,7 @@ namespace {
 const Colour kText      { 0xffe2e8ef };
 const Colour kMutedText { 0xff8793a1 };
 constexpr float kColumnGap       = 12.f;
-constexpr float kRangeRowHeight  = 45.f;
+const Colour kVertex { 0xffffb46f };
 constexpr float kMorphColumnHeaderWidth = 24.f;
 constexpr float kAxisLabelW      = 62.f;
 constexpr float kVertexGainSize  = VertexPropertyMetrics::gainSize;
@@ -81,13 +81,6 @@ void paintGuideGainKnob(
             centre.x + std::sin(valueAngle) * (radius - 4.f),
             centre.y - std::cos(valueAngle) * (radius - 4.f));
     g.drawLine(centre.x, centre.y, indicator.x, indicator.y, 1.4f);
-}
-
-MorphControlLayout controlLayout(Rectangle<float> area, bool showOutputScale) {
-    if (showOutputScale) {
-        area.removeFromBottom(MeshEditorLayout::controlFooterHeight);
-    }
-    return MorphControlLayout(area, 3, MorphDimensions::Plane::YellowRed);
 }
 
 Path cubeFacePath(const std::array<Point<float>, 8>& points, int faceIndex) {
@@ -203,29 +196,121 @@ void drawAxisSlider(
 
 }
 
+void TrimeshSidePanelRenderer::drawRuler(Graphics& g, Rectangle<float> bounds, float x, Colour colour) {
+    g.setColour(Colour(0xff1b222b));
+    g.fillRoundedRectangle(bounds, 3.f);
+    const int ticks = bounds.getWidth() < 300.f ? 20 : 40;
+    for (int i = 0; i <= ticks; ++i) {
+        const bool major = i % (ticks / 4) == 0;
+        g.setColour(colour.withAlpha(major ? 0.65f : 0.3f));
+        const int tick = roundToInt(bounds.getX() + 1.f + (bounds.getWidth() - 2.f) * i / ticks);
+        g.drawVerticalLine(tick, bounds.getBottom() - (major ? 13.f : i % 2 == 0 ? 8.f : 5.f), bounds.getBottom());
+    }
+    if (x < 0.f || x > bounds.getWidth()) {
+        return;
+    }
+    const float cx = bounds.getX() + x;
+    const float y = bounds.getBottom();
+    Path cap;
+    cap.startNewSubPath(cx - 6.f, y - 17.f);
+    cap.lineTo(cx + 6.f, y - 17.f);
+    cap.lineTo(cx + 6.f, y - 7.f);
+    cap.lineTo(cx, y);
+    cap.lineTo(cx - 6.f, y - 7.f);
+    cap.closeSubPath();
+    g.setColour(colour.brighter(0.15f));
+    g.fillPath(cap);
+    g.setColour(Colour(0xff141a21));
+    g.drawLine(cx - 2.f, y - 14.f, cx - 2.f, y - 9.f);
+    g.drawLine(cx + 2.f, y - 14.f, cx + 2.f, y - 9.f);
+}
+
+namespace {
+
+void drawInspectorHeader(Graphics& g, const TrimeshLayout& layout, int selected, int count) {
+    const auto area = layout.inspector;
+    const auto header = area.withHeight(TrimeshLayout::inspectorHeader);
+    const auto row = layout.vertexRow(0);
+    g.setColour(Colour(0xff1d262f));
+    g.fillRoundedRectangle(area, 6.f);
+    g.setColour(Colour(0xff384450));
+    g.drawRoundedRectangle(area.reduced(0.5f), 6.f, 1.f);
+    g.drawHorizontalLine(roundToInt(header.getBottom()), row.getX(), row.getRight());
+    const float divider = (layout.vertexRow(2).getCentreY() + layout.vertexRow(3).getCentreY()) * 0.5f;
+    g.drawHorizontalLine(roundToInt(divider), row.getX(), row.getRight());
+
+    const float y = header.getCentreY();
+    g.setColour(selected >= 0 ? kVertex : kMutedText);
+    g.fillEllipse(row.getX(), y - 3.5f, 7.f, 7.f);
+    g.setColour(kText);
+    g.setFont(FontOptions(13.f).withStyle("Bold"));
+    const String title = selected >= 0 ? "Vertex " + String(selected + 1) : String("Vertex");
+    g.drawText(title, header.withTrimmedLeft(27.f).withWidth(75.f), Justification::centredLeft);
+    for (int direction : { -1, 1 }) {
+        const float x = layout.vertexStep(direction).getCentreX();
+        const float dx = 2.f * direction;
+        g.setColour(kText.withAlpha(isPositiveAndBelow(selected + direction, count) ? 0.9f : 0.25f));
+        g.drawLine(x - dx, y - 4.f, x + dx, y, 1.6f);
+        g.drawLine(x + dx, y, x - dx, y + 4.f, 1.6f);
+    }
+    g.setColour(Colour(0xffb1c0d0));
+    g.setFont(FontOptions(11.5f));
+    auto labels = row.withY(header.getY()).withHeight(header.getHeight());
+    g.drawText("Guide", vertexGuideBounds(labels), Justification::centred);
+    g.drawText("Gain", labels.removeFromRight(kVertexGainSize), Justification::centred);
+}
+
+void drawAxisRow(Graphics& g, const TrimeshLayout& layout, int i,
+        const TrimeshSidePanelRenderer::AxisState& axis) {
+    const auto button = layout.axisButton(i);
+    if (i == 0) {
+        g.setColour(Colour(0xffaab8c7));
+        g.setFont(FontOptions(11.f));
+        const float top = layout.row(0).getY() - 14.f;
+        g.drawText("Axis", button.withY(top).withHeight(14.f), Justification::centred);
+        g.drawText("Link", layout.link(i).withY(top).withHeight(14.f), Justification::centred);
+    }
+    paintMorphSlider(g, layout.rail(i), axis.value, axis.colour);
+    g.setColour(axis.primary ? axis.colour.withAlpha(0.17f) : Colour(0xff19212c));
+    g.fillRoundedRectangle(button, 4.f);
+    g.setColour(axis.primary ? axis.colour : Colour(0xff394655));
+    g.drawRoundedRectangle(button.reduced(0.5f), 4.f, 1.f);
+    g.setColour(axis.colour);
+    g.setFont(FontOptions(12.f).withStyle("Bold"));
+    g.drawText(axis.shortLabel, button, Justification::centred);
+}
+
+}
+
 void TrimeshSidePanelRenderer::drawSidePanel(
-        Graphics& g,
-        Rectangle<float> area,
-        const std::array<AxisState, 3>& axes,
-        const std::vector<TrimeshCubePreviewVertex>& cubeVertices,
+        Graphics& g, const TrimeshLayout& layout, const std::array<AxisState, 3>& axes,
+        const std::vector<TrimeshCubePreviewVertex>& vertices,
         const std::vector<TrimeshVertexParameter>& parameters,
         const std::array<String, 6>& guideAttachmentLabels,
-        bool showOutputScale,
-        PortDomain outputDomain,
-        float outputScale,
-        int dimensionCount, const String& feedbackParameter) {
-    auto controls = area;
-    if (showOutputScale) {
-        controls.removeFromBottom(MeshEditorLayout::controlFooterHeight);
+        int dimensionCount, const String& feedbackParameter, int selected, int interceptCount) {
+    g.setColour(kText);
+    g.setFont(FontOptions(13.f).withStyle("Bold"));
+    g.drawText("Morph", layout.morph.withHeight(26.f).withTrimmedLeft(7.f), Justification::centredLeft);
+    const auto dimensions = MorphDimensions::trimesh(dimensionCount);
+    if (dimensionCount == 3) {
+        drawMorphCubePreview(g, layout.diagram(), axes, vertices);
+    } else if (dimensionCount > 0) {
+        drawReducedMorphPreview(g, layout.diagram(), axes, dimensions, vertices);
     }
-    drawMorphControls(g, controls, axes, dimensionCount, MorphDimensions::Plane::YellowRed, cubeVertices);
-    drawVertexParameters(g, MorphControlLayout(controls, dimensionCount).vertices(),
-            parameters, guideAttachmentLabels, 1.f, GuideControls::Visible, 7, feedbackParameter);
-    if (showOutputScale) {
-        const auto outputRow = outputScaleRowBounds(area);
-        paintPropertyGroupLabel(g, outputRow.withY(outputRow.getY() - 10.f).withHeight(12.f), "Output");
-        OutputScaleControlRenderer::draw(g, outputRow,
-                outputScaleRailBounds(area), outputDomain, outputScale);
+    const MorphSpaceLayout space(layout.diagram(), dimensions);
+    for (int i = 0; i < dimensionCount; ++i) {
+        const auto& axis = axes[(size_t) i];
+        g.setColour(axis.colour.withAlpha(0.8f));
+        g.drawLine(space.rails[(size_t) i], 3.f);
+        g.setFont(FontOptions(9.f));
+        g.drawText(axis.shortLabel, space.labels[(size_t) i], Justification::centred);
+        drawAxisRow(g, layout, i, axis);
+    }
+    drawInspectorHeader(g, layout, selected, interceptCount);
+    for (const auto& parameter : parameters) {
+        const int slot = vertexParameterSlot(parameter.id, TrimeshLayout::propertyCount);
+        drawVertexParameter(g, layout.vertexRow(slot), parameter, guideAttachmentLabels,
+                GuideControls::WithReadout, feedbackParameter);
     }
 }
 
@@ -428,11 +513,12 @@ void TrimeshSidePanelRenderer::drawVertexParameter(
         Graphics& g, Rectangle<float> row, const TrimeshVertexParameter& parameter,
         const std::array<String, 6>& guideAttachmentLabels, GuideControls guideControls,
         const String& feedbackParameter) {
-    const bool showRowGuideControls = guideControls == GuideControls::Visible
+    const bool inspector = guideControls == GuideControls::WithReadout;
+    const bool showRowGuideControls = guideControls != GuideControls::Hidden
             && showsGuideControlsForParameter(parameter.id);
-    const auto rail = vertexParameterRailBounds(row, guideControls);
+    const auto rail = inspector ? TrimeshLayout::vertexRail(row) : vertexParameterRailBounds(row, guideControls);
 
-    const auto guideBox = vertexGuideBounds(row);
+    const auto guideBox = vertexGuideBounds(inspector ? row.withSizeKeepingCentre(row.getWidth(), 22.f) : row);
     auto labelBox = parameter.guideOnly
             ? row.withRight(guideBox.getX() - kVertexCellGap).reduced(8.f, 0.f) : vertexLabelBounds(row);
     const auto gainBox = vertexParameterGuideGainBounds(row);
@@ -442,9 +528,20 @@ void TrimeshSidePanelRenderer::drawVertexParameter(
         labelBox.setRight(icon.getX() - 8.f);
     }
 
-    g.setColour(parameter.enabled ? Colour(0xffb8c1cd) : Colour(0xff8793a1));
-    g.setFont(FontOptions(11.f));
-    g.drawText(parameter.label.toLowerCase(), labelBox, Justification::centredLeft);
+    const int slot = vertexParameterSlot(parameter.id, TrimeshLayout::propertyCount);
+    const Colour accent = !inspector ? Colour(0xffb7bec7) : slot < 3
+            ? colourForMorphDimension(static_cast<MorphDimension>(slot)) : kVertex;
+    String label = parameter.label.toLowerCase();
+    if (inspector) {
+        label = slot < 3 ? String("YRB").substring(slot, slot + 1)
+                : label.substring(0, 1).toUpperCase() + label.substring(1);
+        labelBox = labelBox.withLeft(row.getX() + 2.f);
+    }
+    const Colour labelColour = inspector ? (slot < 3 ? accent : kText).withAlpha(parameter.enabled ? 1.f : 0.46f)
+            : parameter.enabled ? Colour(0xffb8c1cd) : Colour(0xff8793a1);
+    g.setColour(labelColour);
+    g.setFont(FontOptions(inspector ? 12.f : 11.f));
+    g.drawText(label, labelBox, Justification::centredLeft);
 
     const float range = parameter.maximum - parameter.minimum;
     const float normalized = range > 0.f
@@ -452,18 +549,22 @@ void TrimeshSidePanelRenderer::drawVertexParameter(
             : 0.f;
 
     if (!parameter.guideOnly) {
-        paintMorphSlider(g, rail, normalized, Colour(0xffb7bec7),
+        paintMorphSlider(g, rail, normalized, accent,
                 feedbackParameter == parameter.id, parameter.enabled);
     }
 
     const String field = parameter.id.fromLastOccurrenceOf(".", false, false);
-    if (parameter.enabled && ((!parameter.guideOnly && feedbackParameter == parameter.id)
-            || (showRowGuideControls && feedbackParameter == "guideGain." + field))) {
-        const bool gain = feedbackParameter.startsWith("guideGain.");
-        const String text = gain ? String(parameter.guideGain * 100.f, 1) + "%" : String(parameter.value, 3);
+    const bool gain = showRowGuideControls && feedbackParameter == "guideGain." + field;
+    if (parameter.enabled && ((!parameter.guideOnly && (inspector || feedbackParameter == parameter.id)) || gain)) {
+        String text = gain ? String(parameter.guideGain * 100.f, 1) + "%" : String(parameter.value, 3);
+        if (inspector && !gain) {
+            text = text.trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+        }
         g.setColour(kText);
-        g.setFont(FontOptions(10.5f));
-        g.drawText(text, rail.withY(row.getY()).withHeight(12.f), Justification::centredRight);
+        g.setFont(FontOptions(inspector ? 12.f : 10.5f));
+        const auto readout = inspector ? row.withLeft(rail.getRight() + 4.f).withRight(guideBox.getX() - 8.f)
+                : rail.withY(row.getY()).withHeight(12.f);
+        g.drawText(text, readout, Justification::centredRight);
     }
     if (!showRowGuideControls) {
         return;
@@ -478,11 +579,11 @@ void TrimeshSidePanelRenderer::drawVertexParameter(
     }
     paintGuideGainKnob(g, gainBox, parameter.guideGain, parameter.enabled && guideLabel.isNotEmpty());
     g.setColour(guideLabel.isEmpty() ? Colour(0xff15191e) : Colour(0xff202833));
-    g.fillRect(guideBox);
+    g.fillRoundedRectangle(guideBox, inspector ? 4.f : 0.f);
     g.setColour(guideLabel.isEmpty()
             ? Colour(0xff59606a).withAlpha(0.45f)
             : Colour(0xff70a7ff).withAlpha(0.72f));
-    g.drawRect(guideBox, 1.f);
+    g.drawRoundedRectangle(guideBox, inspector ? 4.f : 0.f, 1.f);
 
     if (guideLabel.isNotEmpty()) {
         g.setColour(Colour(0xff70a7ff).withAlpha(0.90f));
@@ -515,19 +616,6 @@ void TrimeshSidePanelRenderer::drawMorphColumnHeaders(
     }
 }
 
-Rectangle<float> TrimeshSidePanelRenderer::morphCubeBounds(
-        Rectangle<float> sideArea,
-        bool showOutputScale) {
-    return controlLayout(sideArea, showOutputScale).diagram();
-}
-
-Rectangle<float> TrimeshSidePanelRenderer::morphRailBounds(
-        Rectangle<float> sideArea,
-        int axisIndex,
-        bool showOutputScale) {
-    return controlLayout(sideArea, showOutputScale).rail(axisIndex);
-}
-
 Rectangle<float> TrimeshSidePanelRenderer::morphMarkerBounds(
         Rectangle<float> rail,
         float value) {
@@ -539,56 +627,6 @@ Rectangle<float> TrimeshSidePanelRenderer::morphColumnHeaderBounds(
         Rectangle<float> firstRow) {
     return Rectangle<float>(kMorphColumnHeaderWidth, 10.f)
             .withCentre({ button.getCentreX(), firstRow.getY() - 7.f });
-}
-
-Rectangle<float> TrimeshSidePanelRenderer::primaryAxisBounds(
-        Rectangle<float> sideArea,
-        int axisIndex,
-        bool showOutputScale) {
-    return controlLayout(sideArea, showOutputScale).axis(axisIndex);
-}
-
-Rectangle<float> TrimeshSidePanelRenderer::linkToggleBounds(
-        Rectangle<float> sideArea,
-        int axisIndex,
-        bool showOutputScale) {
-    return controlLayout(sideArea, showOutputScale).link(axisIndex);
-}
-
-Rectangle<float> TrimeshSidePanelRenderer::keyboardFocusBounds(
-        Rectangle<float> sideArea,
-        int axisIndex,
-        bool showOutputScale,
-        int dimensionCount) {
-    auto controls = sideArea;
-    if (showOutputScale) {
-        controls.removeFromBottom(MeshEditorLayout::controlFooterHeight);
-    }
-    const MorphControlLayout layout(controls, dimensionCount, MorphDimensions::Plane::YellowRed);
-    return layout.keyboardFocus(axisIndex);
-}
-
-Rectangle<float> TrimeshSidePanelRenderer::outputScaleRowBounds(Rectangle<float> sideArea, int) {
-    const auto column = controlLayout(sideArea, true).vertices().reduced(VertexPropertyMetrics::columnInset, 0.f);
-    return column.withY(sideArea.getBottom() - kRangeRowHeight).withHeight(kRangeRowHeight);
-}
-
-Rectangle<float> TrimeshSidePanelRenderer::outputScaleRailBounds(Rectangle<float> sideArea, int dimensionCount) {
-    auto row = outputScaleRowBounds(sideArea, dimensionCount);
-    row.removeFromLeft(VertexPropertyMetrics::labelWidth + VertexPropertyMetrics::cellGap);
-    row.removeFromRight(8.f);
-    return {
-            row.getX(),
-            row.getY() + 9.f,
-            jmax(36.f, row.getWidth()),
-            7.f
-    };
-}
-
-Rectangle<float> TrimeshSidePanelRenderer::vertexParameterPanelBounds(
-        Rectangle<float> sideArea,
-        bool showOutputScale) {
-    return controlLayout(sideArea, showOutputScale).vertices();
 }
 
 Rectangle<float> TrimeshSidePanelRenderer::vertexParameterRowBounds(

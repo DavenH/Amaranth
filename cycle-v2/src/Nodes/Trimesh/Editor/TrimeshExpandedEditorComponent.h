@@ -128,12 +128,8 @@ private:
             "Enable or disable this Trimesh layer"
     };
     PropertySegmentedSelector dimensionSelector;
-    juce::Label dimensionLabel;
-    juce::Label signalTypeLabel;
     PropertySegmentedSelector signalTypeSelector;
-    juce::Label polarityLabel;
     PropertySegmentedSelector polaritySelector;
-    juce::Label modeLabel;
     PropertySegmentedSelector magnitudeModeSelector;
     PropertySegmentedSelector phaseModeSelector;
     Node node;

@@ -154,6 +154,32 @@ void TrimeshInteractor2D::mouseUp(const MouseEvent& event) {
     meshEditGestureActive = false;
 }
 
+void TrimeshInteractor2D::selectIntercept(int index) {
+    {
+        const ScopedLock lock(vertexLock);
+        const auto snapshot = rasterizerSnapshot();
+        if (!isPositiveAndBelow(index, (int) snapshot.intercepts().size())) {
+            return;
+        }
+        const auto& intercept = snapshot.intercepts()[(size_t) index];
+        if (intercept.cube == nullptr || !hasCompleteLineVertices(*intercept.cube)) {
+            return;
+        }
+        auto* vertex = findLinesClosestVertex(intercept.cube, { intercept.x, intercept.y });
+        if (vertex == nullptr) {
+            return;
+        }
+        clearSelectedAndCurrent();
+        state.currentCube = intercept.cube;
+        state.currentIcpt = index;
+        state.currentFreeVert = -1;
+        addSelectedVertexOrToggle(vertex);
+    }
+    if (meshEditedCallback != nullptr) {
+        meshEditedCallback({ false, true, true });
+    }
+}
+
 void TrimeshInteractor2D::deleteSelected() {
     if (getSelected().empty()) {
         return;

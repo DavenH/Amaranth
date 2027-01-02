@@ -19,28 +19,28 @@
       "command": "pointer",
       "event": "down",
       "targetId": "expanded:waveMesh.trimeshOutputScale.gain",
-      "targetX": 0.4,
-      "targetY": 0.5
+      "targetX": 0.3,
+      "targetY": 0.9
     },
     {
       "command": "pointer",
       "event": "drag",
       "targetId": "expanded:waveMesh.trimeshOutputScale.gain",
       "downTargetId": "expanded:waveMesh.trimeshOutputScale.gain",
-      "targetX": 0.75,
-      "targetY": 0.5,
-      "downTargetX": 0.4,
-      "downTargetY": 0.5
+      "targetX": 0.3,
+      "targetY": 0.09,
+      "downTargetX": 0.3,
+      "downTargetY": 0.9
     },
     {
       "command": "pointer",
       "event": "up",
       "targetId": "expanded:waveMesh.trimeshOutputScale.gain",
       "downTargetId": "expanded:waveMesh.trimeshOutputScale.gain",
-      "targetX": 0.75,
-      "targetY": 0.5,
-      "downTargetX": 0.4,
-      "downTargetY": 0.5,
+      "targetX": 0.3,
+      "targetY": 0.09,
+      "downTargetX": 0.3,
+      "downTargetY": 0.9,
       "waitForIdle": true,
       "idleDelayMs": 100
     },

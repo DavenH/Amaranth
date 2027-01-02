@@ -98,16 +98,10 @@
       "idleDelayMs": 300
     },
     {
-      "command": "assertNodeParameter",
-      "nodeId": "waveMesh",
-      "parameterId": "yellow",
-      "op": "notEquals",
-      "value": "0"
-    },
-    {
-      "command": "undo",
-      "waitForIdle": true,
-      "idleDelayMs": 300
+      "command": "assertState",
+      "path": "expandedNodeControls.morphSliders.0.value",
+      "op": "greaterThan",
+      "value": 0.8
     },
     {
       "command": "assertNodeParameter",

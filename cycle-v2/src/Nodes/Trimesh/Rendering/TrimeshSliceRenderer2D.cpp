@@ -106,12 +106,12 @@ void TrimeshSliceRenderer2D::drawVertexMarkers(
         const Point<float> centre(
                 area.getX() + area.getWidth() * jlimit(0.f, 1.f, marker.phase),
                 area.getBottom() - area.getHeight() * jlimit(0.f, 1.f, marker.amp));
-        constexpr float radius = 5.5f;
+        constexpr float radius = 2.6f;
 
-        g.setColour(Colour(0xffd84a4a).withAlpha(0.92f));
+        g.setColour(Colour(0xffffb46f).withAlpha(0.92f));
         g.fillEllipse(Rectangle<float>(radius * 2.f, radius * 2.f).withCentre(centre));
         g.setColour(Colour(0xff05070a).withAlpha(0.86f));
-        g.drawEllipse(Rectangle<float>((radius + 2.f) * 2.f, (radius + 2.f) * 2.f).withCentre(centre), 1.4f);
+        g.drawEllipse(Rectangle<float>((radius + 0.5f) * 2.f, (radius + 0.5f) * 2.f).withCentre(centre), 1.4f);
     }
 }
 

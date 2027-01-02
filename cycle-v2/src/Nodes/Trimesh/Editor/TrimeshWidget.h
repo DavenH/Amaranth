@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Nodes/Trimesh/Editor/TrimeshLayout.h"
 #include "Nodes/Trimesh/Panel/TrimeshPanelBridge.h"
 #include "Nodes/Trimesh/Panel/TrimeshPanelHostDelegate.h"
 #include "Nodes/Trimesh/Rendering/TrimeshRenderProfile.h"
@@ -16,26 +17,6 @@
 #include <vector>
 
 namespace CycleV2 {
-
-class MorphControlLayout;
-
-enum class TrimeshExpandedHitRegionKind {
-    MorphControl,
-    MorphSpace,
-    OutputScale,
-    PrimaryAxis,
-    LinkToggle,
-    VertexParameter,
-    VertexGuideGain,
-    VertexGuideAttachment
-};
-
-struct TrimeshExpandedHitRegion {
-    TrimeshExpandedHitRegionKind kind;
-    juce::Rectangle<float> bounds;
-    juce::String parameterId;
-    juce::String axisValue;
-};
 
 struct TrimeshPanelRenderStats {
     int sampleCount {};
@@ -157,10 +138,9 @@ public:
             const juce::String& parameterId,
             juce::Point<float> position,
             float& value) const;
-    bool outputScaleValueAt(
-            juce::Rectangle<float> content,
-            juce::Point<float> position,
-            float& value) const;
+    float playheadValueAt(juce::Rectangle<float> content, float x) const;
+    juce::String primaryAxisId() const;
+    void stepVertex(int direction);
     bool findPrimaryAxisAt(
             juce::Rectangle<float> content,
             juce::Point<float> position,
@@ -193,15 +173,8 @@ public:
             bool showOutputScale,
             const juce::String& outputScaleParameter = "range",
             int dimensionCount = 3);
-    static juce::Rectangle<float> expandedMorphKeyboardFocusBounds(
-            juce::Rectangle<float> content,
-            int axisIndex,
-            bool showOutputScale = false,
-            int dimensionCount = 3);
-
 private:
-    MorphControlLayout controlLayout(juce::Rectangle<float> content) const;
-    juce::Rectangle<float> controlRail(juce::Rectangle<float> content, int axis) const;
+    TrimeshLayout controlLayout(juce::Rectangle<float> content) const;
     void syncExpandedNode(const Node& node, juce::Rectangle<float> content);
 
     struct CachedHeatmap {
@@ -230,26 +203,7 @@ private:
             int displayHeight);
 
     static juce::Rectangle<float> meshPreviewContentArea(juce::Rectangle<float> area);
-    static juce::Rectangle<float> expandedSidePanelContentBounds(juce::Rectangle<float> content, int dimensionCount = 3);
-    static juce::Rectangle<float> morphPanelBounds(juce::Rectangle<float> content, int dimensionCount = 3);
-    static juce::Rectangle<float> morphRailBounds(
-            juce::Rectangle<float> morphArea,
-            int axisIndex,
-            bool showOutputScale = false);
-    static juce::Rectangle<float> primaryAxisBounds(
-            juce::Rectangle<float> morphArea,
-            int axisIndex,
-            bool showOutputScale = false);
-    static juce::Rectangle<float> linkToggleBounds(
-            juce::Rectangle<float> morphArea,
-            int axisIndex,
-            bool showOutputScale = false);
-    static juce::String primaryAxisValue(int axis);
-    juce::Rectangle<float> vertexParameterPanelBounds(juce::Rectangle<float> content) const;
-    static juce::Rectangle<float> vertexParameterRowBounds(juce::Rectangle<float> parameterArea, int parameterIndex);
-    static juce::Rectangle<float> vertexParameterRailBounds(juce::Rectangle<float> parameterRow);
-    static juce::String guideGainParameterId(int parameterIndex);
-    static juce::String vertexParameterId(int parameterIndex);
+    int selectedIntercept() const;
     static juce::Rectangle<float> waveshapeContentBounds(juce::Rectangle<float> content, int dimensionCount = 3);
 
     TrimeshPanelBridge bridge;

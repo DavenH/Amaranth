@@ -1,22 +1,15 @@
 #pragma once
 
-#include "Graph/NodeGraph.h"
-
 #include <JuceHeader.h>
+
+#include "Graph/NodeGraph.h"
 
 namespace CycleV2 {
 
 class OutputScaleControlRenderer {
 public:
-    static juce::Rectangle<float> labelBounds(
-            juce::Rectangle<float> row,
-            juce::Rectangle<float> rail);
-    static void draw(
-            juce::Graphics& g,
-            juce::Rectangle<float> row,
-            juce::Rectangle<float> rail,
-            PortDomain domain,
-            float value);
+    static juce::String valueText(PortDomain domain, float value);
+    static void draw(juce::Graphics& graphics, juce::Rectangle<float> bounds, PortDomain domain, float value);
 };
 
 }

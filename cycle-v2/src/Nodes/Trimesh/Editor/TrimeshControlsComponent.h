@@ -71,11 +71,32 @@ public:
     bool keyPressed(const juce::KeyPress& key) override;
 
 private:
-    class ControlTarget;
+    class ControlTarget final : public juce::Component, public juce::TooltipClient {
+    public:
+        ControlTarget(TrimeshControlsComponent& owner, TrimeshExpandedHitRegion region);
+        bool hitTest(int x, int y) override;
+        juce::String getTooltip() override;
+        void paint(juce::Graphics& graphics) override;
+        void mouseEnter(const juce::MouseEvent&) override;
+        void mouseExit(const juce::MouseEvent&) override;
+        void mouseDown(const juce::MouseEvent&) override;
+        void mouseDrag(const juce::MouseEvent&) override;
+        void mouseUp(const juce::MouseEvent&) override;
+        void mouseDoubleClick(const juce::MouseEvent&) override;
+        bool keyPressed(const juce::KeyPress&) override;
+        void focusGained(FocusChangeType cause) override;
+        void focusLost(FocusChangeType) override;
+
+    private:
+        juce::Point<float> ownerPosition(juce::Point<float> position) const;
+        TrimeshControlsComponent& owner;
+        TrimeshExpandedHitRegion region;
+    };
 
     enum class DragTarget {
         None,
         Morph,
+        Playhead,
         MorphSpace,
         MorphFace,
         OutputScale,
@@ -83,6 +104,7 @@ private:
         VertexGuideGain
     };
 
+    void adjustOutput(const juce::String& id, float value);
     void showPropertyFeedback(const juce::String& id);
     juce::String tooltipFor(const TrimeshExpandedHitRegion& region);
     void updateHitRegions();
@@ -121,8 +143,8 @@ private:
     int cubeFace { -1 };
     juce::Point<float> cubeDragOrigin;
     std::array<float, 3> cubeDragInitial {};
-    float guideGainDragStartY {};
-    float guideGainDragStartValue {};
+    float knobDragStartY {};
+    float knobDragStartValue {};
     juce::Rectangle<float> contentBounds;
     juce::Rectangle<int> lastHitRegionContentBounds;
     std::unique_ptr<MorphKeyboardShortcutHelp> keyboardShortcutHelp;

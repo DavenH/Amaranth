@@ -30,6 +30,7 @@ public:
     void mouseDown(const MouseEvent& event) override;
     void mouseDrag(const MouseEvent& event) override;
     void mouseUp(const MouseEvent& event) override;
+    void selectIntercept(int index);
     void deleteSelected();
 
     void setMeshEditedCallback(std::function<void(TrimeshMeshEditEvent)> callback);

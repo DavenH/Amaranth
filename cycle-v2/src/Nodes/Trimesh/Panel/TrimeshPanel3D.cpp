@@ -22,7 +22,7 @@ TrimeshPanel3D::TrimeshPanel3D(SingletonRepo* repo, Panel3D::DataRetriever& sour
     volumeTrans = 0.f;
     guideCurveApplicable = true;
     speedApplicable = false;
-    setInterceptPointScale(MeshEditorPresentation::interceptPointScale);
+    setInterceptPointScale(MeshEditorPresentation::trimeshPointScale);
 }
 
 void TrimeshPanel3D::panelResized() {
@@ -155,7 +155,7 @@ Colour TrimeshPanel3D::primaryAxisColour() const {
 
 Rectangle<float> TrimeshPanel3D::primaryAxisBarBounds() const {
     auto bounds = getLocalBounds().toFloat().reduced(1.f);
-    return primaryAxisVertical ? Rectangle<float>() : bounds.removeFromBottom(3.f);
+    return primaryAxisVertical ? Rectangle<float>() : bounds.removeFromTop(3.f);
 }
 
 void TrimeshPanel3D::appendPrimaryAxisAutomation(DynamicObject& state,
