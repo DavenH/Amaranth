@@ -1,6 +1,6 @@
 #include <set>
 
-#include "TailMesh.h"
+#include "SpectralMesh.h"
 
 namespace Effects {
 

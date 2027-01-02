@@ -2,7 +2,7 @@
 #include <UI/Properties/PropertyControls.h>
 #include <Automation/CurveSegment.h>
 
-#include "TailSession.h"
+#include "Session.h"
 
 namespace Effects {
 

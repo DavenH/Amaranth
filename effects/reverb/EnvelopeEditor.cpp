@@ -1,5 +1,5 @@
-#include "GainEditor.h"
-#include "TailSession.h"
+#include "../GainEditor.h"
+#include "Session.h"
 
 namespace Effects {
 

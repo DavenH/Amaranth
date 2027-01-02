@@ -1,7 +1,7 @@
 #pragma once
 
-#include "TailEditor.h"
-#include "EditorFonts.h"
+#include "../EditorFonts.h"
+#include "State.h"
 
 namespace Effects {
 

@@ -72,8 +72,9 @@ add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp I
     ${core}/Binary/Images.cpp TailEnvelope.cpp ${core}/Midi/ControlBend.cpp
     ${curve_sources} ${core}/Audio/WaveshaperTransfer.cpp ${core}/Audio/CycleDsp/IrModel.cpp
     ${core}/Algo/AutoModeller.cpp ${core}/Algo/FirDecimator.cpp ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
-add_effect(Reverb AmRv Reverb TailState.cpp TailSession.cpp TailGainEditor.cpp TailEditor.cpp
-    TailEnvelope.cpp TailMesh.cpp TailRails.cpp TailMeshEditor.cpp
+add_effect(Reverb AmRv Reverb TailEnvelope.cpp
+    reverb/State.cpp reverb/Session.cpp reverb/Editor.cpp reverb/EnvelopeEditor.cpp
+    reverb/SpectralMesh.cpp reverb/Rails.cpp reverb/SpectralEditor.cpp
     ${curve_sources}
     ${core}/UI/SignalPreview.cpp
     ${core}/Audio/CycleDsp/ReverbKernel.cpp ${core}/Algo/FFT.cpp ${core}/Algo/ConvReverb.cpp
@@ -99,7 +100,7 @@ foreach(effect IN ITEMS Balance Bitcrusher RingModulator)
 endforeach()
 add_editor_test(ChorusEditorTest ChorusTest Chorus)
 add_editor_test(EffectEditorTest EditorTest Delay)
-add_editor_test(ReverbEditorTest TailTest Reverb)
+add_editor_test(ReverbEditorTest ReverbTest Reverb)
 add_editor_test(MaximizerEditorTest MaximizerTest Maximizer)
 add_editor_test(EqualizerEditorTest EqualizerTest Equalizer)
 add_editor_test(DistortionEditorTest DistortionTest Distortion)

@@ -6,7 +6,7 @@
 #include <ReverbAssets.h>
 
 #include "Audio/PreparedSlots.h"
-#include "TailEditor.h"
+#include "reverb/State.h"
 
 namespace Effects {
 
