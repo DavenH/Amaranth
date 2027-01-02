@@ -273,27 +273,38 @@ private:
 
 class TransferEditor final : public Component {
 public:
-    explicit TransferEditor(Band (&models)[3]) {
+    TransferEditor(Band (&models)[3], int height) : plotHeight(height) {
+        setInterceptsMouseClicks(false, true);
         for (auto& band : models) {
             addAndMakeVisible(bands.add(new BandEditor(band)));
         }
     }
 
     void resized() override {
-        const int stride = (getWidth() + 16) / 3;
-        for (int i = 0; i < 3; ++i) {
-            bands[i]->setBounds(i * stride, 0, stride - 16, getHeight());
+        const auto row = getLocalBounds().withHeight(plotHeight);
+        for (int i = 0; i < bands.size(); ++i) {
+            bands[i]->setBounds(Plot::bandBounds(row, i, bands.size()));
+        }
+    }
+
+    void paint(Graphics& g) override {
+        // Carry the same tint from each transfer curve through its three knobs.
+        const Colour tints[] { Colour(0xffffab74), Colour(0xff8ecac2), Chrome::focus };
+        for (int i = 0; i < bands.size(); ++i) {
+            g.setColour(tints[i].withAlpha(0.055f));
+            g.fillRect(bands[i]->getBounds().withHeight(getHeight()));
         }
     }
 
 private:
+    const int plotHeight;
     OwnedArray<BandEditor> bands;
 };
 
 }
 
-std::unique_ptr<Component> createMaximizerEditor(MaximizerBand (&bands)[3]) {
-    return std::make_unique<TransferEditor>(bands);
+std::unique_ptr<Component> createMaximizerEditor(MaximizerBand (&bands)[3], int plotHeight) {
+    return std::make_unique<TransferEditor>(bands, plotHeight);
 }
 
 }

@@ -27,6 +27,7 @@ struct Plot {
     Graphics& g;
     Rectangle<float> area;
     Rectangle<float> bounds;
+    static Rectangle<int> bandBounds(Rectangle<int> row, int index, int count);
     static Rectangle<float> axes(Rectangle<float> bounds, float sideInset);
     static void intercept(Graphics& g, Point<float> centre, Colour colour, float diameter = 3.f);
     static Colour gridColour(bool major);
@@ -73,6 +74,8 @@ public:
     virtual std::unique_ptr<Component> createOverlay(Component&) { return {}; }
     virtual int editorWidth() const { return plotHeight() == 0 ? 388 : 680; }
     virtual int dialPosition(int index) const { return index; }
+    // Multiple bands share their plot columns with the first row of knobs.
+    virtual int bandCount() const { return 1; }
     virtual int plotHeight() const { return 186; }
     const int columns;
     const std::vector<Control> controls;

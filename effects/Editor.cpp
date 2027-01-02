@@ -17,6 +17,16 @@ static const Colour copper(0xffff945e);
 static constexpr int dialHeight = 74;
 static constexpr int rowStride = dialHeight + 4;
 
+static Rectangle<int> columnBounds(Rectangle<int> row, int index, int count, int gap) {
+    const int span = row.getWidth() + gap;
+    const int start = span * index / count;
+    return row.withX(row.getX() + start).withWidth(span * (index + 1) / count - start - gap);
+}
+
+Rectangle<int> Plot::bandBounds(Rectangle<int> row, int index, int count) {
+    return columnBounds(row, index, count, 16);
+}
+
 Rectangle<float> Plot::axes(Rectangle<float> bounds, float sideInset) {
     return bounds.reduced(sideInset, 0).withTrimmedTop(8).withTrimmedBottom(16);
 }
@@ -461,7 +471,11 @@ public:
             headerChoice->layout({ titleEnd, 10, presets.getX() - 17 - titleEnd, 24 });
         }
         if (overlay) {
-            overlay->setBounds(graph());
+            auto area = graph();
+            if (effect.bandCount() > 1) {
+                area.setBottom(dialBounds(0).getBottom());
+            }
+            overlay->setBounds(area);
         }
         for (int i = 0; i < dials.size(); ++i) {
             dials[i]->setBounds(dialBounds(effect.dialPosition(i)));
@@ -509,12 +523,15 @@ private:
     Rectangle<int> dialBounds(int slot) const {
         const int columns = compact() ? dials.size() + 1 : effect.columns;
         const int row = slot / columns;
+        const int bands = row == 0 ? effect.bandCount() : 1;
+        const int count = compact() ? columns : jmin(columns, dials.size() - row * columns);
+        jassert(bands > 0 && count % bands == 0);
+        const int cells = count / bands;
         const int col = slot % columns;
-        const int cells = compact() ? columns : jmin(columns, dials.size() - row * columns);
-        const int width = jmin(graph().getWidth(), cells * 144);
-        const int left = graph().getCentreX() - width / 2;
-        const int x = left + width * col / cells;
-        return { x, controlsTop() + row * rowStride, left + width * (col + 1) / cells - x, dialHeight };
+        const auto area = Plot::bandBounds(graph(), col / cells, bands);
+        const int width = jmin(area.getWidth(), cells * 144);
+        const auto strip = area.withSizeKeepingCentre(width, dialHeight).withY(controlsTop() + row * rowStride);
+        return columnBounds(strip, col % cells, cells, 0);
     }
 
     void timerCallback() override {

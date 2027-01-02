@@ -26,6 +26,6 @@ struct MaximizerBand {
     std::atomic<int> reduction {};
 };
 
-std::unique_ptr<Component> createMaximizerEditor(MaximizerBand (&bands)[3]);
+std::unique_ptr<Component> createMaximizerEditor(MaximizerBand (&bands)[3], int plotHeight);
 
 }

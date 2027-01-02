@@ -176,8 +176,10 @@ public:
         limiter.process(audio, Decibels::decibelsToGain(value(14)));
     }
 
+    int bandCount() const override { return (int) std::size(parametersByBand); }
+
     std::unique_ptr<Component> createOverlay(Component&) override {
-        return createMaximizerEditor(parametersByBand);
+        return createMaximizerEditor(parametersByBand, plotHeight());
     }
 
 private:

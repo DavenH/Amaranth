@@ -124,8 +124,10 @@ without extra slider rows or migration. Exercise all three bands, soft
 and hard knees, extreme ratios, stereo linking, state and host output.
 
 Implemented. MaximizerEditor owns the band layout, hit testing and host
-gestures. The shared CompressorCurve owns the transfer law, including
-the interpolation table. The graph and detector both use this law.
+gestures. Low, Mid and High each share a subtle background tint and
+column bounds with their threshold, ratio and makeup knobs. Keep the
+global row outside these groups. The shared CompressorCurve owns the
+transfer law, including the interpolation table. The graph and detector both use this law.
 MaximizerEditorTest checks the curve at knee boundaries, monotonicity,
 stereo linking, graph and slider synchronization, host gestures and recall.
 The Strata probe compares straight and bent responses on a 1 kHz tone below

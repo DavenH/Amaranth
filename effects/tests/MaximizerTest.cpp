@@ -85,6 +85,28 @@ struct Gestures final : AudioProcessorParameter::Listener {
     int starts {}, updates {}, ends {};
 };
 
+bool checkBandLayout(AudioProcessorEditor& editor) {
+    const String names[] { "Low", "Mid", "High" };
+    for (int i = 0; i < 3; ++i) {
+        const auto& name = names[i];
+        auto* graph = editor.getComponentAt(editor.getWidth() * (2 * i + 1) / 6, 120);
+        if (!graph || graph->getComponentID() != name.toLowerCase() + "Transfer") {
+            return false;
+        }
+        const auto band = editor.getLocalArea(graph, graph->getLocalBounds());
+        const String controls[] { " threshold", " ratio", " makeup" };
+        for (int j = 0; j < 3; ++j) {
+            const int x = band.getX() + band.getWidth() * (2 * j + 1) / 6;
+            auto* knob = dynamic_cast<Slider*>(editor.getComponentAt(x, band.getBottom() + 50));
+            if (!knob || knob->getName() != name + controls[j]
+                    || std::abs(knob->getBounds().getCentreX() - x) > 1) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool checkEditing(Processor& processor, AudioProcessorEditor& editor, const File& folder) {
     auto value = [&](const String& id) { return processor.state.getRawParameterValue(id)->load(); };
     auto drag = [&](int band, Point<float> start, Point<float> delta, bool wheel = false, bool reset = false) {
@@ -181,6 +203,10 @@ int main(int argc, char** argv) {
     std::unique_ptr<AudioProcessor> processor(createPluginFilter());
     std::unique_ptr<AudioProcessorEditor> editor(processor->createEditor());
     editor->setVisible(true);
+    if (!checkBandLayout(*editor)) {
+        std::cerr << "Band knobs do not align with their transfer curves" << std::endl;
+        return 4;
+    }
     if (!checkEditing(dynamic_cast<Processor&>(*processor), *editor, argc > 1 ? File(argv[1]) : File())) {
         std::cerr << "Graph edit, gesture or recall failed" << std::endl;
         return 3;
