@@ -3857,3 +3857,71 @@ TEST_CASE("Compact bipolar spectral surface updates when its shader changes",
     REQUIRE(appearanceChanged);
     REQUIRE(configuredData.surface == originalData.surface);
 }
+
+TEST_CASE("Trimesh rail drags preview locally and commit or cancel as one gesture",
+        "[cycle-v2][trimesh][rail][interaction]") {
+    ScopedJuceInitialiser_GUI juce;
+    auto node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    for (auto& parameter : node.parameters) {
+        if (parameter.id == "dimensionCount") {
+            parameter.value = "3";
+        }
+    }
+    auto mesh = TrimeshMeshFactory::createDefaultMesh("RailGesture");
+    node.model = TrimeshNodeModelState::takeOwnership(std::move(mesh), 2);
+    TrimeshPanelBridge bridge;
+    bridge.syncFromNode(node, 320, 96);
+    auto* zoom = bridge.getPanel3DHostComponent();
+    zoom->setBounds(0, 0, 640, 320);
+    zoom->addToDesktop(ComponentPeer::windowIsTemporary);
+    zoom->setVisible(true);
+    bridge.syncFromNode(node, 320, 96);
+    auto& panel = bridge.getPanel3D();
+    auto& editor = bridge.getInteractor3D();
+    editor.updateIntercepts();
+    auto* host = panel.getComponent();
+    const auto& pairs = editor.getInterceptPairs();
+    REQUIRE(pairs.size() >= 10);
+    auto* cube = pairs[8].parent;
+    const int axis = bridge.getModel().getPrimaryViewAxis();
+    const Point<float> start(panel.sx(pairs[8].x), panel.sy(pairs[8].y));
+    const Point<float> end(panel.sx(pairs[9].x), panel.sy(pairs[9].y));
+    const auto point = Amaranth::ControlCurve::grip(start, end, cube->railBend(axis).phase);
+    int commits {};
+    bridge.setMeshEditedCallback([&](TrimeshMeshEditEvent event) {
+        REQUIRE(event.gestureComplete);
+        REQUIRE_FALSE(event.selectionOnly);
+        ++commits;
+    });
+    const auto surface = bridge.getRenderData().surface;
+    REQUIRE_FALSE(surface.empty());
+    const auto counts = bridge.getDataSource().getRenderCounters();
+    InteractionComplexityDiagnostics::reset();
+    const auto button = ModifierKeys::leftButtonModifier;
+    host->mouseMove(panelMouseEvent(*host, point, {}, point, false));
+    host->mouseDown(panelMouseEvent(*host, point, button, point, false));
+    REQUIRE(bridge.isMeshEditGestureActive());
+    host->mouseDrag(panelMouseEvent(*host, point.translated(-15, -5), button, point, true));
+    const auto first = cube->railBend(axis);
+    REQUIRE_FALSE(first.straight());
+    host->mouseDrag(panelMouseEvent(*host, point.translated(-30, -10), button, point, true));
+    const auto second = cube->railBend(axis);
+    REQUIRE_FALSE(first == second);
+    REQUIRE(second.phase == second.amplitude);
+    REQUIRE(commits == 0);
+    REQUIRE(bridge.getDataSource().getRenderCounters().surfaceRebuilds == counts.surfaceRebuilds);
+    const auto work = InteractionComplexityDiagnostics::counts();
+    REQUIRE(work.graphCopies + work.meshCopies + work.modelSerializations == 0);
+    SECTION("Commit") {
+        host->mouseUp(panelMouseEvent(*host, point.translated(-30, -10), {}, point, true));
+        REQUIRE(commits == 1);
+        REQUIRE(bridge.getRenderData().surface != surface);
+    }
+    SECTION("Cancel") {
+        REQUIRE(host->keyPressed(KeyPress(KeyPress::escapeKey)));
+        REQUIRE(commits == 0);
+        REQUIRE(cube->railBend(axis).straight());
+        REQUIRE(bridge.getRenderData().surface == surface);
+    }
+    REQUIRE_FALSE(bridge.isMeshEditGestureActive());
+}

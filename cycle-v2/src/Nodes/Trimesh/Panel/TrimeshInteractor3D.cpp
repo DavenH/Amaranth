@@ -166,7 +166,89 @@ bool TrimeshInteractor3D::locateClosestElement() {
     return false;
 }
 
+void TrimeshInteractor3D::drawGrip(PanelRenderer& renderer) {
+    const ScopedLock lock(vertexLock);
+    rails.draw(renderer);
+}
+
+void TrimeshInteractor3D::clearRails() {
+    const ScopedLock lock(vertexLock);
+    rails.clear();
+}
+
+void TrimeshInteractor3D::mouseMove(const MouseEvent& event) {
+    Interactor3D::mouseMove(event);
+    const ScopedLock lock(vertexLock);
+    if (getSetting(Tool) == Tools::Selector && rails.hover(*panel, interceptPairs, dims.x, event.position)) {
+        panel->requestRepaint(PanelDirtyState::Flag::Overlay);
+    }
+}
+
+void TrimeshInteractor3D::mouseExit(const MouseEvent& event) {
+    if (!rails.active()) {
+        clearRails();
+        panel->requestRepaint(PanelDirtyState::Flag::Overlay);
+    }
+    Interactor3D::mouseExit(event);
+}
+
+void TrimeshInteractor3D::previewRail(bool complete) {
+    if (meshEditedCallback) {
+        meshEditedCallback({ true, complete, false, true });
+    }
+    panel->requestRepaint(PanelDirtyState::Flag::Overlay);
+}
+
+void TrimeshInteractor3D::finishRail(bool cancel) {
+    const bool changed = rails.finish(cancel);
+    if (changed && meshEditedCallback) {
+        meshEditedCallback({ true, true });
+    } else {
+        previewRail(true);
+    }
+    panel->requestRepaint(PanelDirtyState::Flag::Overlay);
+}
+
+bool TrimeshInteractor3D::cancelRail() {
+    const ScopedLock lock(vertexLock);
+    if (!rails.active()) {
+        return false;
+    }
+    finishRail(true);
+    return true;
+}
+
+void TrimeshInteractor3D::mouseWheelMove(const MouseEvent& event, const MouseWheelDetails& wheel) {
+    {
+        const ScopedLock lock(vertexLock);
+        const bool active = rails.active();
+        if (getSetting(Tool) == Tools::Selector && Amaranth::ControlCurve::sharpnessWheel(event, wheel)
+                && (active || rails.begin(*panel, interceptPairs, dims.x, event))) {
+            const bool changed = rails.scroll(wheel.deltaY);
+            if (!active) {
+                finishRail(false);
+            } else if (changed) {
+                previewRail(false);
+            }
+            return;
+        }
+        if (active) {
+            return;
+        }
+        rails.clear();
+    }
+    Interactor3D::mouseWheelMove(event, wheel);
+}
+
 void TrimeshInteractor3D::mouseDown(const MouseEvent& event) {
+    {
+        const ScopedLock lock(vertexLock);
+        if (getSetting(Tool) == Tools::Selector && rails.begin(*panel, interceptPairs, dims.x, event)) {
+            previewRail(false);
+            return;
+        }
+        rails.clear();
+    }
     Interactor3D::mouseDown(event);
 
     if (meshEditedCallback != nullptr) {
@@ -175,6 +257,13 @@ void TrimeshInteractor3D::mouseDown(const MouseEvent& event) {
 }
 
 void TrimeshInteractor3D::mouseDrag(const MouseEvent& event) {
+    if (rails.active()) {
+        const ScopedLock lock(vertexLock);
+        if (rails.move(event)) {
+            previewRail(false);
+        }
+        return;
+    }
     Interactor3D::mouseDrag(event);
 
     if (flag(DidIncrementalMeshChange) && meshEditedCallback != nullptr) {
@@ -184,6 +273,11 @@ void TrimeshInteractor3D::mouseDrag(const MouseEvent& event) {
 }
 
 void TrimeshInteractor3D::mouseUp(const MouseEvent& event) {
+    if (rails.active()) {
+        const ScopedLock lock(vertexLock);
+        finishRail(false);
+        return;
+    }
     const bool meshChanged = flag(DidMeshChange);
 
     if (actionIs(BoxSelecting) || actionIs(ClickSelecting) || actionIs(DraggingCorner)) {
@@ -223,6 +317,10 @@ void TrimeshInteractor3D::mouseUp(const MouseEvent& event) {
 }
 
 void TrimeshInteractor3D::deleteSelected() {
+    if (rails.active()) {
+        return;
+    }
+    clearRails();
     if (getSelected().empty()) {
         return;
     }

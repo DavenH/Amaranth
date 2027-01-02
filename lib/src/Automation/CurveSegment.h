@@ -30,16 +30,20 @@ inline bool resetGrip(const juce::MouseEvent& event) {
     return event.mods.isPopupMenu() || event.getNumberOfClicks() > 1;
 }
 
+template<class DrawDot>
+void drawGrip(bool active, DrawDot&& drawDot) {
+    const float size = active ? 10.f : 7.f;
+    drawDot(size + 2.5f, false);
+    drawDot(size, true);
+    drawDot(size - 4.f, false);
+}
+
 inline void paintGrip(juce::Graphics& g, juce::Point<float> centre, juce::Colour ink,
         juce::Colour background, bool active) {
-    const float size = active ? 10.f : 7.f;
-    const auto dot = juce::Rectangle<float>(size, size).withCentre(centre);
-    g.setColour(background);
-    g.fillEllipse(dot.expanded(1.25f));
-    g.setColour(ink);
-    g.fillEllipse(dot);
-    g.setColour(background);
-    g.fillEllipse(dot.reduced(2.f));
+    drawGrip(active, [&](float diameter, bool foreground) {
+        g.setColour(foreground ? ink : background);
+        g.fillEllipse(juce::Rectangle<float>(diameter, diameter).withCentre(centre));
+    });
 }
 
 inline juce::Point<float> grip(juce::Point<float> start, juce::Point<float> end, const ControlBend& bend) {
@@ -71,11 +75,16 @@ inline juce::Point<float> grip(juce::Point<float> start, juce::Point<float> end,
 
 enum class Hit { None, Curve, Grip };
 
+inline bool hitGrip(juce::Point<float> a, juce::Point<float> b, const ControlBend& bend, juce::Point<float> position) {
+    return hasGrip(a, b) && position.x >= a.x && position.x <= b.x
+            && position.getDistanceFrom(grip(a, b, bend)) <= 10.f;
+}
+
 inline Hit hitSegment(juce::Point<float> a, juce::Point<float> b, const ControlBend& bend, juce::Point<float> position) {
     if (a.y == b.y || a.x >= b.x || position.x < a.x || position.x > b.x) {
         return Hit::None;
     }
-    if (hasGrip(a, b) && position.getDistanceFrom(grip(a, b, bend)) <= 10.f) {
+    if (hitGrip(a, b, bend, position)) {
         return Hit::Grip;
     }
     juce::Path path;

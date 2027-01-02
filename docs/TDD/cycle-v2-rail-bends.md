@@ -39,3 +39,13 @@ against 257 linearly interpolated samples. Median direct cost was 2.79 and
 lost 0.683 normalized units near the extreme endpoint. Keep direct evaluation.
 This isolated test does not measure callback latency. Prepared voice tests
 cover allocation and slice, sort and bake counts with straight and bent rails.
+
+The 3D editor picks a grip and filters projected candidate neighbours once
+on press. Movement tests overlapping spans with Reverb's shared monotone
+separation test and renders the local cross-section. Escape restores the
+captured pair. Release uses the existing NodeEditorCommandService commit
+boundary (one mesh snapshot). The hosted gesture test checks two updates,
+surface invalidation, commit and cancellation. The editor service test
+checks the immutable committed bend and undo with unrelated graph state.
+The existing Panel path owns guide composition. Keep future rail-specific
+geometry in the rail model and editor, avoiding new policy in Panel.

@@ -1,6 +1,7 @@
 #include "Nodes/Trimesh/Panel/TrimeshPanel3D.h"
 
 #include "Graph/NodeGraph.h"
+#include "TrimeshInteractor3D.h"
 #include "UI/MeshEditorPresentation.h"
 
 #include <App/AppConstants.h>
@@ -209,6 +210,9 @@ void TrimeshPanel3D::drawSurface() {
 void TrimeshPanel3D::postVertsDraw() {
     playbackOverlay.draw(*this, primaryViewAxis, primaryAxisVertical, true);
     if (auto* renderer = getPanelRenderer()) {
+        if (auto* editor = dynamic_cast<TrimeshInteractor3D*>(getInteractor().get())) {
+            editor->drawGrip(*renderer);
+        }
         const auto bounds = primaryAxisBarBounds();
         if (bounds.isEmpty()) {
             return;

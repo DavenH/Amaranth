@@ -5215,6 +5215,8 @@ TEST_CASE("Trimesh drag keeps movement local and publishes one commit snapshot",
     const float originalAmp = durableModel->mesh().getVerts().front()->values[Vertex::Amp];
     InteractionComplexityDiagnostics::reset();
 
+    const Amaranth::ControlBend bend({ 0.25, 0.75 }, 0.4);
+    widget.currentMesh().getCubes().front()->setRailBend(Vertex::Time, { bend, bend });
     widget.currentMesh().getVerts().front()->values[Vertex::Amp] = originalAmp + 0.05f;
     commands.persistTrimeshMeshEdits("mesh", false);
     const auto firstTransient = std::dynamic_pointer_cast<const TrimeshNodeModelState>(
@@ -5237,6 +5239,7 @@ TEST_CASE("Trimesh drag keeps movement local and publishes one commit snapshot",
     REQUIRE(committed != nullptr);
     REQUIRE(committed->mesh().getVerts().front()->values[Vertex::Amp]
             == Catch::Approx(originalAmp + 0.1f));
+    REQUIRE(committed->mesh().getCubes().front()->railBend(Vertex::Time).phase == bend);
     REQUIRE(InteractionComplexityDiagnostics::counts().meshCopies == 1);
     REQUIRE(InteractionComplexityDiagnostics::counts().graphCopies == 0);
     REQUIRE(InteractionComplexityDiagnostics::counts().audioSamplesCopied == 0);
@@ -5255,6 +5258,7 @@ TEST_CASE("Trimesh drag keeps movement local and publishes one commit snapshot",
     REQUIRE(restored != nullptr);
     REQUIRE(restored->mesh().getVerts().front()->values[Vertex::Amp]
             == Catch::Approx(originalAmp));
+    REQUIRE(restored->mesh().getCubes().front()->railBend(Vertex::Time).straight());
     REQUIRE((int) document.graph().findNode("mesh")->editorState.getProperty(
             "selectedVertexId", -1) == 0);
 }

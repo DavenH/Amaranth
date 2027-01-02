@@ -231,6 +231,11 @@ void TrimeshPanelBridge::syncFromNode(
 }
 
 void TrimeshPanelBridge::refreshAfterMeshEdit(TrimeshMeshEditEvent event) {
+    if (event.railPreview) {
+        meshEditGestureActive = !event.gestureComplete;
+        updateRasterizer(true, false);
+        return;
+    }
     if (event.selectionOnly) {
         vector<Vertex*>& selected = event.sourceIs3D
                 ? interactor3D.getSelected()
@@ -336,6 +341,7 @@ void TrimeshPanelBridge::setMeshEditedCallback(
 
 void TrimeshPanelBridge::clearInteractionPointers() {
     interactor2D.clearSelectedAndCurrent();
+    interactor3D.clearRails();
     interactor3D.clearSelectedAndCurrent();
 }
 
