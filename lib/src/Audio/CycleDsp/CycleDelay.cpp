@@ -36,10 +36,7 @@ void CycleDelay::configure(const DelayConfiguration& configurationToUse) {
     normalized.spinIterations = std::max(1, normalized.spinIterations);
 
     if (configured && hasSameLayout(configuration, normalized)) {
-        if (configuration.feedback != normalized.feedback || configuration.spin != normalized.spin
-                || configuration.wet != normalized.wet) {
-            updateTaps(normalized.delaySeconds, normalized.feedback, normalized.spin, normalized.wet);
-        }
+        updateTaps(normalized.delaySeconds, normalized.feedback, normalized.spin, normalized.wet);
         return;
     }
 
@@ -61,7 +58,7 @@ void CycleDelay::configure(const DelayConfiguration& configurationToUse) {
     }
     readPosition = 0;
     configured = true;
-    updateTaps(normalized.delaySeconds, normalized.feedback, normalized.spin, normalized.wet);
+    prepareTaps();
 }
 
 void CycleDelay::updateTaps(double seconds, float feedback, float spin, float wet) {
@@ -69,13 +66,21 @@ void CycleDelay::updateTaps(double seconds, float feedback, float spin, float we
     if (!configured || !(samples >= 0 && samples < inputBuffer.size())) {
         return;
     }
+    configuration.wet = wet;
+    if (seconds == configuration.delaySeconds && feedback == configuration.feedback && spin == configuration.spin) {
+        return;
+    }
     configuration.delaySeconds = seconds;
     configuration.feedback = feedback;
     configuration.spin = spin;
-    configuration.wet = wet;
+    prepareTaps();
+}
+
+void CycleDelay::prepareTaps() {
+    feedbackPower = std::pow(configuration.feedback, configuration.spinIterations) + 1e-17f;
     for (int spinIndex = 0; spinIndex < configuration.spinIterations; ++spinIndex) {
         auto& state = spinStates[(size_t) spinIndex];
-        state.pan = delayPan(configuration.channel, spinIndex, configuration.spinIterations, spin);
+        state.pan = delayPan(configuration.channel, spinIndex, configuration.spinIterations, configuration.spin);
         state.startingLevel = std::pow(configuration.feedback, spinIndex);
         state.inputDelaySamples = (size_t) std::max(
                 0,
@@ -105,9 +110,6 @@ void CycleDelay::process(Buffer<float> buffer) {
 
     const size_t inputMask = inputBuffer.size() - 1;
     const size_t spinMask = spinStates.front().buffer.size() - 1;
-    const float feedbackPower = std::pow(
-            configuration.feedback,
-            (int) spinStates.size()) + 1e-17f;
 
     for (int sampleIndex = 0; sampleIndex < buffer.size(); ++sampleIndex) {
         const float input = buffer[sampleIndex];
