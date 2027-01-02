@@ -7,7 +7,8 @@ namespace Amaranth::Toolbar {
 enum class Icon {
     Undo, Redo, History, Home, Play, Pause, Stop, Loop, ZoomOut, ZoomIn,
     Expand, Restore, Velocity, Controllers, Mixer, Compact, Snap, Clear, Record, XY, Simplify, Steps,
-    Earlier, Later, Close, Headphones, Connections, Power, Knob, Keys, Slider, Edit, MoveClip, Branch, RestorePoint, Mute, Solo, MoreActions, Count
+    Earlier, Later, Close, Headphones, Connections, Power, Knob, Keys, Slider, Edit, MoveClip, Branch, RestorePoint, Mute, Solo, MoreActions,
+    SampleFiles, SampleFolder, Relink, Count
 };
 
 void paintIcon(juce::Graphics&, Icon, juce::Point<float> centre, float size);

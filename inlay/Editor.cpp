@@ -55,6 +55,7 @@ public:
         ,   map(processor, current, style.theme)
         ,   wave(style.theme)
         ,   mode({ { "Cycles", "cycles" }, { "Resample", "resample" } })
+        ,   skin({ { "Light", "light" }, { "Dark", "dark" } })
         ,   playback(*synth.cycles, [this](float) { updatePlayback(); }) {
         style.apply(synth.light);
         setLookAndFeel(&style);
@@ -68,9 +69,10 @@ public:
         addAndMakeVisible(mode);
         addAndMakeVisible(tune);
         addAndMakeVisible(skin);
-        skin.addItemList({ "Fold", "Mesa" }, 1);
-        skin.setSelectedId(synth.light ? 2 : 1, dontSendNotification);
-        skin.onChange = [this] { setSkin(skin.getSelectedId() == 2); };
+        skin.setName("Appearance");
+        mode.setName("Playback");
+        skin.setSelectedValue(synth.light ? "light" : "dark");
+        skin.onChange = [this](const String& value) { setSkin(value == "light"); };
         mode.onChange = [this](const String& value) { playback.setValueAsCompleteGesture(value == "cycles" ? 1.f : 0.f); };
         setupParameters();
         playback.sendInitialUpdate();
@@ -124,7 +126,7 @@ public:
 
     void setSkin(bool light) {
         synth.light = light;
-        skin.setSelectedId(light ? 2 : 1, dontSendNotification);
+        skin.setSelectedValue(light ? "light" : "dark");
         style.apply(light);
         sendLookAndFeelChange();
         refresh();
@@ -135,14 +137,13 @@ public:
         output.setBounds(top.removeFromRight(116).reduced(0, 4));
         top.removeFromRight(10);
         top.removeFromRight(54);
-        skin.setBounds(top.removeFromRight(84).reduced(0, 13));
+        skin.setBounds(top.removeFromRight(130).reduced(0, 11));
         top.removeFromRight(10);
         redo.setBounds(top.removeFromRight(30).reduced(0, 13));
         undo.setBounds(top.removeFromRight(30).reduced(0, 13));
         top.removeFromRight(8);
-        for (auto* b : { &folder, &open }) {
-            b->setBounds(top.removeFromRight(68).reduced(2, 13));
-        }
+        folder.setBounds(top.removeFromRight(30).reduced(0, 13));
+        open.setBounds(top.removeFromRight(30).reduced(0, 13));
         auto body = getLocalBounds().withTrimmedTop(54);
         map.layout(body.removeFromBottom(207).reduced(12, 3));
         auto strip = body.removeFromBottom(46).reduced(12, 9);
@@ -151,10 +152,10 @@ public:
         larger.setBounds(strip.removeFromLeft(30));
         fit.setBounds(strip.removeFromLeft(40));
         automap.setBounds(strip.removeFromRight(86));
-        tune.setBounds(strip.removeFromRight(92));
+        tune.setBounds(strip.removeFromRight(116));
         strip.removeFromRight(42);
         for (auto* menu : { &high, &low, &root }) {
-            menu->setBounds(strip.removeFromRight(78).reduced(3, 0));
+            menu->setBounds(strip.removeFromRight(74).reduced(3, 0));
             strip.removeFromRight(44);
         }
         review.setBounds(strip.removeFromRight(116).translated(-12, 0));
@@ -320,9 +321,10 @@ private:
         cross.onValueChange = [this] { repaint(blend); };
         tune.setName("Tune");
         tune.setSliderStyle(Slider::IncDecButtons);
-        tune.setTextBoxStyle(Slider::TextBoxLeft, false, 50, 24);
+        tune.setTextBoxStyle(Slider::TextBoxLeft, false, 76, 24);
         tune.setRange(-99, 99, 1);
-        tune.setTextValueSuffix(" ct");
+        tune.textFromValueFunction = [](double value) { return centText(roundToInt(value)); };
+        tune.updateText();
         tune.setChangeNotificationOnlyOnRelease(true);
         tune.onValueChange = [this] {
             if (auto* z = selected()) {
@@ -596,9 +598,11 @@ private:
         updatePlayback();
         play.setColour(TextButton::textColourOffId, style.theme.master);
         apply.setColour(TextButton::buttonColourId, style.theme.areaSelection);
-        mode.setColour(PropertySegmentedSelector::trackColourId, style.theme.insetBackground);
-        mode.setColour(PropertySegmentedSelector::selectionColourId, style.theme.areaSelection);
-        mode.setColour(PropertySegmentedSelector::labelColourId, style.theme.text);
+        for (auto* selector : { &mode, &skin }) {
+            selector->setColour(PropertySegmentedSelector::trackColourId, style.theme.insetBackground);
+            selector->setColour(PropertySegmentedSelector::selectionColourId, style.theme.areaSelection);
+            selector->setColour(PropertySegmentedSelector::labelColourId, style.theme.text);
+        }
         map.update(selection, reveal);
         wave.setZone(zone);
         if (zone) {
@@ -622,7 +626,7 @@ private:
         wave.setEnabled(!loading);
         const bool missing = zone && !zone->sample->audio.getNumSamples();
         play.setEnabled(zone && !loading && !missing);
-        open.setButtonText(missing ? "Relink..." : "Files...");
+        open.show(missing ? Icon::Relink : Icon::SampleFiles);
         cancel.setVisible(pending || loading);
         apply.setVisible(pending);
         open.setEnabled(!pending && !loading);
@@ -669,14 +673,14 @@ private:
     KeyMap map;
     Waveform wave;
     Rectangle<int> side, timing, blend;
-    TextButton open { "Files..." }, folder { "Folder..." };
+    IconButton open { Icon::SampleFiles }, folder { Icon::SampleFolder };
     TextButton cancel { "Cancel" }, apply { "Apply map" }, review;
     TextButton fit { "Fit" }, automap { "Auto-map" };
     IconButton undo { Icon::Undo }, redo { Icon::Redo }, play { Icon::Play };
     IconButton smaller { Icon::ZoomOut }, larger { Icon::ZoomIn };
-    ComboBox root { "Root" }, low { "Low" }, high { "High" }, skin { "Skin" };
+    ComboBox root { "Root" }, low { "Low" }, high { "High" };
     Slider envelope[4], output, cross, tune;
-    PropertySegmentedSelector mode;
+    PropertySegmentedSelector mode, skin;
     ParameterAttachment playback;
     std::vector<std::unique_ptr<SliderParameterAttachment>> attachments;
     std::unique_ptr<FileChooser> chooser;

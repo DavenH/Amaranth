@@ -55,7 +55,11 @@ constexpr Glyph glyphs[] {
     { "Restore this point", "M2.5 4 V9 H7.5 M3 9 A7.25 7.25 0 1 1 4.5 14.5 M10 6 V10 L13 12" },
     { "Mute", "M2 7 H6 L11 3 V8 M11 13 V17 L6 13 H2 V7 M17 3 L4 17" },
     { "Solo", "M15 5 C13 1 5 2 5 6 C5 11 15 8 15 14 C15 18 7 19 4.5 15" },
-    { "More actions", "M3 6 L10 11.5 L17 6 V8.5 L10 14 L3 8.5 Z", true }
+    { "More actions", "M3 6 L10 11.5 L17 6 V8.5 L10 14 L3 8.5 Z", true },
+    { "Import sample files", "M4 2 H11 L16 7 V18 H4 Z M11 2 V7 H16 M7 11 V13 M10 9.5 V14.5 M13 11 V13" },
+    { "Import sample folder", "M2 16 V4 H8 L10 6 H17 V8 M2 16 L4.5 9 H18.5 L16 16 Z" },
+    { "Relink missing sample", "M8 6 L10.5 3.5 A4.25 4.25 0 0 1 16.5 9.5 L14 12 M12 14 L9.5 16.5 "
+            "A4.25 4.25 0 0 1 3.5 10.5 L6 8 M7 13 L13 7" }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 

@@ -56,15 +56,7 @@ void Waveform::prepare() {
     workers.removeAllJobs(false, 0);
     workers.addJob([self = SafePointer<Waveform>(this), sample = source, serial, width, height, scale] {
         const auto& data = sample->audio;
-        AudioBuffer<float> mono(1, data.getNumSamples());
-        mono.copyFrom(0, 0, data, 0, 0, data.getNumSamples());
-        if (data.getNumChannels() == 2) {
-            mono.addFrom(0, 0, data, 1, 0, data.getNumSamples());
-        }
-        const float peak = mono.getMagnitude(0, mono.getNumSamples());
-        if (peak > 0.f) {
-            mono.applyGain(1.f / peak);
-        }
+        auto mono = sample->previewMono();
         auto trace = WaveformImage::live(Buffer<float>(mono, 0), width, height, true);
         auto backing = WaveformImage::shadow(trace, scale);
         Path contour;
@@ -139,13 +131,13 @@ void Waveform::paint(Graphics& g) {
     g.setColour(theme.periwinkle);
     g.strokePath(pitch, PathStrokeType(1.6f), AffineTransform::scale(plot.getWidth(), 42.f)
             .translated(plot.getX(), lane.getY() + 7.f));
-    const auto label = lane.removeFromLeft(100.f).reduced(0, 2);
+    const auto label = lane.removeFromLeft(122.f).reduced(0, 2);
     g.setColour(theme.canvasBackground);
     g.fillRect(label);
     g.setColour(theme.periwinkle);
     const int root = roundToInt(source->pitch);
     const int cents = roundToInt((source->pitch - root) * 100);
-    const auto text = root < 0 ? String("Unpitched") : noteName(root) + "  " + (cents > 0 ? "+" : "") + String(cents) + " ct";
+    const auto text = root < 0 ? String("Unpitched") : noteName(root) + "  " + (cents > 0 ? "+" : "") + centText(cents);
     g.drawText(text, label, Justification::centred);
 }
 

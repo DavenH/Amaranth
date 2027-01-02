@@ -183,7 +183,7 @@ void verifyShortSample(const File& dir, Instrument existing) {
     auto& view = control<Viewport>(*editor);
     auto& keys = dynamic_cast<KeyMap&>(*view.getViewedComponent());
     keys.select(result.selection);
-    auto& mode = control<Amaranth::Properties::PropertySegmentedSelector>(*editor);
+    auto& mode = control<Amaranth::Properties::PropertySegmentedSelector>(*editor, "Playback");
     auto& fade = control<Slider>(*editor, "Crossfade");
     check(mode.selectedValue() == "resample" && !fade.isEnabled() && synth.cycles->get(),
             "fallback reflects the selected source without changing global playback");
@@ -191,6 +191,15 @@ void verifyShortSample(const File& dir, Instrument existing) {
     String error;
     int version = 0;
     check(!synth.snapshot(error, version).find(60, 127)->review, "accept assigned root without changing note");
+    auto& skin = control<Amaranth::Properties::PropertySegmentedSelector>(*editor, "Appearance");
+    skin.setSelectedValue("light", sendNotificationSync);
+    check(synth.light && skin.selectedValue() == "light", "light theme select");
+    synth.setLight(false);
+    check(!synth.light, "host theme");
+    skin.setSelectedValue("dark", sendNotificationSync);
+    auto& tune = control<Slider>(*editor, "Tune");
+    check(tune.getTextFromValue(-1) == "-1 cent" && tune.getTextFromValue(2) == "2 cents"
+            && tune.getValueFromText("-99 cents") == -99, "read and enter pitch units");
     auto& range = control<ComboBox>(*editor, "Low");
     check(!range.isItemEnabled(1) && range.isItemEnabled(61), "impossible split disabled");
     check(editor->keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0))
@@ -316,6 +325,8 @@ void run(int argc, char** argv) {
     auto& zone = single.result.zones.front();
     std::cout << "Detected " << zone.sample->pitch << std::endl;
     check(zone.root == 69 && std::abs(zone.tune) < 5, "pitch tracking");
+    const auto& preview = zone.sample->overview;
+    check(preview.isValid() && preview.getFormat() == Image::SingleChannel, "cached waveform mask");
     verifyIcons();
     verifyGestures(single.result);
     Processor synth;

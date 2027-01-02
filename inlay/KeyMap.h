@@ -7,6 +7,7 @@
 namespace Inlay {
 
 juce::String noteName(int note);
+juce::String centText(int cents);
 
 class KeyMap final :
         public juce::Component

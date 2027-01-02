@@ -3,11 +3,25 @@
 #include "Algo/Pitch/PitchTracker.h"
 #include "Algo/Pitch/RealTimePitchTracker.h"
 #include "Audio/PitchedSample.h"
+#include "UI/WaveformImage.h"
 #include "Util/Util.h"
 
 namespace Inlay {
 
 using namespace juce;
+
+AudioBuffer<float> Sample::previewMono() const {
+    AudioBuffer<float> mono(1, audio.getNumSamples());
+    mono.copyFrom(0, 0, audio, 0, 0, audio.getNumSamples());
+    if (audio.getNumChannels() == 2) {
+        mono.addFrom(0, 0, audio, 1, 0, audio.getNumSamples());
+    }
+    const float peak = mono.getMagnitude(0, mono.getNumSamples());
+    if (peak > 0.f) {
+        mono.applyGain(1.f / peak);
+    }
+    return mono;
+}
 
 namespace {
 
@@ -83,13 +97,9 @@ std::shared_ptr<Sample> decode(AudioFormatManager& formats, const File& file, St
         error = "Cannot read " + file.getFileName();
         return sample;
     }
-    for (int i = 0; i < 128; ++i) {
-        const int start = i * (int64) length / 128;
-        const int end = (i + 1) * (int64) length / 128;
-        const float peak = sample->audio.getMagnitude(start, jmax(1, end - start));
-        sample->overview.startNewSubPath((float) i, -peak);
-        sample->overview.lineTo((float) i, peak);
-    }
+    auto mono = sample->previewMono();
+    sample->overview = Amaranth::WaveformImage::monochrome(Buffer<float>(mono, 0), 256, 120, Colours::white)
+            .convertedToFormat(Image::SingleChannel);
     return sample;
 }
 

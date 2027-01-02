@@ -33,6 +33,33 @@ juce::Image WaveformImage::colour(const std::vector<float>& density,
     return heat;
 }
 
+juce::Image WaveformImage::monochrome(Buffer<float> mono, int width, int height,
+        juce::Colour ink, float y, float span) {
+    if (width < 1 || height < 2) {
+        return {};
+    }
+    juce::Image image(juce::Image::ARGB, width, height, true, juce::SoftwareImageType());
+    if (mono.empty() || (mono.max() == 0.f && mono.min() == 0.f)) {
+        return image;
+    }
+    auto density = WaveformImage::density(mono, width, height, y, span);
+    if (density.empty()) {
+        return image;
+    }
+    WaveformDensity::normalize({ density.data(), (int) density.size() });
+    juce::Image::BitmapData pixels(image, juce::Image::BitmapData::writeOnly);
+    for (int y = 0; y < height; ++y) {
+        auto* row = reinterpret_cast<juce::PixelARGB*>(pixels.getLinePointer(y));
+        for (int x = 0; x < width; ++x) {
+            const float value = density[(size_t) x * (size_t) height + (size_t) y];
+            if (value > 0.f) {
+                row[x] = ink.withAlpha(0.15f + 0.85f * value).getPixelARGB();
+            }
+        }
+    }
+    return image;
+}
+
 juce::Image WaveformImage::live(Buffer<float> samples, int width, int height, bool transparent) {
     auto levels = density(samples, width, height);
     for (size_t start = 0; start < levels.size(); start += height) {

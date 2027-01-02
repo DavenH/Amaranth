@@ -14,6 +14,8 @@ struct WaveformImage {
 
     static std::vector<float> density(Buffer<float>, int width, int height, float y = 0.f, float span = 1.f);
     static juce::Image colour(const std::vector<float>&, int, int, const DensityColours&, bool);
+    static juce::Image monochrome(Buffer<float>, int width, int height, juce::Colour ink,
+            float y = 0.f, float span = 1.f);
     static juce::Image live(Buffer<float>, int width, int height, bool transparent);
     static juce::Image shadow(const juce::Image& coverage, float scale);
 };

@@ -18,7 +18,9 @@ struct Sample {
     std::vector<Period> periods;
     float pitch = -1.f;
     int spectralNote = -1;
-    juce::Path overview;
+    juce::Image overview;
+
+    juce::AudioBuffer<float> previewMono() const;
 };
 
 struct Zone {

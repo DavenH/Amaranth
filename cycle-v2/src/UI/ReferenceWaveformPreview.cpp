@@ -24,11 +24,6 @@ float normalizeWaveform(Buffer<float> samples) {
     return peak;
 }
 
-void normalizeDensity(std::vector<float>& density) {
-    Buffer<float> values(density.data(), (int) density.size());
-    Amaranth::WaveformDensity::normalize(values);
-}
-
 Amaranth::DensityColours signalHeatColours(WaveformColourStyles::Style style) {
     const auto gradient = WaveformColourStyles::gradient(style);
     Amaranth::DensityColours result;
@@ -155,29 +150,7 @@ juce::Image referenceWaveformHeatmap(const StereoBuffer& audio, int width, int h
 
 juce::Image referenceWaveformHeatmap(Buffer<float> mono, int width, int height,
         float y, float span) {
-    if (width < 1 || height < 2) {
-        return {};
-    }
-    juce::Image image(juce::Image::ARGB, width, height, true, juce::SoftwareImageType());
-    if (mono.empty() || (mono.max() == 0.f && mono.min() == 0.f)) {
-        return image;
-    }
-    auto density = Amaranth::WaveformImage::density(mono, width, height, y, span);
-    if (density.empty()) {
-        return image;
-    }
-    normalizeDensity(density);
-    juce::Image::BitmapData pixels(image, juce::Image::BitmapData::writeOnly);
-    for (int y = 0; y < height; ++y) {
-        auto* row = reinterpret_cast<juce::PixelARGB*>(pixels.getLinePointer(y));
-        for (int x = 0; x < width; ++x) {
-            const float value = density[(size_t) x * (size_t) height + (size_t) y];
-            if (value > 0.f) {
-                row[x] = CanvasChromePalette::text.withAlpha(0.15f + 0.85f * value).getPixelARGB();
-            }
-        }
-    }
-    return image;
+    return Amaranth::WaveformImage::monochrome(mono, width, height, CanvasChromePalette::text, y, span);
 }
 
 WaveformPreviewSource::WaveformPreviewSource(Buffer<float> samples, WaveformPalette colours) :
@@ -242,7 +215,7 @@ juce::Image signalWaveformCoverage(const WaveformPreviewSource& source, int widt
 std::vector<float> signalWaveformHeatDensity(Buffer<float> mono) {
     auto density = Amaranth::WaveformImage::density(mono, waveformHeatColumns, kHeatRows);
     if (!density.empty()) {
-        normalizeDensity(density);
+        Amaranth::WaveformDensity::normalize({ density.data(), (int) density.size() });
     }
     return density;
 }

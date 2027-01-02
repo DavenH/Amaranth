@@ -8,6 +8,10 @@ String noteName(int note) {
     return MidiMessage::getMidiNoteName(note, true, true, 3);
 }
 
+String centText(int cents) {
+    return String(cents) + (std::abs(cents) == 1 ? " cent" : " cents");
+}
+
 KeyMap::KeyMap(Processor& processor, Instrument& data, const Amaranth::InstrumentTheme& palette) :
         synth(processor)
     ,   instrument(data)
@@ -165,9 +169,8 @@ void KeyMap::paint(Graphics& g) {
         triangle.addTriangle(x - 4, y, x, y - 5, x + 4, y);
         g.fillPath(triangle);
         const auto plot = box.reduced(jmin(8.f, box.getWidth() * .12f), 8.f);
-        if (!plot.isEmpty() && !z.sample->overview.getBounds().isEmpty()) {
-            const auto transform = z.sample->overview.getTransformToScaleToFit(plot, false);
-            g.strokePath(z.sample->overview, PathStrokeType(jmax(.8f, plot.getWidth() / 127.f)), transform);
+        if (!plot.isEmpty() && z.sample->overview.isValid()) {
+            g.drawImage(z.sample->overview, plot, RectanglePlacement::stretchToFit, true);
         }
     }
 }
