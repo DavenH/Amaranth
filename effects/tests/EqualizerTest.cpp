@@ -2,10 +2,38 @@
 
 using namespace Effects;
 
+static bool checkFlatPreset(Processor& effect) {
+    effect.setCurrentProgram(0);
+    effect.setRateAndBufferSizeDetails(48000, 128);
+    effect.prepareToPlay(48000, 128);
+    AudioBuffer<float> audio(2, 1024);
+    Random random(55);
+    for (int ch : { 0, 1 }) {
+        for (int i = 0; i < audio.getNumSamples(); ++i) {
+            audio.setSample(ch, i, random.nextFloat() - 0.5f);
+        }
+    }
+    auto input = audio;
+    MidiBuffer midi;
+    effect.processBlock(audio, midi);
+    effect.releaseResources();
+    for (int ch : { 0, 1 }) {
+        if (!std::equal(input.getReadPointer(ch), input.getReadPointer(ch) + input.getNumSamples(),
+                audio.getReadPointer(ch))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 int main() {
     ScopedJuceInitialiser_GUI init;
     std::unique_ptr<AudioProcessor> processor(createPluginFilter());
     auto& effect = dynamic_cast<Processor&>(*processor);
+    if (!checkFlatPreset(effect)) {
+        std::cerr << "Flat EQ changed the signal" << std::endl;
+        return 6;
+    }
     std::unique_ptr<AudioProcessorEditor> editor(processor->createEditor());
     editor->setVisible(true);
     // The signed dB labels must clear the clipping edge of the plot.

@@ -1,6 +1,39 @@
+#include "../reverb/Impulse.h"
 #include "../reverb/Session.h"
 
 using namespace Effects;
+
+static bool checkImpulseEdits() {
+    TailImpulse cached;
+    TailDesign designs[2];
+    designs[0].mesh = TailMesh::sweep(300, 6000, 1.5f, -10);
+    designs[1].mesh = TailMesh::sweep(8000, 500, 1.5f, -15);
+    TailTiming timing[2] { { 12, 30, { 0, -9, -37 } }, { 18, 50, { 0, -6, -24 } } };
+    AudioBuffer<float> actual, expected;
+    auto matches = [&](bool linked, unsigned seed, float cut, double rate, float length) {
+        cached.render(actual, rate, length, seed, cut, designs, timing, linked);
+        TailImpulse().render(expected, rate, length, seed, cut, designs, timing, linked);
+        if (actual.getNumSamples() != expected.getNumSamples()) {
+            return false;
+        }
+        for (int ch : { 0, 1 }) {
+            actual.addFrom(ch, 0, expected, ch, 0, actual.getNumSamples(), -1);
+        }
+        return actual.getMagnitude(0, actual.getNumSamples()) < 1.e-6f;
+    };
+
+    if (!matches(true, 3, 0.2f, 48000, 0.2f)) {
+        return false;
+    }
+    timing[0].db[1] = -23;
+    if (!matches(true, 3, 0.2f, 48000, 0.2f) || !matches(false, 3, 0.2f, 48000, 0.2f)) {
+        return false;
+    }
+    designs[1].mesh.rails[2][0].db = -7;
+    return matches(false, 3, 0.2f, 48000, 0.2f) && matches(true, 3, 0.2f, 48000, 0.2f)
+            && matches(true, 7, 0.2f, 48000, 0.2f) && matches(true, 7, 0.4f, 48000, 0.2f)
+            && matches(true, 7, 0.4f, 96000, 0.1f) && matches(false, 7, 0.4f, 44100, 0.4f);
+}
 
 static bool checkMesh() {
     constexpr int frames = 48000;
@@ -459,7 +492,7 @@ static bool checkSession(Processor& processor) {
 
 int main(int argc, char** argv) {
     ScopedJuceInitialiser_GUI init;
-    if (!checkMesh() || !checkBetweenHops() || !checkMovingPeak()) {
+    if (!checkImpulseEdits() || !checkMesh() || !checkBetweenHops() || !checkMovingPeak()) {
         std::cerr << "Mesh filtering failed" << std::endl;
         return 7;
     }

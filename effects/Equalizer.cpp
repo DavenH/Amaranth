@@ -204,7 +204,11 @@ private:
     using Band = std::array<float, 3>;
 
     Band settings(int index) const {
-        return { value(index * 3), value(index * 3 + 1), value(index * 3 + 2) };
+        const int gainIndex = index * 3 + 1;
+        const float gain = value(gainIndex);
+        // Host normalization can leave the 0 dB stop a fraction of a microdecibel above zero.
+        const float db = std::abs(gain) < controls[gainIndex].step * 0.5f ? 0.f : gain;
+        return { value(index * 3), db, value(index * 3 + 2) };
     }
 
     void configure(CycleDsp::EqualizerCore& eq, int i, Band band) const {

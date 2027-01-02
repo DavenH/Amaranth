@@ -120,6 +120,7 @@ void TailSession::select(int channel) {
     }
     tail.selected = channel;
     ++tail.revision;
+    tail.wake();
 }
 
 void TailSession::link(int source) {

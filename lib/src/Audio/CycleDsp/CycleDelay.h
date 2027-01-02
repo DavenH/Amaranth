@@ -45,6 +45,7 @@ private:
         std::vector<float> buffer;
     };
 
+    void prepareTaps();
     static bool hasSameLayout(
             const DelayConfiguration& first,
             const DelayConfiguration& second);
@@ -53,6 +54,7 @@ private:
     std::vector<float> inputBuffer;
     std::vector<SpinState> spinStates;
     size_t readPosition {};
+    float feedbackPower {};
     bool configured {};
 };
 

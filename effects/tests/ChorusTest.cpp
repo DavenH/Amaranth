@@ -218,7 +218,36 @@ static bool checkVoiceCount(Effects::Processor& effect, Component& editor) {
     return true;
 }
 
-static bool checkLiveSwitch(Effects::Processor& effect) {
+static bool checkFeedbackSwitch() {
+    Effects::ChorusEngine engine, continuous;
+    engine.prepare(48000, 127);
+    continuous.prepare(48000, 127);
+    Effects::ChorusSettings settings { 0.3f, 2, 5, 160, 0.5f, 0.3f, 0.7f, 0, 4200, 4 };
+    Random random(620);
+    for (int block = 0; block < 160; ++block) {
+        AudioBuffer<float> input(2, 127);
+        for (int ch : { 0, 1 }) {
+            for (int i = 0; i < 127; ++i) {
+                input.setSample(ch, i, random.nextFloat() - 0.5f);
+            }
+        }
+        auto reference = input;
+        settings.feedback = (block / 40) % 2 ? 0.65f : 0.f;
+        engine.process(input, settings);
+        // An inaudible nonzero return keeps independent delay histories.
+        settings.feedback = jmax(settings.feedback, 1.e-20f);
+        continuous.process(reference, settings);
+        for (int ch : { 0, 1 }) {
+            input.addFrom(ch, 0, reference, ch, 0, 127, -1.f);
+        }
+        if (input.getMagnitude(0, 127) > 1.e-6f) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool checkLiveSwitch(Effects::Processor& effect, int program) {
     constexpr int frames = 12000;
     constexpr int edit = 8192;
     AudioBuffer<float> input(2, frames);
@@ -227,7 +256,7 @@ static bool checkLiveSwitch(Effects::Processor& effect) {
         input.setSample(0, i, random.nextFloat() - 0.5f);
         input.setSample(1, i, random.nextFloat() - 0.5f);
     }
-    effect.setCurrentProgram(7); // Dense Ensemble
+    effect.setCurrentProgram(program);
     auto* count = effect.state.getParameter("voices");
     auto two = input;
     auto eight = input;
@@ -384,5 +413,5 @@ int main(int argc, char** argv) {
     if (!checkVoiceCount(effect, *editor)) {
         return 7;
     }
-    return checkLiveSwitch(effect) ? 0 : 8;
+    return checkFeedbackSwitch() && checkLiveSwitch(effect, 2) && checkLiveSwitch(effect, 7) ? 0 : 8;
 }

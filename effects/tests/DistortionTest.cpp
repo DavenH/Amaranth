@@ -18,6 +18,45 @@ static AudioBuffer<float> render(Processor& effect, double rate) {
     return audio;
 }
 
+static bool checkDryHistory(Processor& effect) {
+    effect.setCurrentProgram(0);
+    effect.state.getParameter("mix")->setValueNotifyingHost(0);
+    effect.setRateAndBufferSizeDetails(48000, 128);
+    effect.prepareToPlay(48000, 128);
+    const int latency = effect.getLatencySamples();
+    Random random(15);
+    AudioBuffer<float> input(2, 2048);
+    for (int c : { 0, 1 }) {
+        for (int i = 0; i < input.getNumSamples(); ++i) {
+            input.setSample(c, i, random.nextFloat() - 0.5f);
+        }
+    }
+    auto output = input;
+    MidiBuffer midi;
+    int offset = 0;
+    bool bypass = false;
+    for (int frames : { 1, 17, 63, 65, 128, 511, 7, 71, 512 }) {
+        AudioBuffer<float> block(output.getArrayOfWritePointers(), 2, offset, frames);
+        if (bypass) {
+            effect.processBlockBypassed(block, midi);
+        } else {
+            effect.processBlock(block, midi);
+        }
+        offset += frames;
+        bypass = !bypass;
+    }
+    effect.releaseResources();
+    for (int c : { 0, 1 }) {
+        for (int i = 0; i < offset; ++i) {
+            const float expected = i < latency ? 0.f : input.getSample(c, i - latency);
+            if (output.getSample(c, i) != expected) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 static bool checkPrograms(Processor& effect) {
     for (int i = 0; i < effect.getNumPrograms(); ++i) {
         effect.setCurrentProgram(i);
@@ -450,7 +489,7 @@ int main(int argc, char** argv) {
     ScopedJuceInitialiser_GUI init;
     std::unique_ptr<AudioProcessor> processor(createPluginFilter());
     auto& effect = dynamic_cast<Processor&>(*processor);
-    if (!checkPrograms(effect)) {
+    if (!checkDryHistory(effect) || !checkPrograms(effect)) {
         return 1;
     }
     std::unique_ptr<AudioProcessorEditor> editor(effect.createEditor());

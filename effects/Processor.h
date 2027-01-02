@@ -85,7 +85,7 @@ public:
     bool isBusesLayoutSupported(const BusesLayout&) const override;
     void processBlock(AudioBuffer<float>&, MidiBuffer&) final;
     void processBlockBypassed(AudioBuffer<float>&, MidiBuffer&) override;
-    void reset() override { hostDelay.reset(); }
+    void reset() override { delayed.clear(); }
     void releaseResources() override {}
     AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -105,7 +105,8 @@ public:
     std::atomic<float> peak {};
 
 protected:
-    void prepareLatency(double rate, int frames, int latency);
+    void prepareLatency(int frames, int latency);
+    dsp::AudioBlock<const float> delayedInput(int frames) const;
     using SettingsList = std::initializer_list<std::pair<const char*, float>>;
     void program(String name, SettingsList values, std::initializer_list<ValueTree> models = {});
     virtual void appendState(ValueTree&) const {}
@@ -114,9 +115,10 @@ protected:
     virtual void process(AudioBuffer<float>&) = 0;
     float value(int index) const { return parameters[index]->load(); }
 
-private:
     void parameterChanged(const String&, float) override { modified = true; }
-    dsp::DelayLine<float, dsp::DelayLineInterpolationTypes::None> hostDelay;
+
+private:
+    void processBlocks(AudioBuffer<float>& audio, bool bypassed);
     AudioBuffer<float> delayed;
     ValueTree snapshot();
     void recall(ValueTree tree);

@@ -1,3 +1,5 @@
+#include <Array/VecOps.h>
+
 #include "Processor.h"
 
 namespace Effects {
@@ -35,40 +37,57 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
             && buses.getMainOutputChannelSet() == AudioChannelSet::stereo();
 }
 
-void Processor::prepareLatency(double rate, int frames, int latency) {
-    hostDelay.setMaximumDelayInSamples(latency);
-    hostDelay.prepare({ rate, (uint32) frames, 2 });
-    hostDelay.setDelay((float) latency);
-    delayed.setSize(2, latency);
+void Processor::prepareLatency(int frames, int latency) {
+    delayed.setSize(2, latency + jmax(1, frames));
+    delayed.clear();
     setLatencySamples(latency);
+}
+
+dsp::AudioBlock<const float> Processor::delayedInput(int frames) const {
+    return dsp::AudioBlock<const float>(delayed).getSubBlock(0, frames);
 }
 
 void Processor::processBlockBypassed(AudioBuffer<float>& audio, MidiBuffer&) {
     if (getLatencySamples() > 0) {
-        dsp::AudioBlock<float> block(audio);
-        hostDelay.process(dsp::ProcessContextReplacing<float>(block));
+        processBlocks(audio, true);
     }
 }
 
 void Processor::processBlock(AudioBuffer<float>& audio, MidiBuffer&) {
     ScopedNoDenormals guard;
-    const int frames = audio.getNumSamples();
-    if (frames == 0) {
+    if (audio.getNumSamples() == 0) {
         return;
     }
-    // Keep enough dry history for a host bypass at the next block boundary.
-    if (const int count = jmin(frames, getLatencySamples()); count > 0) {
-        const auto input = dsp::AudioBlock<const float>(audio).getSubBlock(frames - count);
-        auto output = dsp::AudioBlock<float>(delayed).getSubBlock(0, count);
-        hostDelay.process(dsp::ProcessContextNonReplacing<float>(input, output));
-    }
-    const int capacity = jmax(1, getBlockSize());
-    for (int offset = 0; offset < frames; offset += capacity) {
-        AudioBuffer<float> part(audio.getArrayOfWritePointers(), 2, offset, jmin(capacity, frames - offset));
-        process(part);
-    }
-    const float measured = audio.getMagnitude(0, frames);
+    processBlocks(audio, false);
+    const float measured = audio.getMagnitude(0, audio.getNumSamples());
     peak.store(jmax(measured, peak.load()));
+}
+
+void Processor::processBlocks(AudioBuffer<float>& audio, bool bypassed) {
+    const int latency = getLatencySamples();
+    const int capacity = latency > 0 ? delayed.getNumSamples() - latency : jmax(1, getBlockSize());
+    for (int offset = 0; offset < audio.getNumSamples(); offset += capacity) {
+        const int frames = jmin(capacity, audio.getNumSamples() - offset);
+        AudioBuffer<float> part(audio.getArrayOfWritePointers(), 2, offset, frames);
+        if (latency == 0) {
+            process(part);
+            continue;
+        }
+
+        // The same integer delay supplies host bypass and the insert's dry mix.
+        for (int ch : { 0, 1 }) {
+            delayed.copyFrom(ch, latency, part, ch, 0, frames);
+        }
+        if (bypassed) {
+            dsp::AudioBlock<float>(part).copyFrom(delayedInput(frames));
+        } else {
+            process(part);
+        }
+        for (int ch : { 0, 1 }) {
+            Buffer<float> history(delayed, ch);
+            VecOps::move(history.section(frames, latency), history.withSize(latency));
+        }
+    }
 }
 
 Processor::~Processor() {

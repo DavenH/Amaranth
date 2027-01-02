@@ -355,8 +355,8 @@ previous WAVs byte for byte. At eight, Pure Width with maximum feedback
 still folded to within 8 × 10⁻⁹ of dry on the same stimulus. A live switch
 from two to eight matched a 40 ms crossfade of continuous reference renders.
 
-All 16 histories advance even at the lowest count so a new voice starts
-with the same audio and feedback history as an existing one. On an M3 Pro
+The original implementation advanced all 16 histories even at the lowest
+count. The insert optimization below shares histories at zero feedback. On an M3 Pro
 in Release, three runs of ChorusBenchmark at 256 frames and 48 kHz gave
 active medians of 23.9–24.3 µs and p95 of 89–91 µs. The earlier four-tap
 implementation measured 7.7 µs median. Wall-clock maxima varied widely.
@@ -537,3 +537,47 @@ A/B, undo and legacy preset loading. Convert old Room to pre-delay and attack
 at a 48 kHz reference and approximate Damping with editable high-band loss.
 This changes the sound of older projects and retires the two automation IDs.
 Keep the Cycle 1 kernel onset enabled by default. Only this insert opts out.
+
+## Insert processing and edit latency
+
+Compare against a20aa901 in Release on the same machine. Alternate the two
+binaries on identical seeded stereo blocks. Check 64, 128, 256 and 512 frames,
+silence after tails, control changes, host bypass and variable block sizes.
+Keep the sound, latency, parameter IDs, preset format and gain ramps intact.
+
+- Reverb owns the dry noise and filtered impulse on the synthesis worker.
+  Envelope edits reuse both. Mesh edits reuse noise and any unaffected side.
+  Wake on editor changes, coalesce busy previews and keep all synchronization
+  that could block off the audio thread. Check linked and split cold renders
+  against repeated edits and time a Body change through preview publication.
+- Chorus can share dry histories at zero feedback. Preserve modulation phase,
+  voice fades and feedback history across changes. Check a continuous reference
+  through automation and time both two and eight voices per side.
+- Stop processing flat EQ bands once their previous response settles. Exercise
+  the return to zero and reactivation. Use integer latency for the distortion
+  dry path and verify both routing orders, dry mixing and host bypass.
+- Reuse Delay tap parameters and Maximizer crossover, detector and gain
+  coefficients until their inputs change. Preserve sample-rate preparation
+  and history. Keep the three compact inserts unchanged.
+
+### Paired measurements
+
+On Apple M3 Pro at 48 kHz stereo, three interleaved Release pairs against
+a20aa901 used 1,024 warmups followed by 4,096 timed calls per size. At 128
+frames the median fell from 10.92 to 5.50 µs for Pure Width, 4.13 to 1.96 µs
+for Remove Mud, 11.13 to 9.25 µs for Tube Preamp and 7.46 to 5.58 µs for
+Mix Glue. Reverb playback was similar at 6.50 and 6.46 µs. In ten additional
+pairs, Delay and five active EQ bands were effectively unchanged. Chorus
+at 75% feedback rose from 10.90 to 11.04 µs. At zero feedback with two
+voices per side, only four taps read from the shared stereo history.
+
+For Rising cutoff, the median time from a Body edit to preview publication
+fell from 57 to 25 ms at 2.4 seconds and from 81 to 33 ms at six seconds.
+The worker renders at most one preview per 50 ms. Editor changes wake the
+worker immediately. Host automation outside the message thread uses a
+15 ms timed wait to keep JUCE notification locks off the audio thread.
+
+The standard active and quiet stereo captures at 64, 256 and 512 frames
+matched byte for byte for five effects. Remove Mud differed by at most
+1.29e-6 after correcting host rounding at 0 dB. The flat preset passes the
+input exactly. These timings exclude host scheduling and display refresh.
