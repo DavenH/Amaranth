@@ -1,4 +1,8 @@
 #include <array>
+#include <UI/HeadingFont.h>
+
+#include "Nodes/Envelope/Rendering/EnvelopeMorphSurfacePreview.h"
+#include "UI/Editors/MorphControlLayout.h"
 
 #include "Graph/NodeParameterMap.h"
 #include "Graph/MeshDimensionality.h"
@@ -86,16 +90,9 @@ struct EnvelopeEditorComponent::Impl {
         ,   yellowMorph (owner, "Yellow")
         ,   redMorph    (owner, "Red")
         ,   blueMorph   (owner, "Blue") {
-        stylePropertyLabel(timeLabel, "Time");
         stylePropertyLabel(purposeLabel, "Purpose");
+        purposeLabel.setFont(Amaranth::headingFont(14.f));
         purposeLabel.setJustificationType(Justification::centredRight);
-        yellowMorph.slider.setMorphPresentation(Colour(0xffe0c247));
-        yellowMorph.slider.setComponentID("envelopeEditor.morph.yellow");
-        redMorph.slider.setMorphPresentation(Colour(0xffd65a5a));
-        blueMorph.slider.setMorphPresentation(Colour(0xff5f91e8));
-        redMorph.slider.setComponentID("envelopeEditor.morph.red");
-        blueMorph.slider.setComponentID("envelopeEditor.morph.blue");
-        owner.addAndMakeVisible(timeLabel);
         owner.addAndMakeVisible(purposeLabel);
         owner.addAndMakeVisible(mode);
         owner.addAndMakeVisible(axisScale);
@@ -122,13 +119,12 @@ struct EnvelopeEditorComponent::Impl {
         return axis == 0 ? yellowLinked : axis == 1 ? redLinked : blueLinked;
     }
 
-    PropertySegmentedSelector dimensionSelector { meshDimensionOptions(MorphDimensions::Plane::RedBlue) };
-    Label dimensionLabel;
+    PropertySegmentedSelector dimensionSelector {
+            meshDimensionOptions(MorphDimensions::Plane::RedBlue), Amaranth::headingFont(13.5f) };
     EffectEnableButton enabled;
     LabeledParameterSlider yellowMorph;
     LabeledParameterSlider redMorph;
     LabeledParameterSlider blueMorph;
-    Label timeLabel;
     Label purposeLabel;
     EnvelopePurposeSelector mode;
     EnvelopeAxisScaleSelector axisScale;
@@ -165,6 +161,7 @@ struct EnvelopeEditorComponent::Impl {
     String linkNodeId;
     String keyboardMorphAxis;
     bool draggingMorph {};
+    bool draggingRuler {};
     std::optional<MorphPosition> morphDragAuthored;
     MorphPosition morphDragEffective;
     int cubeFace { -1 };
@@ -192,29 +189,9 @@ EnvelopeEditorComponent::EnvelopeEditorComponent(CurveEditorWidget& target) :
                 target.getIntValue(), MorphDimensions::Plane::RedBlue);
     });
     addAndMakeVisible(impl->dimensionSelector);
-    stylePropertyLabel(impl->dimensionLabel, "Curve morphing");
-    addAndMakeVisible(impl->dimensionLabel);
     for (int axis = 0; axis < 3; ++axis) {
         bindMorphControl(axis);
     }
-    impl->yellowMorph.slider.setKeyboardShortcutHandler([this](const KeyPress& key) {
-        return keyPressed(key);
-    });
-    impl->yellowMorph.slider.setKeyboardTargetHandler([this] {
-        rememberMorphFocus("yellow");
-    });
-    impl->redMorph.slider.setKeyboardShortcutHandler([this](const KeyPress& key) {
-        return keyPressed(key);
-    });
-    impl->blueMorph.slider.setKeyboardShortcutHandler([this](const KeyPress& key) {
-        return keyPressed(key);
-    });
-    impl->redMorph.slider.setKeyboardTargetHandler([this] {
-        rememberMorphFocus("red");
-    });
-    impl->blueMorph.slider.setKeyboardTargetHandler([this] {
-        rememberMorphFocus("blue");
-    });
     impl->enabled.setComponentID("envelopeEditor.enabled");
     setHeaderAction(impl->enabled);
     bindDiscreteAction(impl->enabled, [] {});
@@ -254,6 +231,12 @@ EnvelopeEditorComponent::~EnvelopeEditorComponent() {
 
 void EnvelopeEditorComponent::bindMorphControl(int axis) {
     auto& slider = impl->morph(axis).slider;
+    const String id = axis == 0 ? "yellow" : axis == 1 ? "red" : "blue";
+    slider.setComponentID("envelopeEditor.morph." + id);
+    // The shared rail paints the effective position. This slider owns input and the authored value.
+    slider.setAlpha(0.f);
+    slider.setKeyboardShortcutHandler([this](const KeyPress& key) { return keyPressed(key); });
+    slider.setKeyboardTargetHandler([this, id] { rememberMorphFocus(id); });
     slider.onValueChange = [this, axis] {
         setLocalMorphValue(axis, (float) impl->morph(axis).slider.getValue());
         publishCurrentState();
@@ -308,6 +291,13 @@ String EnvelopeEditorComponent::getTooltip() {
         return impl->sustain.getTooltip();
     }
     const auto controls = editorControlBounds();
+    const MorphControlLayout layout(controls, impl->presentation.getDimensionCount());
+    if (EnvelopeMorphSurfacePreview::rulerBounds(morphSurfaceBounds()).contains(position)) {
+        return "Drag to move the slice along the selected morph axis.";
+    }
+    if (layout.vertexStep(-1).contains(position) || layout.vertexStep(1).contains(position)) {
+        return "Select the previous or next point on this envelope.";
+    }
     for (int axis = 0; axis < 3; ++axis) {
         if (impl->presentation.linkBounds(controls, axis).contains(position)) {
             return morphAxisLinkTooltip(axis == 0 ? "Yellow" : axis == 1 ? "Red" : "Blue", impl->linked(axis));
@@ -439,11 +429,8 @@ void EnvelopeEditorComponent::updateKeyboardShortcutHint() {
         return;
     }
 
-    const int axisIndex = axis == "yellow" ? 0 : axis == "red" ? 1 : 2;
-    const Rectangle<float> focus = impl->presentation.keyboardFocusBounds(
-            editorControlBounds(),
-            axisIndex);
-    impl->keyboardShortcutHelp->setAnchorBounds(focus);
+    const MorphControlLayout layout(editorControlBounds(), impl->presentation.getDimensionCount());
+    impl->keyboardShortcutHelp->setAnchorBounds(layout.shortcutAnchor());
 }
 
 Rectangle<float> EnvelopeEditorComponent::editorControlBounds() const {
@@ -481,41 +468,32 @@ void EnvelopeEditorComponent::paintEditor(Graphics& graphics) {
     const int surfaceAxis = dimensions.active(selectedAxis) ? selectedAxis : dimensions.primaryAxis();
     const MorphPosition effective = displayedMorphPosition();
     widget.prepareEnvelopeMorphSurface(surfaceAxis, effective);
-    impl->presentation.draw(
-            graphics,
-            controls,
-            (float) effective.red,
-            (float) effective.blue,
-            impl->viewAxis,
-            impl->redLinked,
-            impl->blueLinked,
-            (float) effective.time, impl->yellowLinked, widget.morphPreviewVertices());
-    if (impl->hoveredLink >= 0) {
-        const int axis = impl->hoveredLink;
-        paintMorphAxisLock(graphics, impl->presentation.linkBounds(controls, axis),
-                colourForMorphDimension(static_cast<MorphDimension>(axis)),
-                impl->linked(axis), true);
+    const MorphControlLayout layout(controls, dimensions.axisCount());
+    const auto axes = impl->presentation.axes(effective, impl->viewAxis,
+            impl->yellowLinked, impl->redLinked, impl->blueLinked);
+    const auto guides = delegate != nullptr
+            ? delegate->envelopeGuideLabels(widget.selectedEnvelopeGuideCubeIndex())
+            : std::array<String, 6> {};
+    const auto selection = widget.envelopeVertexPosition();
+    TrimeshSidePanelRenderer::drawSidePanel(graphics, layout, axes, widget.morphPreviewVertices(),
+            widget.selectedVertexParameters(), guides,
+            impl->draggingParameter ? impl->parameterId : impl->feedbackProperty,
+            selection.index, selection.count);
+    for (int i = 0; i < 3; ++i) {
+        const auto link = layout.link(i);
+        if (!link.isEmpty()) {
+            const auto& axis = axes[(size_t) i];
+            paintMorphRailLink(graphics, link, axis.colour,
+                    axis.linked, impl->hoveredLink == i, false);
+        }
     }
-
     const String focusedAxis = focusedMorphAxis();
     if (focusedAxis.isNotEmpty()) {
         const int axis = focusedAxis == "yellow" ? 0 : focusedAxis == "red" ? 1 : 2;
-        paintMorphKeyboardFocus(
-                graphics,
-                impl->presentation.keyboardFocusBounds(controls, axis));
+        graphics.setColour(Colour(0xff8793a1).withAlpha(0.42f));
+        graphics.drawRoundedRectangle(layout.keyboardFocus(axis), 5.f, 1.f);
+        paintKeyboardFocusIndicator(graphics, layout.shortcutAnchor());
     }
-
-    const std::array<String, 6> guides = delegate != nullptr
-            ? delegate->envelopeGuideLabels(widget.selectedEnvelopeGuideCubeIndex())
-            : std::array<String, 6> {};
-    TrimeshSidePanelRenderer::drawVertexParameters(
-            graphics,
-            impl->presentation.vertexBounds(controls),
-            widget.selectedVertexParameters(),
-            guides,
-            EnvelopeMorphControls::vertexParameterHeightScale,
-            TrimeshSidePanelRenderer::GuideControls::Visible, 7,
-            impl->draggingParameter ? impl->parameterId : impl->feedbackProperty);
 
     if (impl->mode.purpose() == EnvelopePurpose::Pitch) {
         auto pitchLabels = editorPanelBounds().removeFromRight(48.f);
@@ -544,34 +522,24 @@ void EnvelopeEditorComponent::layoutEditor() {
         surface->setVisible(MeshDimensionality::dimensions(node).axisCount() > 0);
     }
     const auto controls = editorControlBounds();
-    const auto header = embeddedEditorHeaderLayout(getLocalBounds().toFloat(), true);
-    impl->dimensionLabel.setBounds(Rectangle<float>(92.f, 26.f)
-            .withPosition(header.title.getX() + 110.f, header.header.getCentreY() - 13.f).toNearestInt());
-    impl->dimensionSelector.setBounds(Rectangle<float>(188.f, 26.f)
-            .withPosition(header.title.getX() + 202.f, header.header.getCentreY() - 13.f).toNearestInt());
-    impl->mode.setBounds(Rectangle<float>(
-            EnvelopeToolbarMetrics::purposeSelectorWidth,
-            EnvelopeToolbarMetrics::purposeSelectorHeight)
-            .withCentre({
-                    header.enabled.getX()
-                            - CanvasChromeMetrics::embeddedEditorActionGap
-                            - EnvelopeToolbarMetrics::purposeSelectorWidth * 0.5f,
-                    header.header.getCentreY()
-            }).toNearestInt());
-    impl->purposeLabel.setBounds(
-            impl->mode.getX() - 68,
-            impl->mode.getY(),
-            60,
-            impl->mode.getHeight());
+    const auto header = MeshEditorLayout::headerLayout(getLocalBounds().toFloat());
+    const MorphControlLayout layout(controls, MeshDimensionality::dimensions(node).axisCount());
+    impl->dimensionSelector.setBounds(layout.dimensionsButton().toNearestInt());
+    impl->dimensionSelector.toFront(false);
+    const int centre = roundToInt(header.header.getCentreY());
+    const int left = getWidth() < 950 ? 112 : 222;
+    impl->purposeLabel.setBounds(left, centre - 12, 56, 24);
+    impl->mode.setBounds(impl->purposeLabel.getRight() + 12, centre - 12,
+            roundToInt(EnvelopeToolbarMetrics::purposeSelectorWidth),
+            roundToInt(EnvelopeToolbarMetrics::purposeSelectorHeight));
 
-    impl->timeLabel.setVisible(false);
     const auto dimensions = MeshDimensionality::dimensions(node);
     for (int axis = 0; axis < 3; ++axis) {
         auto& control = impl->morph(axis);
         const bool active = dimensions.active(MorphDimensions::axes[(size_t) axis]);
         control.label.setVisible(false);
         control.slider.setVisible(active);
-        control.setBounds(impl->presentation.morphSliderBounds(controls, axis).toNearestInt(), 42, 0);
+        control.slider.setBounds(impl->presentation.morphSliderBounds(controls, axis).toNearestInt());
     }
 
     auto markerGroup = impl->presentation.markerGroupBounds(panelBoundsForAutomation()).toNearestInt();
@@ -652,6 +620,10 @@ void EnvelopeEditorComponent::applyEditorStateToWidget() {
 
 bool EnvelopeEditorComponent::editorInteractionIsSessionOnly(Point<float> position) const {
     const auto controls = editorControlBounds();
+    const MorphControlLayout layout(controls, impl->presentation.getDimensionCount());
+    if (layout.vertexStep(-1).contains(position) || layout.vertexStep(1).contains(position)) {
+        return true;
+    }
     for (int axis = 0; axis < 3; ++axis) {
         if (impl->presentation.axisBounds(controls, axis).contains(position)
                 || (impl->presentation.linkBounds(controls, axis).contains(position))) {
@@ -711,6 +683,13 @@ std::vector<NodeParameter> EnvelopeEditorComponent::editorControls() const {
 
 void EnvelopeEditorComponent::appendEditorAutomation(DynamicObject& state) const {
     const auto controls = editorControlBounds();
+    const MorphControlLayout layout(controls, impl->presentation.getDimensionCount());
+    const auto selection = widget.envelopeVertexPosition();
+    state.setProperty("vertexIndex", selection.index);
+    state.setProperty("vertexCount", selection.count);
+    state.setProperty("previousVertexBounds", editorBoundsToVar(layout.vertexStep(-1)));
+    state.setProperty("nextVertexBounds", editorBoundsToVar(layout.vertexStep(1)));
+    state.setProperty("morphRulerBounds", editorBoundsToVar(EnvelopeMorphSurfacePreview::rulerBounds(morphSurfaceBounds())));
     const Rectangle<float> redFocus = impl->presentation.keyboardFocusBounds(controls, 1);
     const Rectangle<float> blueFocus = impl->presentation.keyboardFocusBounds(controls, 2);
     state.setProperty("dimensionCount", impl->presentation.getDimensionCount());
@@ -752,10 +731,10 @@ void EnvelopeEditorComponent::appendEditorAutomation(DynamicObject& state) const
     state.setProperty("focusedMorphAxis", focusedMorphAxis());
     state.setProperty(
             "redMorphKeyboardIconBounds",
-            editorBoundsToVar(keyboardFocusIndicatorBounds(redFocus)));
+            editorBoundsToVar(keyboardFocusIndicatorBounds(layout.shortcutAnchor())));
     state.setProperty(
             "blueMorphKeyboardIconBounds",
-            editorBoundsToVar(keyboardFocusIndicatorBounds(blueFocus)));
+            editorBoundsToVar(keyboardFocusIndicatorBounds(layout.shortcutAnchor())));
     state.setProperty(
             "redMorphKeyboardFocusBounds",
             editorBoundsToVar(redFocus));
@@ -784,6 +763,10 @@ void EnvelopeEditorComponent::appendEditorAutomation(DynamicObject& state) const
     state.setProperty(
             "axisGroupLabelBounds",
             editorBoundsToVar(impl->presentation.axisGroupLabelBounds(controls)));
+    const int firstAxis = impl->presentation.getDimensionCount() == 2 ? 1 : 0;
+    const auto link = layout.link(firstAxis);
+    state.setProperty("linkGroupLabelBounds", editorBoundsToVar(
+            TrimeshSidePanelRenderer::morphColumnHeaderBounds(link, layout.row(firstAxis))));
     state.setProperty("yellowLinkBounds", editorBoundsToVar(impl->presentation.linkBounds(controls, 0)));
     state.setProperty("morphInputBounds", editorBoundsToVar(impl->presentation.morphInputBounds(controls)));
     state.setProperty(
@@ -927,7 +910,7 @@ void EnvelopeEditorComponent::appendEditorAutomation(DynamicObject& state) const
         rail->setProperty("id", parameters[static_cast<size_t>(index)].id);
         rail->setProperty("enabled", parameters[(size_t) index].enabled);
         rail->setProperty("bounds", editorBoundsToVar(
-                TrimeshSidePanelRenderer::vertexParameterRailBounds(row)));
+                MorphControlLayout::vertexRail(row)));
         const bool guides = TrimeshSidePanelRenderer::showsGuideControlsForParameter(parameters[(size_t) index].id);
         rail->setProperty("guideBounds", editorBoundsToVar(guides
                 ? TrimeshSidePanelRenderer::vertexParameterGuideBounds(row) : Rectangle<float>()));
@@ -941,6 +924,11 @@ void EnvelopeEditorComponent::appendEditorAutomation(DynamicObject& state) const
 
 bool EnvelopeEditorComponent::editorMouseMove(Point<float> position) {
     const auto controls = editorControlBounds();
+    if (EnvelopeMorphSurfacePreview::rulerBounds(morphSurfaceBounds()).contains(position)) {
+        setMouseCursor(MouseCursor::UpDownResizeCursor);
+        return true;
+    }
+    const MorphControlLayout layout(controls, impl->presentation.getDimensionCount());
     const bool cube = impl->presentation.getDimensionCount() == 3;
     const MorphSpaceLayout space(impl->presentation.planeBounds(controls), MorphDimensions(3));
     bool interactive = cube ? space.cubeFaceAt(position) >= 0
@@ -949,7 +937,8 @@ bool EnvelopeEditorComponent::editorMouseMove(Point<float> position) {
         interactive = interactive || impl->presentation.axisBounds(controls, axis).contains(position);
     }
 
-    interactive = updatePropertyFeedback(position) || interactive;
+    interactive = updatePropertyFeedback(position) || interactive
+            || layout.vertexStep(-1).contains(position) || layout.vertexStep(1).contains(position);
     setMouseCursor(interactive ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
     return interactive;
 }
@@ -976,8 +965,7 @@ bool EnvelopeEditorComponent::updatePropertyFeedback(Point<float> position) {
         }
         const bool guides = TrimeshSidePanelRenderer::showsGuideControlsForParameter(parameter.id);
         const auto row = impl->presentation.vertexParameterRowBounds(controls, parameter.id);
-        const auto rail = TrimeshSidePanelRenderer::vertexParameterRailBounds(
-                row);
+        const auto rail = MorphControlLayout::vertexRail(row);
         if (row.contains(position)) {
             feedback = guides && TrimeshSidePanelRenderer::vertexParameterGuideGainBounds(row).contains(position)
                     ? "guideGain." + parameter.id.fromLastOccurrenceOf(".", false, false) : parameter.id;
@@ -998,11 +986,28 @@ bool EnvelopeEditorComponent::updatePropertyFeedback(Point<float> position) {
 
 bool EnvelopeEditorComponent::editorMouseDown(Point<float> position) {
     impl->draggingMorph = false;
+    impl->draggingRuler = false;
     impl->cubeFace = -1;
     impl->draggingParameter = false;
     impl->parameterId.clear();
     const auto controls = editorControlBounds();
 
+    const MorphControlLayout layout(controls, impl->presentation.getDimensionCount());
+    for (int direction : { -1, 1 }) {
+        if (layout.vertexStep(direction).contains(position)) {
+            const auto selection = widget.envelopeVertexPosition();
+            widget.selectEnvelopeVertex(selection.index + direction);
+            syncInteractionControls();
+            requestRepaint();
+            return true;
+        }
+    }
+    impl->draggingRuler = EnvelopeMorphSurfacePreview::rulerBounds(morphSurfaceBounds()).contains(position);
+    if (impl->draggingRuler) {
+        beginMorphGesture();
+        impl->draggingMorph = true;
+        return dragMorph(position);
+    }
     if (handleAxisMouseDown(position, controls)) {
         return true;
     }
@@ -1085,8 +1090,7 @@ bool EnvelopeEditorComponent::handleVertexParameterMouseDown(
             impl->guideGainDragStartValue = parameter.guideGain;
             return true;
         }
-        const auto rail = TrimeshSidePanelRenderer::vertexParameterRailBounds(
-                row);
+        const auto rail = MorphControlLayout::vertexRail(row);
         if (!parameter.guideOnly && rail.expanded(5.f, 8.f).contains(position)) {
             impl->parameterId = parameter.id;
             impl->draggingParameter = true;
@@ -1112,6 +1116,13 @@ bool EnvelopeEditorComponent::editorMouseDrag(Point<float> position) {
 }
 
 bool EnvelopeEditorComponent::dragMorph(Point<float> position) {
+    if (impl->draggingRuler) {
+        const float value = widget.envelopeMorphValueAtY(position.y - morphSurfaceBounds().getY());
+        if (setLocalMorphValue(impl->viewAxis, value)) {
+            publishCurrentState();
+        }
+        return true;
+    }
     if (impl->cubeFace >= 0) {
         const MorphSpaceLayout space(impl->presentation.planeBounds(editorControlBounds()), MorphDimensions(3));
         const auto next = space.dragCubeFace(impl->cubeFace,
@@ -1165,8 +1176,7 @@ bool EnvelopeEditorComponent::dragVertexParameter(Point<float> position) {
             }
             return true;
         }
-        const auto rail = TrimeshSidePanelRenderer::vertexParameterRailBounds(
-                row);
+        const auto rail = MorphControlLayout::vertexRail(row);
         const float value = jlimit(0.f, 1.f, (position.x - rail.getX()) / rail.getWidth());
         if (parameters[static_cast<size_t>(index)].value != value
                 && widget.setSelectedVertexParameter(impl->parameterId, value)) {
@@ -1180,6 +1190,7 @@ bool EnvelopeEditorComponent::dragVertexParameter(Point<float> position) {
 void EnvelopeEditorComponent::editorMouseUp() {
     impl->morphDragAuthored.reset();
     impl->draggingMorph = false;
+    impl->draggingRuler = false;
     impl->cubeFace = -1;
     impl->draggingParameter = false;
     impl->parameterId.clear();

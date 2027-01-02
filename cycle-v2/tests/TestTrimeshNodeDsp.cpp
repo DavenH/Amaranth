@@ -1384,7 +1384,7 @@ TEST_CASE("Trimesh Guide dropdowns sit between slider bodies and gain knobs",
         "[cycle-v2][nodes][trimesh][geometry][guide]") {
     const Rectangle<float> row { 20.f, 40.f, 280.f, 29.f };
     const Rectangle<float> rail =
-            TrimeshSidePanelRenderer::vertexParameterRailBounds(row);
+            TrimeshLayout::vertexRail(row);
     const Rectangle<float> guide =
             TrimeshSidePanelRenderer::vertexParameterGuideBounds(row);
 
@@ -1398,7 +1398,7 @@ TEST_CASE("Trimesh guide gain knobs are distinct controls after Guide targets",
         "[cycle-v2][nodes][trimesh][geometry][guide][gain]") {
     const Rectangle<float> row { 20.f, 40.f, 280.f, 29.f };
     const Rectangle<float> rail =
-            TrimeshSidePanelRenderer::vertexParameterRailBounds(row);
+            TrimeshLayout::vertexRail(row);
     const Rectangle<float> gain =
             TrimeshSidePanelRenderer::vertexParameterGuideGainBounds(row);
     const Rectangle<float> guide =

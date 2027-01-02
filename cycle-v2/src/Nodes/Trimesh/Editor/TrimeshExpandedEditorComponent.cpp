@@ -6,6 +6,7 @@
 #include "Graph/MeshDimensionality.h"
 #include "Graph/NodeParameterMap.h"
 #include "UI/Editors/MeshDimensionOptions.h"
+#include "UI/Editors/MeshEditorLayout.h"
 #include "Nodes/Trimesh/Model/TrimeshMorphValue.h"
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/EditorChromeLayout.h"
@@ -17,16 +18,6 @@ namespace {
 
 const Colour kText { 0xffe2e8ef };
 using SelectorStyle = PropertySegmentedSelector::Style;
-
-EmbeddedEditorHeaderLayout headerLayoutFor(Rectangle<float> panel) {
-    auto layout = embeddedEditorHeaderLayout(panel, true);
-    const float y = panel.getY() + TrimeshLayout::headerHeight * 0.5f;
-    layout.header.setHeight(TrimeshLayout::headerHeight);
-    layout.title.setY(y - layout.title.getHeight() * 0.5f);
-    layout.close.setY(y - layout.close.getHeight() * 0.5f);
-    layout.enabled.setY(y - layout.enabled.getHeight() * 0.5f);
-    return layout;
-}
 
 String layerTitle(const Node& node) {
     const auto id = node.id;
@@ -225,7 +216,7 @@ void TrimeshExpandedEditorComponent::paint(Graphics& g) {
     g.fillRoundedRectangle(panel, CanvasChromeMetrics::panelCornerRadius);
     g.restoreState();
 
-    const auto headerLayout = headerLayoutFor(panel);
+    const auto headerLayout = MeshEditorLayout::headerLayout(panel);
     const Rectangle<float> header = headerLayout.header;
     g.setColour(Colour(0xff202833));
     g.fillRoundedRectangle(header, CanvasChromeMetrics::panelCornerRadius);
@@ -275,7 +266,7 @@ void TrimeshExpandedEditorComponent::paint(Graphics& g) {
 }
 
 void TrimeshExpandedEditorComponent::resized() {
-    enabled.setBounds(headerLayoutFor(getLocalBounds().toFloat()).enabled.toNearestInt());
+    enabled.setBounds(MeshEditorLayout::headerLayout(getLocalBounds().toFloat()).enabled.toNearestInt());
     updateSignalControls();
     updatePanelHosts();
     updateControlsHost();
@@ -548,7 +539,7 @@ void TrimeshExpandedEditorComponent::setTrimeshPanelCursor(
 }
 
 Rectangle<float> TrimeshExpandedEditorComponent::closeButtonBounds() const {
-    return headerLayoutFor(getLocalBounds().toFloat()).close;
+    return MeshEditorLayout::headerLayout(getLocalBounds().toFloat()).close;
 }
 
 Rectangle<float> TrimeshExpandedEditorComponent::contentBounds() const {

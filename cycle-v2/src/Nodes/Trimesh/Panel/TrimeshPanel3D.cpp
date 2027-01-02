@@ -22,7 +22,7 @@ TrimeshPanel3D::TrimeshPanel3D(SingletonRepo* repo, Panel3D::DataRetriever& sour
     volumeTrans = 0.f;
     guideCurveApplicable = true;
     speedApplicable = false;
-    setInterceptPointScale(MeshEditorPresentation::trimeshPointScale);
+    setInterceptPointScale(MeshEditorPresentation::meshEditorPointScale);
 }
 
 void TrimeshPanel3D::panelResized() {

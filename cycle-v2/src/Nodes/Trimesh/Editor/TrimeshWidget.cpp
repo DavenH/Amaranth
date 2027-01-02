@@ -1,6 +1,7 @@
 #include "Nodes/Trimesh/Editor/TrimeshWidget.h"
 
 #include "Graph/NodeParameterMap.h"
+#include "UI/Editors/MeshEditorLayout.h"
 #include "Graph/MeshDimensionality.h"
 #include "Nodes/Trimesh/Rendering/OutputScaleControlRenderer.h"
 #include "Nodes/Trimesh/Editor/TrimeshGuideAttachmentTarget.h"
@@ -281,7 +282,7 @@ void TrimeshWidget::paintExpanded(Graphics& g, const Node& node, Rectangle<float
             parameters.floatValue(outputScaleParameterId(), 0.5f));
     const auto snapshot = bridge.getInteractor2D().rasterizerSnapshot();
     TrimeshSidePanelRenderer::drawSidePanel(g, layout, axes, model.getSelectedCubePreviewVertices(),
-            selectedParameters, guideAttachmentLabels, dimensions.axisCount(), propertyFeedback,
+            selectedParameters, guideAttachmentLabels, propertyFeedback,
             selectedIntercept(), (int) snapshot.intercepts().size());
 }
 
@@ -791,9 +792,7 @@ Rectangle<float> TrimeshWidget::waveshapeContentBounds(Rectangle<float> content,
 }
 
 Rectangle<float> TrimeshWidget::staticEditorBounds(Rectangle<float> fullBounds) {
-    const auto content = TrimeshLayout::contentBounds(fullBounds);
-    return fullBounds.withHeight(fullBounds.getHeight() - content.getHeight()
-            + TrimeshLayout(content, 3).inspector.getHeight() + TrimeshLayout::inspectorHeader);
+    return MeshEditorLayout::staticEditorBounds(fullBounds);
 }
 
 Rectangle<float> TrimeshWidget::expandedGridPanelContentBounds(Rectangle<float> content, int dimensionCount) {

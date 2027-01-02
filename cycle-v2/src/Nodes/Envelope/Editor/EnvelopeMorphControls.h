@@ -1,7 +1,8 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "Nodes/Trimesh/Model/TrimeshNodeModel.h"
+#include "Nodes/Trimesh/Rendering/TrimeshSidePanelRenderer.h"
+#include <Obj/MorphPosition.h>
 
 namespace CycleV2 {
 
@@ -13,7 +14,6 @@ class EnvelopeMorphControls {
 public:
     void setDimensionCount(int count) { dimensionCount = count; }
     int getDimensionCount() const { return dimensionCount; }
-    static constexpr float vertexParameterHeightScale = 1.f;
 
     Rectangle<float> planeGroupLabelBounds(Rectangle<float> controls) const;
     Rectangle<float> planeBounds(Rectangle<float> controls) const;
@@ -33,17 +33,8 @@ public:
             Rectangle<float> controls,
             const juce::String& parameterId) const;
 
-    void draw(
-            Graphics& graphics,
-            Rectangle<float> controls,
-            float red,
-            float blue,
-            int viewAxis,
-            bool redLinked,
-            bool blueLinked,
-            float yellow = 0.f,
-            bool yellowLinked = true,
-            const std::vector<TrimeshCubePreviewVertex>& vertices = {}) const;
+    std::array<TrimeshSidePanelRenderer::AxisState, 3> axes(
+            const MorphPosition& morph, int viewAxis, bool yellowLinked, bool redLinked, bool blueLinked) const;
 
 private:
     int dimensionCount { 2 };

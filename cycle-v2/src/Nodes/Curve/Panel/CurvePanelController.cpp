@@ -701,6 +701,16 @@ public:
         envelopePanel().setEnvelopeLogarithmic(logarithmic);
     }
 
+    EnvelopeVertexPosition envelopeVertexPosition() override {
+        return envelopePanel().envelopeVertexPosition();
+    }
+
+    void selectEnvelopeVertex(int index) override {
+        envelopePanel().selectEnvelopeVertex(index);
+    }
+
+    float morphValueAtY(float y) override { return morphSurface.valueAtY(y); }
+
     Component* morphSurfaceComponent() override { return morphSurface.component(); }
 
     void prepareMorphSurface(int axis, const MorphPosition& morph) override {

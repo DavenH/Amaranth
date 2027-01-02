@@ -1,5 +1,6 @@
 #include "UI/EnvelopePurposeSelector.h"
 
+#include <UI/HeadingFont.h>
 #include "UI/Editors/PropertyControls.h"
 
 namespace CycleV2 {
@@ -41,7 +42,7 @@ public:
         }
         graphics.setColour(Colours::white.withAlpha(
                 selected ? 1.f : highlighted ? 0.94f : 0.62f));
-        graphics.setFont(12.f);
+        graphics.setFont(Amaranth::headingFont(14.f));
         graphics.drawText(
                 envelopePurposeLabel(purposeValue),
                 labelBounds(),

@@ -1,5 +1,23 @@
 # UI bug notes
 
+## Cycle 2 mesh editor checks
+
+2027-01-02, standalone debug, Baroque Flute. In the Trimesh playhead
+fixture, waiting for idle after stepping from vertex 56 to 68 intermittently
+reported hover index 1 or 2 instead of 4. Selection stayed on vertex 68.
+Removing the idle wait also reproduced a mismatch stepping back from 68
+to 56. The selected vertex was correct in both directions. The fixture
+now sets the window to 1400 × 900, which passed three consecutive runs.
+
+The baseline and updated test binaries both fail the demo graph Trimesh
+Guide assignment checks at TestGraphEditor.cpp lines 517 and 727 for
+waveMesh component 2, amp.
+
+During the Envelope ruler change, a stale viewport assertion stopped the
+surface test before mesh cleanup. JUCE reported eight VertCube instances
+at shutdown. Correcting the viewport expectation for the 20 px ruler
+restored normal cleanup.
+
 ## Cycle 2 invisible FFT mode targets
 
 2027-01-02, standalone debug, Baroque Flute and default graph, 1400 × 900.

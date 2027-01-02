@@ -405,7 +405,10 @@ public:
             const Node& node,
             Rectangle<float> panel,
             const DynamicObject& curveEditorState) {
-        const std::array<std::pair<const char*, const char*>, 10> actions {{
+        const std::array<std::pair<const char*, const char*>, 13> actions {{
+            { "morphRuler", "morphRulerBounds" },
+            { "previousVertex", "previousVertexBounds" },
+            { "nextVertex", "nextVertexBounds" },
             { "loop", "loopBounds" },
             { "sustain", "sustainBounds" },
             { "yellowLink", "yellowLinkBounds" },

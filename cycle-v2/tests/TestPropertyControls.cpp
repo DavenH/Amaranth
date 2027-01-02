@@ -78,7 +78,7 @@ TEST_CASE("Keyboard focus presentation scopes a morph tuple before its icon",
             KeyPress(KeyPress::downKey, shift, 0)).has_value());
 }
 
-TEST_CASE("Envelope morph focus stays with the slider and Axis selector after relocating locks",
+TEST_CASE("Envelope morph focus groups the axis, slider and linked ends without covering the shortcut",
         "[cycle-v2][ui][property-controls][keyboard][geometry]") {
     const EnvelopeMorphControls controls;
     const Rectangle<float> area { 0.f, 0.f, 900.f, 310.f };
@@ -89,51 +89,39 @@ TEST_CASE("Envelope morph focus stays with the slider and Axis selector after re
         const Rectangle<float> axisButton = controls.axisBounds(area, axis);
         const Rectangle<float> link = controls.linkBounds(area, axis);
         const Rectangle<float> focus = controls.keyboardFocusBounds(area, axis);
-        const Rectangle<float> icon = keyboardFocusIndicatorBounds(focus);
+        const auto icon = keyboardFocusIndicatorBounds(MorphControlLayout(area, 2).shortcutAnchor());
 
-        REQUIRE(slider.getRight() < axisButton.getX());
+        REQUIRE(axisButton.getRight() < slider.getX());
+        REQUIRE(slider.getRight() < link.getX());
         REQUIRE(focus.contains(axisButton));
-        REQUIRE_FALSE(focus.intersects(link));
-        REQUIRE(focus.getHeight() == Catch::Approx(
-                row.getHeight() - 2.f));
-        REQUIRE(icon.getX() > axisButton.getRight());
-        REQUIRE(icon.getRight() <= row.getRight());
+        REQUIRE(focus.contains(slider));
+        REQUIRE(focus.contains(link.getCentre()));
+        REQUIRE(focus.getHeight() == Catch::Approx(row.getHeight() - 2.f));
+        REQUIRE(icon.getBottom() < row.getY());
     }
-
-    const Rectangle<float> redFocus = controls.keyboardFocusBounds(area, 1);
-    const Rectangle<float> blueFocus = controls.keyboardFocusBounds(area, 2);
-    REQUIRE(blueFocus.getY() - redFocus.getBottom() == Catch::Approx(
-            PropertyControlMetrics::rowGap + 2.f));
+    REQUIRE_FALSE(controls.keyboardFocusBounds(area, 1).intersects(controls.keyboardFocusBounds(area, 2)));
 }
 
-TEST_CASE("Morph pole locks stay outside uninterrupted rails in every dimensional view",
+TEST_CASE("Morph links sit at the end of active rows in both mesh editors",
         "[cycle-v2][ui][property-controls][morph][axis-lock]") {
     for (const auto plane : { MorphDimensions::Plane::YellowRed, MorphDimensions::Plane::RedBlue }) {
-        for (const float size : { 170.f, 190.f, 210.f, 230.f }) {
-            const Rectangle<float> diagram(35.f, 60.f, size, size);
+        for (const float width : { 780.f, 1100.f }) {
             for (int count = 0; count <= 3; ++count) {
-                const MorphDimensions dimensions(count, plane);
-                const MorphSpaceLayout space(diagram, dimensions);
+                const MorphControlLayout layout({ 0.f, 0.f, MorphControlLayout::width(width, count), 340.f }, count, plane);
+                const MorphSpaceLayout space(layout.diagram(), layout.dimensions);
                 for (int axis = 0; axis < 3; ++axis) {
-                    const auto target = space.locks[(size_t) axis];
-                    if (!dimensions.active(MorphDimensions::axes[(size_t) axis])) {
+                    const auto target = layout.link(axis);
+                    if (!layout.dimensions.active(MorphDimensions::axes[(size_t) axis])) {
                         REQUIRE(target.isEmpty());
                         continue;
                     }
-                    INFO("size=" << size << " dimensions=" << count << " axis=" << axis);
-                    REQUIRE(diagram.contains(target));
-                    REQUIRE(diagram.contains(space.labels[(size_t) axis]));
-                    REQUIRE(target.getWidth() == Catch::Approx(28.f));
-                    REQUIRE(target.getHeight() == Catch::Approx(28.f));
-                    REQUIRE(target.contains(MorphSpaceLayout::lockBadge(target)));
-                    for (int other = 0; other < 3; ++other) {
-                        if (dimensions.active(MorphDimensions::axes[(size_t) other])) {
-                            REQUIRE_FALSE(target.intersects(space.rails[(size_t) other]));
-                            if (axis != other) {
-                                REQUIRE_FALSE(target.intersects(space.locks[(size_t) other]));
-                            }
-                        }
-                    }
+                    REQUIRE(layout.row(axis).contains(target));
+                    REQUIRE(layout.diagram().contains(space.labels[(size_t) axis]));
+                    REQUIRE(target.getWidth() >= 28.f);
+                    REQUIRE(target.getHeight() >= 28.f);
+                    REQUIRE(layout.axisButton(axis).getRight() < layout.rail(axis).getX());
+                    REQUIRE(layout.rail(axis).getRight() < target.getX());
+                    REQUIRE_FALSE(target.intersects(space.inputBounds()));
                 }
             }
         }

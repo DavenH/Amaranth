@@ -81,6 +81,9 @@ class EnvelopeCurvePanelController {
 public:
     virtual ~EnvelopeCurvePanelController() = default;
     virtual int selectedGuideCubeIndex() = 0;
+    virtual EnvelopeVertexPosition envelopeVertexPosition() = 0;
+    virtual void selectEnvelopeVertex(int index) = 0;
+    virtual float morphValueAtY(float y) = 0;
     virtual void setBipolar(bool bipolar) = 0;
     virtual void setLogarithmic(bool logarithmic) = 0;
     virtual void setAxisLinks(bool redLinked, bool blueLinked) = 0;

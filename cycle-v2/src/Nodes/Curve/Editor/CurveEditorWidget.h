@@ -79,6 +79,9 @@ public:
     std::vector<TrimeshCubePreviewVertex> morphPreviewVertices() const;
     bool setSelectedVertexParameter(const String& parameterId, float normalizedValue);
     int selectedEnvelopeGuideCubeIndex();
+    EnvelopeVertexPosition envelopeVertexPosition();
+    void selectEnvelopeVertex(int index);
+    float envelopeMorphValueAtY(float y);
     bool hasSingleSelectedEnvelopeVertex();
     bool selectedEnvelopeMarkerState(bool loopMarker) const;
     void toggleSelectedEnvelopeMarker(bool loopMarker);

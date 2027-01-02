@@ -90,7 +90,7 @@ public:
 
         colorA = Color(0.92f, 0.93f, 0.96f, 0.92f);
         colorB = Color(0.92f, 0.93f, 0.96f, 0.92f);
-        setInterceptPointScale(MeshEditorPresentation::interceptPointScale);
+        setInterceptPointScale(MeshEditorPresentation::meshEditorPointScale);
 
         envRasterizer.setDims(dims);
         envRasterizer.setMesh(&envelopeMesh);
@@ -136,6 +136,8 @@ public:
         pendingSelection = nullptr;
         state.currentVertex = nullptr;
         state.currentCube = nullptr;
+        state.currentIcpt = -1;
+        state.currentFreeVert = -1;
         state.selectedFrame.clear();
         getSelected().clear();
         resetFinalSelection();
@@ -160,6 +162,42 @@ public:
         const auto found = std::find(cubes.begin(), cubes.end(), cube);
         return found != cubes.end() ? (int) std::distance(cubes.begin(), found) : -1;
     }
+
+    EnvelopeVertexPosition envelopeVertexPosition() override {
+        const auto* selected = selectedEnvelopeCubeForModel();
+        const auto snapshot = envRasterizer.snapshotView();
+        EnvelopeVertexPosition position;
+        for (const auto& point : snapshot.intercepts()) {
+            if (point.cube != nullptr) {
+                if (point.cube == selected) {
+                    position.index = position.count;
+                }
+                ++position.count;
+            }
+        }
+        return position;
+    }
+
+    void selectEnvelopeVertex(int index) override {
+        const ScopedLock lock(vertexLock);
+        const auto snapshot = envRasterizer.snapshotView();
+        const auto& points = snapshot.intercepts();
+        for (int i = 0; i < (int) points.size(); ++i) {
+            const auto& point = points[(size_t) i];
+            if (point.cube == nullptr || index-- != 0) {
+                continue;
+            }
+            auto* vertex = findLinesClosestVertex(point.cube, { point.x, point.y }, envelopeMorphPosition());
+            if (vertex != nullptr) {
+                clearInteractionState();
+                state.currentIcpt = i;
+                selectCorner(point.cube, vertex);
+                Panel2D::repaint();
+            }
+            return;
+        }
+    }
+
     void setEnvelopeGuideProvider(GuideCurveProvider* provider) override {
         environment.getRepo().setGuideCurveProvider(provider);
         envRasterizer.setGuideCurveProvider(provider);
@@ -174,9 +212,13 @@ public:
             pendingSelection = cube;
             return;
         }
+        selectCorner(cube, cube->getVertex(0));
+    }
+
+    void selectCorner(VertCube* cube, Vertex* vertex) {
         state.currentCube = cube;
-        state.currentVertex = cube->getVertex(0);
-        getSelected().push_back(state.currentVertex);
+        state.currentVertex = vertex;
+        getSelected().push_back(vertex);
         updateSelectionFrames();
     }
 
@@ -445,6 +487,7 @@ public:
         selectionBounds->setProperty("height", selection.getHeight());
         root->setProperty("selectionBox", selectionBounds);
         root->setProperty("hasCurrentCube", state.currentCube != nullptr);
+        root->setProperty("highlightedInterceptIndex", state.currentIcpt);
         root->setProperty("bipolar", isCurveBipolar());
         root->setProperty("releaseEnabled", envelopeReleaseEnabled);
         root->setProperty("fillBaseline", envelopeFillBaseline());

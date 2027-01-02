@@ -20,6 +20,8 @@ public:
     ~EnvelopeMorphSurfacePreview();
 
     juce::Component* component();
+    static juce::Rectangle<float> rulerBounds(juce::Rectangle<float> surface);
+    float valueAtY(float y);
     void prepare(Mesh& mesh, GuideCurveSnapshotProvider* guides, uint64_t revision,
             const MorphPosition& morph, int axis, int dimensions, bool gestureActive,
             juce::Range<float> timeRange = { 0.f, 1.f });

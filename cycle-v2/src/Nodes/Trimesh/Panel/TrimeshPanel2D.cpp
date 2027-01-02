@@ -21,7 +21,7 @@ TrimeshPanel2D::TrimeshPanel2D(SingletonRepo* repo, TrimeshPanelDataSource& sour
     guideCurveApplicable = true;
     speedApplicable = false;
     backgroundTimeRelevant = false;
-    setInterceptPointScale(MeshEditorPresentation::trimeshPointScale);
+    setInterceptPointScale(MeshEditorPresentation::meshEditorPointScale);
     applyRenderProfile();
 }
 

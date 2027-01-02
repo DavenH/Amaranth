@@ -66,33 +66,33 @@ the existing two-dimensional envelope presentation and interaction language,
 including its curve geometry, selection, controls, and undo. A new miniature
 curve editor inside every comparison card would be a second interaction system.
 
-Both mesh editor families use the same body composition: morph surface above
-left, morph controls and vertex properties above right, and a full-width editable
-curve below. Static compacts to a curve beside the inspector. Envelope Scaling, Zoom and marker pairs
-overlay the curve's top-right corner using the shared IR Modeller button chrome,
-with markers at the right and no footer row. Use IR’s shared 24 px overlay
-button size, 4 px within-pair gap and matching glyph insets. Separate the three
-pairs by 16 px so their distinct purposes remain visible. Reserve useful
-preview scale before decorative space; selected morph corners use small solid
-accents rather than large rings.
+Trimesh and Envelope share a header, a morph surface at upper left, Morph
+tools in the middle and a vertex inspector on the right. The full-width
+editable curve sits below. Static mode retains the dimension switch above
+the inspector beside the curve. Use Avenir Next Demi Bold for headings and
+selectors. Keep Trimesh output gain or spectral range in the header. Envelope
+keeps its purpose selector there. Scaling, zoom and marker pairs belong at
+the top right of the envelope curve. Use 24 px buttons with the IR Modeller
+glyph insets, 4 px within each pair and 16 px between pairs. Put markers last.
 
-In mesh editors, put Component curve below the vertex coordinate/property rows.
-Depict a component as two intercepts with a wave-shaped segment between them;
-keep the Guide resource glyph in the attachment selector. The two concepts
-should remain recognizable together.
-Place output gain directly beneath the property stack, retaining that anchor
-across morph modes. Label Guide and Gain columns, keep disabled labels readable,
-and show exact property values during hover and adjustment.
+Place the dimension selector above the diagram. Each morph slider has a
+Y, R or B selector on the left and a rail link on the right. The two arrows
+show both ends moving together. A single arrow shows independent movement.
+Explain the relationship on hover. Keep the coloured scrub ruler aligned to
+the surface's primary morph axis, above Trimesh and to the right of Envelope.
+Playback diamonds continue to show individual voices.
+
+Keep the seven property slots stable. Show the vertex number and previous
+and next actions, then the morph coordinates and the other properties in
+separate groups. Keep disabled labels readable, show persistent readouts
+and align the Guide and Gain columns. Put Component curve last and depict
+two intercepts with a wave between them. Keep the Guide resource glyph in
+its attachment selector.
 
 All Cycle 2 sliders use a thin value track inside a contrasting near-black
 backing rail. Property, morph, vertex, output and MIDI phrase sliders share the
-same painter; panel adapters supply accents and values. Keep the backing rail
+same painter. Panel adapters supply accents and values. Keep the backing rail
 visually distinct from the interactive target and preserve usable travel.
-
-Put opposite-pole editing locks beside the morph diagram's coloured axis bars,
-with short connectors and uninterrupted bars. Use open/closed silhouettes for
-independent/together editing in the cube, plane and line views. Explain the
-editing relationship on hover; keep the Axis selector with the slider row.
 
 ## Make visualizations truthful and comparable
 

@@ -1,6 +1,7 @@
 {
   "commands": [
     { "command": "openGraph", "path": "../../cycle-v2/content/presets/baroque-flute.cyclegraph" },
+    { "command": "resizeWindow", "width": 1400, "height": 900, "waitForIdle": true, "idleDelayMs": 200 },
     { "command": "openNodeEditor", "nodeId": "timeLayer1", "waitForIdle": true, "idleDelayMs": 350 },
     { "command": "selectVertex", "nodeId": "timeLayer1", "vertexIndex": 56 },
     { "command": "pointer", "event": "click", "targetId": "expanded:timeLayer1.trimeshVertexStep.next", "waitForIdle": true },

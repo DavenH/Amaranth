@@ -757,10 +757,9 @@ TEST_CASE("Mesh editors reserve usable vertex and morph slider travel before sur
     }
 
     for (const float width : { 760.f, 820.f }) {
-        const auto vertices = MorphControlLayout({ 0.f, 0.f, width, 320.f }, 3).vertices();
+        const MorphControlLayout layout({ 0.f, 0.f, width, 320.f }, 3);
         for (int slot = 0; slot < 7; ++slot) {
-            const auto row = TrimeshSidePanelRenderer::vertexParameterRowBounds(vertices, slot, 1.f, 7);
-            const float travel = TrimeshSidePanelRenderer::vertexParameterRailBounds(row).getWidth();
+            const float travel = MorphControlLayout::vertexRail(layout.vertexRow(slot)).getWidth();
             REQUIRE(travel >= PropertyControlMetrics::minimumUsableTrackWidth);
             REQUIRE(travel <= 220.f);
         }

@@ -3331,8 +3331,8 @@ TEST_CASE("Envelope purpose selector publishes bipolar pitch presentation",
     REQUIRE(enabled != nullptr);
     REQUIRE(enabled->getToggleState());
     REQUIRE(enabled->getTooltip() == "Enable or disable this Envelope layer");
-    REQUIRE(enabled->getBounds().toFloat() == embeddedEditorHeaderLayout(
-            editor->getLocalBounds().toFloat(), true).enabled);
+    REQUIRE(enabled->getBounds().toFloat() == MeshEditorLayout::headerLayout(
+            editor->getLocalBounds().toFloat()).enabled);
     REQUIRE(axisScaleSelector->getNumChildComponents() == 2);
     REQUIRE_FALSE(axisScaleSelector->isEnabled());
     REQUIRE_FALSE(axisScaleSelector->isVisible());
@@ -3358,10 +3358,10 @@ TEST_CASE("Envelope purpose selector publishes bipolar pitch presentation",
     for (const auto& option : *modeOptions.getArray()) {
         const auto optionBounds = rectangleProperty(option, "bounds");
         const auto labelBounds = rectangleProperty(option, "labelBounds");
-        REQUIRE(optionBounds.getWidth() == Catch::Approx(70.f));
-        REQUIRE(optionBounds.getHeight() == Catch::Approx(30.f));
-        REQUIRE(labelBounds.getWidth() == Catch::Approx(62.f));
-        REQUIRE(labelBounds.getHeight() == Catch::Approx(26.f));
+        REQUIRE(optionBounds.getWidth() == Catch::Approx(62.f));
+        REQUIRE(optionBounds.getHeight() == Catch::Approx(24.f));
+        REQUIRE(labelBounds.getWidth() == Catch::Approx(54.f));
+        REQUIRE(labelBounds.getHeight() == Catch::Approx(20.f));
         REQUIRE(labelBounds.getX() - optionBounds.getX() == Catch::Approx(4.f));
         REQUIRE(labelBounds.getY() - optionBounds.getY() == Catch::Approx(2.f));
     }
@@ -3416,14 +3416,16 @@ TEST_CASE("Envelope purpose selector publishes bipolar pitch presentation",
     const auto morphLabelBounds = rectangleProperty(state, "morphGroupLabelBounds");
     const auto axisGroupLabelBounds = rectangleProperty(state, "axisGroupLabelBounds");
     REQUIRE(axisGroupLabelBounds.getWidth() == Catch::Approx(24.f));
-    REQUIRE(axisGroupLabelBounds.getY() == Catch::Approx(morphLabelBounds.getY()));
-    REQUIRE_FALSE(state.hasProperty("linkGroupLabelBounds"));
+    const auto linkLabel = rectangleProperty(state, "linkGroupLabelBounds");
+    REQUIRE(axisGroupLabelBounds.getY() == Catch::Approx(linkLabel.getY()));
+    REQUIRE(axisGroupLabelBounds.getRight() < linkLabel.getX());
+    REQUIRE(morphLabelBounds.getY() < axisGroupLabelBounds.getY());
     const auto vertexParameterBounds = rectangleProperty(state, "vertexParameterBounds");
     REQUIRE(vertexParameterBounds.getHeight() >= 210.f);
     const auto planeLabelBounds = rectangleProperty(
             state, "morphPlaneGroupLabelBounds");
     const auto planeBounds = rectangleProperty(state, "morphPlaneBounds");
-    REQUIRE(planeBounds.contains(planeLabelBounds));
+    REQUIRE(planeBounds.getY() > planeLabelBounds.getBottom());
     const auto firstRail = rectangleProperty(parameterRails.getArray()->getReference(0), "bounds");
     const auto secondRail = rectangleProperty(parameterRails.getArray()->getReference(1), "bounds");
     const auto thirdRail = rectangleProperty(parameterRails.getArray()->getReference(2), "bounds");
@@ -5575,6 +5577,7 @@ TEST_CASE("Envelope uses the Trimesh composition and a full width editable curve
         GraphCommandDispatcher dispatcher(document);
         CurveEditorWidget widget(NodeKind::Envelope);
         auto editor = createCurveNodeEditor(NodeKind::Envelope, widget);
+        editor->setVisible(true);
         const auto* factory = NodeEditorFactoryRegistry::instance().find(NodeKind::Envelope);
         for (const int count : { 3, 2, 1, 0 }) {
             REQUIRE(dispatcher.setMeshDimensions("env", count).succeeded());
@@ -5583,8 +5586,7 @@ TEST_CASE("Envelope uses the Trimesh composition and a full width editable curve
             editor->setBounds(bounds.toNearestInt());
             editor->setNode(node);
             const var state = editor->automationState();
-            const auto content = editor->getLocalBounds().toFloat()
-                    .withTrimmedTop(CanvasChromeMetrics::embeddedEditorHeaderHeight).reduced(12.f, 10.f);
+            const auto content = MeshEditorLayout::contentBounds(editor->getLocalBounds().toFloat());
             const MeshEditorLayout layout(content, count);
             const auto curveBounds = rectangleProperty(state, "panelBounds");
             REQUIRE(rectangleProperty(state, "panelFrameBounds") == layout.curve());
@@ -5592,6 +5594,16 @@ TEST_CASE("Envelope uses the Trimesh composition and a full width editable curve
             REQUIRE(rectangleProperty(state, "controlBounds")
                     == layout.controls());
             REQUIRE(rectangleProperty(state, "morphSurfaceBounds") == layout.surface());
+            const MorphControlLayout controls(layout.controls(), count);
+            for (int axis = 0; axis < 3; ++axis) {
+                const auto rail = controls.rail(axis);
+                if (!rail.isEmpty()) {
+                    const auto* target = editor->getComponentAt(rail.getCentre().roundToInt());
+                    REQUIRE(target != nullptr);
+                    const String id = axis == 0 ? "yellow" : axis == 1 ? "red" : "blue";
+                    REQUIRE(target->getComponentID() == "envelopeEditor.morph." + id);
+                }
+            }
             const auto loop = rectangleProperty(state, "loopBounds");
             const auto sustain = rectangleProperty(state, "sustainBounds");
             REQUIRE(curveBounds.contains(loop));
@@ -5678,7 +5690,11 @@ TEST_CASE("Envelope surface coalesces gesture updates and restores authored scal
     const auto zoom = committed.getProperty("zoomControls", {});
     REQUIRE((bool) zoom.getProperty("horizontal", {}).getProperty("visible", false));
     REQUIRE((bool) zoom.getProperty("vertical", {}).getProperty("visible", false));
-    REQUIRE(rectangleProperty(zoom, "viewport") == Rectangle<float>(0.f, 0.f, 388.f, 292.f));
+    const auto ruler = EnvelopeMorphSurfacePreview::rulerBounds(component->getLocalBounds().toFloat());
+    REQUIRE(ruler.getWidth() == Catch::Approx(20.f));
+    REQUIRE(rectangleProperty(zoom, "viewport") == Rectangle<float>(0.f, 0.f, 368.f, 292.f));
+    REQUIRE(surface.valueAtY(ruler.getCentreY()) == Catch::Approx(0.5f).margin(0.01f));
+    REQUIRE(surface.valueAtY(ruler.getY()) > surface.valueAtY(ruler.getBottom()));
     mesh->destroy();
 }
 
