@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include "UI/PanelPlaybackOverlay.h"
 #include "Nodes/Envelope/Rendering/EnvelopeSectionColours.h"
 
@@ -77,20 +79,35 @@ void PanelPlaybackOverlay::draw(Panel& panel, int axis, bool envelope, bool surf
     }
     size_t count {};
     const auto cursors = lines(axis, envelope, surface, count);
-    renderer->setCurrentLineWidth(1.f);
-    renderer->setCurrentColour(0.85f, 0.88f, 0.92f, envelope && surface ? 0.4f : 0.8f);
     for (size_t index = 0; index < count; ++index) {
         const auto& line = cursors[index];
-        renderer->setCurrentColour(playbackCursorColour(line.released).withAlpha(
-                envelope && surface ? 0.4f : 0.85f));
         const float coordinate = line.horizontal ? panel.sy(line.position) : panel.sx(line.position);
         const float limit = (float) (line.horizontal ? panel.getHeight() : panel.getWidth());
-        if (coordinate >= 0.f && coordinate <= limit) {
-            renderer->drawLine(line.horizontal ? 0.f : coordinate,
-                    line.horizontal ? coordinate : 0.f,
-                    line.horizontal ? (float) panel.getWidth() : coordinate,
-                    line.horizontal ? coordinate : (float) panel.getHeight(), false);
+        if (coordinate < 0.f || coordinate > limit || limit < 1.f) {
+            continue;
         }
+        const auto colour = playbackCursorColour(line.released);
+        if (!surface) {
+            renderer->setCurrentLineWidth(1.f);
+            renderer->setCurrentColour(colour.withAlpha(0.85f));
+            renderer->drawLine(coordinate, 0.f, coordinate, (float) panel.getHeight(), false);
+            continue;
+        }
+
+        // Filled strips keep a solid centre even when GL scales thin lines for the display.
+        const float start = jmin(std::floor(coordinate), limit - 1.f);
+        const auto drawStrip = [&](float border, const Color& tint) {
+            renderer->setCurrentColour(tint);
+            const float low = start - border;
+            const float high = start + 1.f + border;
+            if (line.horizontal) {
+                renderer->fillRect(0.f, low, (float) panel.getWidth(), high, false);
+            } else {
+                renderer->fillRect(low, 0.f, high, (float) panel.getHeight(), false);
+            }
+        };
+        drawStrip(1.f, Color(0.04f, 0.06f, 0.09f, 0.76f));
+        drawStrip(0.f, colour.withAlpha(1.f));
     }
     if (surface) {
         const auto markers = dots(axis, envelope, count);

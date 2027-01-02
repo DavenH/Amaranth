@@ -12,8 +12,9 @@ constexpr float compactThreshold = 930.f;
 constexpr float columnGap = 10.f;
 constexpr float compactInspector = 352.f;
 constexpr float fullInspector = 364.f;
-constexpr float compactMorph = 212.f;
+constexpr float compactMorph = 224.f;
 constexpr float fullMorph = 234.f;
+constexpr float rowInset = 6.f;
 
 }
 
@@ -44,34 +45,36 @@ Rectangle<float> MorphControlLayout::dimensionsButton() const {
     if (dimensions.axisCount() == 0) {
         return morph.withTrimmedLeft(70.f).withHeight(26.f);
     }
-    return morph.reduced(6.f, 0.f).withTrimmedTop(29.f).withHeight(26.f);
+    return morph.reduced(10.f, 0.f).withTrimmedTop(inspectorHeader).withHeight(26.f);
 }
 
 Rectangle<float> MorphControlLayout::shortcutAnchor() const {
-    return morph.withHeight(26.f).withTrimmedRight(30.f);
+    return morph.withHeight(dimensions.axisCount() == 0 ? dimensionsButton().getHeight() : inspectorHeader)
+            .withTrimmedRight(30.f);
 }
 
 Rectangle<float> MorphControlLayout::diagram() const {
     if (dimensions.axisCount() == 0) {
         return {};
     }
-    const int rows = dimensions.twoDimensionalPlane() == MorphDimensions::Plane::RedBlue
-            && dimensions.axisCount() == 2 ? 2 : 3;
-    return morph.withTrimmedTop(38.f).withTrimmedBottom(stride * rows + 10.f);
+    const int firstAxis = dimensions.active(Vertex::Time) ? 0 : 1;
+    return morph.withTop(dimensionsButton().getBottom()).withBottom(row(firstAxis).getY() - 10.f);
 }
 
 Rectangle<float> MorphControlLayout::row(int axis) const {
     if (!isPositiveAndBelow(axis, 3) || !dimensions.active(MorphDimensions::axes[(size_t) axis])) {
         return {};
     }
-    return morph.withTop(morph.getBottom() - stride * (3 - axis)).withHeight(stride);
+    const auto rows = morph.reduced(rowInset);
+    return rows.withTop(rows.getBottom() - stride * (3 - axis)).withHeight(stride);
 }
 
 Rectangle<float> MorphControlLayout::rail(int axis) const {
-    if (row(axis).isEmpty()) {
+    const auto bounds = row(axis);
+    if (bounds.isEmpty()) {
         return {};
     }
-    return row(axis).reduced(36.f, 0.f).withSizeKeepingCentre(morph.getWidth() - 72.f, 7.f);
+    return bounds.withSizeKeepingCentre(bounds.getWidth() - 72.f, 7.f);
 }
 
 Rectangle<float> MorphControlLayout::axisButton(int axis) const {

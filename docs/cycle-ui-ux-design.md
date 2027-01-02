@@ -75,12 +75,14 @@ keeps its purpose selector there. Scaling, zoom and marker pairs belong at
 the top right of the envelope curve. Use 24 px buttons with the IR Modeller
 glyph insets, 4 px within each pair and 16 px between pairs. Put markers last.
 
+Give Morph and Vertex matching rounded panels and align their headings.
 Place the dimension selector above the diagram. Each morph slider has a
 Y, R or B selector on the left and a rail link on the right. The two arrows
 show both ends moving together. A single arrow shows independent movement.
 Explain the relationship on hover. Keep the coloured scrub ruler aligned to
 the surface's primary morph axis, above Trimesh and to the right of Envelope.
-Playback diamonds continue to show individual voices.
+Give the line across the surface a solid centre and dark edges so it stays
+visible over changing mesh colours. Playback diamonds show individual voices.
 
 Keep the seven property slots stable. Show the vertex number and previous
 and next actions, then the morph coordinates and the other properties in

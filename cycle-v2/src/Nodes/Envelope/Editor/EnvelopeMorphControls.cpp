@@ -17,7 +17,7 @@ constexpr float kOverlayGroupGap = 16.f;
 }
 
 Rectangle<float> EnvelopeMorphControls::planeGroupLabelBounds(Rectangle<float> controls) const {
-    return MorphControlLayout(controls, dimensionCount).morph.withHeight(26.f);
+    return MorphControlLayout(controls, dimensionCount).shortcutAnchor();
 }
 
 Rectangle<float> EnvelopeMorphControls::planeBounds(Rectangle<float> controls) const {

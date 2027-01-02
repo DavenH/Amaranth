@@ -20,10 +20,8 @@ MorphSpaceLayout::MorphSpaceLayout(Rectangle<float> diagram, MorphDimensions act
     if (diagram.isEmpty() || dimensions.axisCount() == 0) {
         return;
     }
-    const auto body = diagram.withTrimmedTop(22.f);
     if (dimensions.axisCount() == 3) {
-        surface = body.withTrimmedLeft(38.f).withTrimmedRight(14.f)
-                .withTrimmedBottom(24.f);
+        surface = diagram.reduced(26.f, 0.f).withTrimmedTop(16.f).withTrimmedBottom(20.f);
         std::array<Point<float>, 8> expanded;
         float left = std::numeric_limits<float>::max();
         float top = left;
@@ -49,8 +47,7 @@ MorphSpaceLayout::MorphSpaceLayout(Rectangle<float> diagram, MorphDimensions act
         labels[1] = Rectangle<float>(10.f, 12.f).withPosition(rails[1].getEnd() + Point<float>(-5.f, 2.f));
         labels[2] = Rectangle<float>(10.f, 12.f).withPosition(rails[2].getEnd() + Point<float>(-5.f, -14.f));
     } else {
-        surface = body.withTrimmedLeft(44.f).withTrimmedRight(20.f)
-                .withTrimmedTop(12.f).withTrimmedBottom(44.f);
+        surface = diagram.reduced(32.f, 0.f).withTrimmedTop(22.f).withTrimmedBottom(32.f);
         const float side = jmin(surface.getWidth(), surface.getHeight());
         surface = surface.withSizeKeepingCentre(side, side);
         if (dimensions.axisCount() == 1) {

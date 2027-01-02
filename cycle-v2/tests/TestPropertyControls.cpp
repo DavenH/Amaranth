@@ -109,12 +109,21 @@ TEST_CASE("Morph links sit at the end of active rows in both mesh editors",
             for (int count = 0; count <= 3; ++count) {
                 const MorphControlLayout layout({ 0.f, 0.f, MorphControlLayout::width(width, count), 340.f }, count, plane);
                 const MorphSpaceLayout space(layout.diagram(), layout.dimensions);
+                if (count > 0) {
+                    REQUIRE(layout.morph.getY() == layout.inspector.getY());
+                    REQUIRE(layout.morph.getBottom() == layout.inspector.getBottom());
+                    REQUIRE(layout.morph.contains(layout.dimensionsButton()));
+                    REQUIRE_FALSE(layout.dimensionsButton().intersects(layout.diagram()));
+                    REQUIRE_FALSE(layout.shortcutAnchor().intersects(layout.dimensionsButton()));
+                }
                 for (int axis = 0; axis < 3; ++axis) {
                     const auto target = layout.link(axis);
                     if (!layout.dimensions.active(MorphDimensions::axes[(size_t) axis])) {
                         REQUIRE(target.isEmpty());
                         continue;
                     }
+                    REQUIRE(layout.morph.reduced(4.f).contains(layout.row(axis)));
+                    REQUIRE_FALSE(layout.diagram().intersects(layout.row(axis)));
                     REQUIRE(layout.row(axis).contains(target));
                     REQUIRE(layout.diagram().contains(space.labels[(size_t) axis]));
                     REQUIRE(target.getWidth() >= 28.f);

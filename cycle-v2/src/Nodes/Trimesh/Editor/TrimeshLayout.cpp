@@ -41,7 +41,7 @@ std::vector<TrimeshExpandedHitRegion> TrimeshLayout::targets(const String& outpu
     }
     if (count > 0) {
         const MorphSpaceLayout space(diagram(), MorphDimensions::trimesh(count));
-        regions.push_back({ Kind::MorphSpace, count == 3 ? diagram().withTrimmedTop(20.f) : space.inputBounds(), {}, {} });
+        regions.push_back({ Kind::MorphSpace, count == 3 ? diagram() : space.inputBounds(), {}, {} });
         regions.push_back({ Kind::Playhead, ruler, "primary", {} });
     }
     const String axes[] { "yellow", "red", "blue" };

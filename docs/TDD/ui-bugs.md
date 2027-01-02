@@ -6,8 +6,9 @@
 fixture, waiting for idle after stepping from vertex 56 to 68 intermittently
 reported hover index 1 or 2 instead of 4. Selection stayed on vertex 68.
 Removing the idle wait also reproduced a mismatch stepping back from 68
-to 56. The selected vertex was correct in both directions. The fixture
-now sets the window to 1400 × 900, which passed three consecutive runs.
+to 56. The selected vertex was correct in both directions. At 1400 × 900, three runs
+passed, then two later runs reported hover index 3 instead of 4 at step 6.
+The subsequent playhead drag assertions passed.
 
 The baseline and updated test binaries both fail the demo graph Trimesh
 Guide assignment checks at TestGraphEditor.cpp lines 517 and 727 for

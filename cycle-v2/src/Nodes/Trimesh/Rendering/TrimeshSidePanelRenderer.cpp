@@ -206,14 +206,18 @@ void TrimeshSidePanelRenderer::drawRuler(Graphics& g, Rectangle<float> bounds, f
 
 namespace {
 
-void drawInspectorHeader(Graphics& g, const MorphControlLayout& layout, int selected, int count) {
-    const auto area = layout.inspector;
-    const auto header = area.withHeight(MorphControlLayout::inspectorHeader);
-    const auto row = layout.vertexRow(0);
+void drawControlGroup(Graphics& g, Rectangle<float> area) {
     g.setColour(Colour(0xff1d262f));
     g.fillRoundedRectangle(area, 6.f);
     g.setColour(Colour(0xff384450));
     g.drawRoundedRectangle(area.reduced(0.5f), 6.f, 1.f);
+}
+
+void drawInspectorHeader(Graphics& g, const MorphControlLayout& layout, int selected, int count) {
+    const auto header = layout.inspector.withHeight(MorphControlLayout::inspectorHeader);
+    const auto row = layout.vertexRow(0);
+    drawControlGroup(g, layout.inspector);
+    g.setColour(Colour(0xff384450));
     g.drawHorizontalLine(roundToInt(header.getBottom()), row.getX(), row.getRight());
     const float divider = (layout.vertexRow(2).getCentreY() + layout.vertexRow(3).getCentreY()) * 0.5f;
     g.drawHorizontalLine(roundToInt(divider), row.getX(), row.getRight());
@@ -267,11 +271,15 @@ void TrimeshSidePanelRenderer::drawSidePanel(
         const std::vector<TrimeshVertexParameter>& parameters,
         const std::array<String, 6>& guideAttachmentLabels,
         const String& feedbackParameter, int selected, int interceptCount) {
-    g.setColour(kText);
-    g.setFont(Amaranth::headingFont(15.f));
-    g.drawText("Morph", layout.morph.withHeight(26.f).withTrimmedLeft(7.f), Justification::centredLeft);
     const auto dimensions = layout.dimensions;
     const int dimensionCount = dimensions.axisCount();
+    if (dimensionCount > 0) {
+        drawControlGroup(g, layout.morph);
+    }
+    const auto heading = layout.shortcutAnchor().withTrimmedLeft(dimensionCount > 0 ? 12.f : 7.f);
+    g.setColour(kText);
+    g.setFont(Amaranth::headingFont(15.f));
+    g.drawText("Morph", heading, Justification::centredLeft);
     if (dimensionCount == 3) {
         drawMorphCubePreview(g, layout.diagram(), axes, vertices);
     } else if (dimensionCount > 0) {
