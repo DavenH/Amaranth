@@ -13,6 +13,7 @@ class ClipEditor final :
 public:
     ClipEditor(Session& session, AudioPreview& waveforms);
     ~ClipEditor() override;
+    static juce::NormalisableRange<double> gainRange();
     void bind(Tree clip, const Theme& theme, juce::Colour tint);
     void visibilityChanged() override;
     void paint(juce::Graphics&) override;

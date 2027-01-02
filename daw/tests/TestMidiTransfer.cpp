@@ -502,8 +502,18 @@ TEST_CASE_METHOD(TransferFixture, "Retrieve from the journal tip can audition, c
     TemporaryFile file(".txt");
     Workspace window(session, file.getFile());
     auto& panel = reviewFromMenu(window, "Edit history");
-    auto& get = visibleChild<TextButton>(panel, "Get Before");
-    get.onClick();
+    const auto get = [&] {
+        auto menu = visibleChild<EditHistory>(panel).actions();
+        PopupMenu::MenuItemIterator items(menu);
+        while (items.next()) {
+            if (items.getItem().text == "Restore selected notes") {
+                items.getItem().action();
+                return;
+            }
+        }
+        FAIL("Missing selective restore");
+    };
+    get();
     auto& transfer = visibleChild<MidiTransferView>(panel);
     REQUIRE(window.keyPressed(KeyPress('A')));
     REQUIRE((int) locate(session.transportProject(), "fill")["notes"][0]["pitch"] == 60);
@@ -514,7 +524,7 @@ TEST_CASE_METHOD(TransferFixture, "Retrieve from the journal tip can audition, c
     REQUIRE(window.keyPressed(KeyPress(KeyPress::escapeKey)));
     REQUIRE(panel.isVisible());
     REQUIRE_FALSE(transfer.isVisible());
-    get.onClick();
+    get();
     auto& next = visibleChild<MidiTransferView>(panel);
     visibleChild<TextButton>(next, "None").onClick();
     auto& roll = visibleChild<NoteReview>(next);

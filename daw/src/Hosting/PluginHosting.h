@@ -4,6 +4,8 @@
 
 namespace Daw {
 
+inline constexpr auto flIdentifier = "AudioUnit:Synths/aumu,BNDL,FLAU";
+
 struct HostingRule {
     bool isolated = false;
     juce::File flApplication;

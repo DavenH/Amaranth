@@ -18,7 +18,7 @@ var Session::inspect(const var& command) {
     const auto op = action(command);
     if (op == "capabilities") {
         return object({ { "commands", StringArray::fromTokens(
-                "ping newProject renameProject openProject saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
+                "ping newProject renameProject openProject importFlp saveProject inspectSession inspectProject batch undo redo scanPlugins getScanStatus "
                 "listHistories openVersion exportHistory inspectScore inspectHistory createVersion restoreVersion createVariation switchVariation "
                 "inspectEditHistory inspectEditScore inspectEditNotes previewMidiTransfer applyMidiTransfer "
                 "auditionMidiTransfer stopMidiAudition "

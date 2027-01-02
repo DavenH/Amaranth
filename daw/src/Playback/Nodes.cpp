@@ -213,7 +213,7 @@ static SequenceNode::ClipEvents expandClip(Tree clip, double tempo) {
         lane.scheduleUntil(sequence.durationSeconds, 0., queue);
     }
     return { clip["notes"], clip["cc"], clip["offset"], clip["lengthBeats"], tempo, swing,
-            humanize, seed, std::move(queue.events), std::move(expressive) };
+            humanize, seed, std::move(queue.events), std::move(expressive), {} };
 }
 
 static MidiMessage voiceValue(int channel, int target, int value) {
@@ -243,65 +243,87 @@ static void scheduleModulation(std::vector<SequenceNode::Event>& events, const N
     }
 }
 
+static void scheduleVoice(std::vector<SequenceNode::Event>& result, const PresetMidiNote& note,
+        int member, int range, int64 at, int64 end) {
+    const auto& shape = note.expression;
+    // Sample at 4 ms and bound storage for long sustained notes.
+    const int steps = (int) jlimit(1., 16384., std::ceil(note.durationSeconds * 250.));
+    scheduleModulation(result, shape, member, at, end, steps);
+    int previous = 8192;
+    for (int i = 0; i <= steps; ++i) {
+        const float t = (float) i / steps;
+        const int wheel = jlimit(0, 16383, 8192 + roundToInt(shape.pitchAt(shape.source(t)) * 8192 / range));
+        if (wheel != previous) {
+            result.push_back({ at + (end - at - 1) * i / steps, MidiMessage::pitchWheel(member, wheel), true });
+            previous = wheel;
+        }
+        if (i == 0) {
+            result.push_back({ at, MidiMessage::noteOn(member, note.pitch, (uint8) note.velocity), true });
+        }
+    }
+    result.push_back({ end, MidiMessage::noteOff(member, note.pitch), true });
+    result.push_back({ end, MidiMessage::pitchWheel(member, 8192), true });
+    for (const auto& lane : shape.modulation) {
+        if (lane.first >= VoiceModulation::firstUtility) {
+            result.push_back({ end, voiceValue(member, lane.first, neutral(lane.first)), true });
+        }
+    }
+}
+
+struct PendingExpression {
+    PresetMidiNote note;
+    SequenceNode::ClipEvents* clip;
+};
+
 // Keep the track channel free for unbent notes. Member channels are
 // monophonic so that pitch wheels never leak into another held note.
-static void scheduleExpression(std::vector<SequenceNode::Event>& result, std::vector<PresetMidiNote>& notes,
-        int channel, double rate, const Kit& kit) {
+static void scheduleExpression(std::vector<SequenceNode::Event>& result, std::vector<PendingExpression>& notes,
+        std::vector<PatternPlaybackEvent>& ordinary, int channel, double rate, const Kit& kit,
+        const ExpressionChannels& channels) {
     if (notes.empty()) {
         return;
     }
     std::stable_sort(notes.begin(), notes.end(), [](const auto& a, const auto& b) {
-        return a.startSeconds < b.startSeconds;
+        return a.note.startSeconds < b.note.startSeconds;
     });
     std::array<int64, 16> available {};
-    for (const auto& note : notes) {
+    for (const auto& pending : notes) {
+        const auto& note = pending.note;
         const int lane = Kit::lane(note.pitch);
         if (lane >= 0 && kit.silent(lane)) {
             continue;
         }
         const auto at = std::llround(note.startSeconds * rate);
         const auto end = jmax(at + 1, std::llround((note.startSeconds + note.durationSeconds) * rate));
+        const auto& shape = note.expression;
+        const bool flat = channels.limited && shape.modulation.empty()
+                && std::all_of(shape.points.begin(), shape.points.end(), [](const auto& p) { return p.pitch == 0.f; });
         int member = 1;
-        while (member <= 16 && (member == channel || available[member - 1] > at)) {
+        while (member <= 16 && (member == channel || available[member - 1] > at
+                || (channels.limited && !channels.ranges[member - 1]))) {
             ++member;
         }
-        if (member > 16) {
-            result.push_back({ at, MidiMessage::noteOn(channel, note.pitch, (uint8) note.velocity) });
-            result.push_back({ end, MidiMessage::noteOff(channel, note.pitch) });
+        if (pending.clip && !flat) {
+            pending.clip->expressionChannels[note.eventId] = member > 16 ? channel : member;
+        }
+        if (flat || member > 16) {
+            // Use the normal gate merge so a fallback release cannot cut
+            // short another note of the same pitch on the track channel.
+            ordinary.push_back({ note.startSeconds, MidiMessage::noteOn(channel, note.pitch, (uint8) note.velocity) });
+            ordinary.push_back({ note.startSeconds + note.durationSeconds, MidiMessage::noteOff(channel, note.pitch) });
             continue;
         }
         available[member - 1] = end;
-        const auto& shape = note.expression;
-        // Sample at 4 ms and bound storage for long sustained notes.
-        const int steps = (int) jlimit(1., 16384., std::ceil(note.durationSeconds * 250.));
-        scheduleModulation(result, shape, member, at, end, steps);
-        int previous = 8192;
-        for (int i = 0; i <= steps; ++i) {
-            const float t = (float) i / steps;
-            const int wheel = jlimit(0, 16383, 8192 + roundToInt(shape.pitchAt(shape.source(t)) * 8192 / shape.range));
-            if (wheel != previous) {
-                result.push_back({ at + (end - at - 1) * i / steps, MidiMessage::pitchWheel(member, wheel), true });
-                previous = wheel;
-            }
-            if (i == 0) {
-                result.push_back({ at, MidiMessage::noteOn(member, note.pitch, (uint8) note.velocity), true });
-            }
-        }
-        result.push_back({ end, MidiMessage::noteOff(member, note.pitch), true });
-        result.push_back({ end, MidiMessage::pitchWheel(member, 8192), true });
-        for (const auto& lane : shape.modulation) {
-            if (lane.first >= VoiceModulation::firstUtility) {
-                result.push_back({ end, voiceValue(member, lane.first, neutral(lane.first)), true });
-            }
-        }
+        const int range = channels.limited ? channels.ranges[member - 1] : shape.range;
+        scheduleVoice(result, note, member, range, at, end);
     }
-    std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.at < b.at; });
 }
 
-std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo, double rate, ClipCache* cache, bool utilities) {
+std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo, double rate, ClipCache* cache,
+        bool utilities, const ExpressionChannels& channels) {
     std::vector<PatternPlaybackEvent> events;
     ClipCache next;
-    std::vector<PresetMidiNote> expressive;
+    std::vector<PendingExpression> expressive;
     std::vector<Tree> clips;
     for (auto clip : track) {
         if (clip.hasType("clip") && laneOf(clip) < trackVolume) {
@@ -323,7 +345,10 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
         for (const auto& event : local.events) {
             events.push_back({ event.timeSeconds + start, event.message });
         }
-        for (auto note : local.expressive) {
+        // Moving another clip can change which channels are free even on a cache hit.
+        auto& placement = cache ? next.emplace(id, std::move(local)).first->second : local;
+        placement.expressionChannels.clear();
+        for (auto note : placement.expressive) {
             note.startSeconds += start;
             if (!utilities) {
                 auto& lanes = note.expression.modulation;
@@ -334,20 +359,18 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
                     continue;
                 }
             }
-            expressive.push_back(std::move(note));
-        }
-        if (cache) {
-            next.emplace(id, std::move(local));
+            expressive.push_back({ std::move(note), cache ? &placement : nullptr });
         }
     }
     if (cache) {
         cache->swap(next);
     }
-    std::stable_sort(events.begin(), events.end(), PatternPlaybackSchedule::precedes);
     std::vector<Event> result;
     result.reserve(events.size());
     const int channel = track.getProperty("channel", 1);
     const Kit kit(track);
+    scheduleExpression(result, expressive, events, channel, rate, kit, channels);
+    std::stable_sort(events.begin(), events.end(), PatternPlaybackSchedule::precedes);
     struct Pitch {
         int held = 0;
         int64 onset = -1;
@@ -380,7 +403,11 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
         mapped.setChannel(channel);
         result.push_back({ at, mapped });
     }
-    scheduleExpression(result, expressive, channel, rate, kit);
+    if (!expressive.empty()) {
+        std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
+            return std::tie(a.at, a.expressive) < std::tie(b.at, b.expressive);
+        });
+    }
     return result;
 }
 

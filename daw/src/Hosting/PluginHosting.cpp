@@ -5,8 +5,6 @@ namespace Daw {
 
 using namespace juce;
 
-static constexpr auto flIdentifier = "AudioUnit:Synths/aumu,BNDL,FLAU";
-
 File hostingSettingsFile() {
     return settingsDirectory().getChildFile("plugin-hosting.xml");
 }

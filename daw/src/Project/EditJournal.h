@@ -3,7 +3,7 @@
 #include <deque>
 #include <optional>
 
-#include "Project/Project.h"
+#include "Project/NoteComparison.h"
 
 namespace Daw {
 
@@ -25,7 +25,8 @@ class EditJournal {
 
     struct Review {
         bool changed = false;
-        juce::String element, property, subject;
+        juce::String element, property, subject, kind;
+        NoteComparison::Summary notes;
         juce::var original, edited;
 
         void record(const juce::var& node, const juce::Identifier& key, const juce::var& next);

@@ -1,4 +1,10 @@
 add_executable(AmaranthDaw_tests
+    ../src/Import/FlpPlugins.cpp
+    ../src/Import/FlpReader.cpp
+    ../src/Import/FlpScore.cpp
+    ../src/Import/FlpSlides.cpp
+    ../src/Import/FlpSytrus.cpp
+    TestFlp.cpp
     TestAudioClips.cpp
     TestHistory.cpp
     TestMidiTransfer.cpp
@@ -28,6 +34,7 @@ add_executable(AmaranthDaw_tests
     ../src/Hosting/Catalog.cpp
     ../src/Hosting/BridgeTransport.cpp
     ../src/Hosting/PluginHosting.cpp
+    ../src/Hosting/FlStudioState.cpp
     ../src/Hosting/PluginLoader.cpp
     ../src/Hosting/VoiceTargets.cpp
     ../src/Hosting/EditorWindow.cpp

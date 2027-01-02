@@ -47,6 +47,13 @@ when its current value is obvious.
 
 ### 2. Use a real peer to set the scale
 
+Review neighbouring tabs, grouped icons and list items as a set. Can users
+predict what each member means and how it behaves from its peers? Read the
+labels in sequence. Match grammatical form, specificity and treatment of
+user-defined names. Compare visual weight, alignment, hit areas, keyboard behaviour
+and feedback across states. If one member breaks the pattern, make its
+different role clear or move it out of the group.
+
 When asked for “smaller”, “less cramped” or “like the other one”, identify
 which property is wrong. Compare **painted size, hit area, input sensitivity
 and value indication** separately. Change the offending property. Match a
@@ -165,9 +172,10 @@ sections. These checks also apply to custom implementations of standard controls
 - [Layout and controls](references/layout-and-controls.md) covers sliders versus
   knobs, precision, alignment, split views, full-screen editors and modals.
 - [Language and states](references/language-and-states.md) covers terminology,
-  buttons, grouping, colour, accessibility, menus, dialogs and tooltip limits.
+  buttons, grouping, colour, accessibility, menus, dialogs, notices and tooltips.
 - [Gestures and rendering](references/gestures-and-rendering.md) covers routing,
-  drag, zoom limits and anchoring, plots, gradients, caching and performance.
+  drag, growth beyond the initial view, zoom, anchoring, plot guides,
+  gradients, caching and performance.
 - [Native macOS property panels](references/macos-property-panel.md) applies
   only when native fidelity is the stated target.
 
@@ -177,6 +185,10 @@ Compare the baseline, requested peer or mock, and result at matching size,
 scale, appearance, data and state. Use a dense real example and a limiting
 case. Check the first thing the eye sees, what stayed fixed and what gained
 useful space. Reject a local improvement that breaks an approved neighbour.
+
+**Does the design still look intentional with very little content?** Try a
+sparse example and an empty state. Check whether the purpose of the surface
+and the next action are still apparent.
 
 For implementation, capture the relevant states and exercise the whole
 sequence through the real event path. Add a focused regression check for the

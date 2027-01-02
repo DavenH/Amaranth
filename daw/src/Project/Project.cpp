@@ -253,7 +253,7 @@ Amaranth::NoteExpression readExpression(const var& data) {
     return result;
 }
 
-static var writeExpression(const Amaranth::NoteExpression& shape) {
+var writeExpression(const Amaranth::NoteExpression& shape) {
     Array<var> points;
     for (const auto& point : shape.points) {
         auto value = object({ { "time", point.time }, { "pitch", point.pitch } });

@@ -437,6 +437,10 @@ void EditJournal::Review::record(const var& node, const Identifier& key, const v
             return v.isVoid() || v.isBool() || v.isInt() || v.isDouble() || v.isInt64();
         };
         subject = node["name"].toString();
+        kind = node["kind"].toString();
+        if (name == "notes") {
+            notes = NoteComparison::summarize(node[key], next);
+        }
         if (scalar(node[key]) && scalar(next)) {
             original = node[key];
             edited = next;
@@ -447,7 +451,7 @@ void EditJournal::Review::record(const var& node, const Identifier& key, const v
         if (property != name) {
             property.clear();
         }
-        if (element != id.toString()) {
+        if (element != id.toString() || kind != node["kind"].toString()) {
             element.clear();
             subject.clear();
         }
@@ -464,6 +468,7 @@ void EditJournal::Review::compare(const var& a, const var& b) {
         changed = true;
         property.clear();
         element.clear();
+        subject.clear();
         return;
     }
     for (const auto& field : a.getDynamicObject()->getProperties()) {
@@ -505,6 +510,11 @@ EditJournal::Review EditJournal::Entry::advanceReview(var& score) const {
             }
         }
     } else if (changes.size() == 1) {
+        const auto& change = changes.front();
+        const auto child = change.kind == Change::Kind::Insert ? change.value
+                : change.target(score)["children"][change.index];
+        result.subject = child["name"].toString();
+        result.kind = child["kind"].toString();
         result.changed = true;
     } else {
         previous = copyNodes(score);
@@ -550,14 +560,23 @@ var EditJournal::inspect(bool review) const {
                 item.getDynamicObject()->setProperty("pluginReview", entry.plugin["review"]);
             }
             const auto& detail = *entry.review;
+            auto* fields = item.getDynamicObject();
             if (!detail.changed) {
-                item.getDynamicObject()->setProperty("unchanged", true);
-            } else if (detail.property.isNotEmpty()) {
-                item.getDynamicObject()->setProperty("property", detail.property);
+                fields->setProperty("unchanged", true);
+            }
+            if (detail.subject.isNotEmpty() || detail.element.isNotEmpty()) {
+                fields->setProperty("subject", detail.subject);
+                fields->setProperty("objectKind", detail.kind);
+            }
+            if (detail.property.isNotEmpty()) {
+                fields->setProperty("property", detail.property);
                 if (detail.element.isNotEmpty()) {
-                    auto* fields = item.getDynamicObject();
                     fields->setProperty("elementId", detail.element);
-                    fields->setProperty("subject", detail.subject);
+                    if (detail.property == "notes") {
+                        const auto& notes = detail.notes;
+                        fields->setProperty("noteChange", object({ { "field", notes.field }, { "event", notes.event },
+                                { "count", notes.count }, { "before", notes.before }, { "after", notes.after } }));
+                    }
                     if (!detail.original.isVoid() || !detail.edited.isVoid()) {
                         fields->setProperty("original", detail.original);
                         fields->setProperty("edited", detail.edited);

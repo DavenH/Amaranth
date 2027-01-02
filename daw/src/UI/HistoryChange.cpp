@@ -5,7 +5,10 @@
 #include "Midi/MidiPatternMiniMap.h"
 #include "Project/Connection.h"
 #include "Project/Kit.h"
+#include "UI/ClipEditor.h"
 #include "UI/Palette.h"
+#include "UI/Properties/RotaryDial.h"
+#include "UI/TrackHeader.h"
 
 namespace Daw {
 
@@ -24,7 +27,7 @@ String parameterText(const String& key, double value, const String& unit) {
     if (key == "pan") {
         return value == 0. ? String("Centre") : decimal(std::abs(value) * 100.) + (value < 0. ? "% L" : "% R");
     }
-    return (key == "gain" && value == (int) value ? String(value, 1) : decimal(value)) + unit;
+    return decimal(value) + unit;
 }
 
 String caption(const String& name, const String& detail) {
@@ -101,6 +104,16 @@ struct Pair {
         text(name, (bool) a[key] ? "On" : "Off", (bool) b[key] ? "On" : "Off");
     }
 
+    Display presentation(const String& key, Range<double> range) const {
+        if (key == "gain") {
+            return a["kind"] == "clip" || a["kind"] == "kitSample" ? Display::ClipGain : Display::Gain;
+        }
+        if (range.isEmpty()) {
+            return Display::Text;
+        }
+        return a.hasProperty("connection") ? Display::Dial : Display::Slider;
+    }
+
     void number(const char* key, const String& name, const String& unit = {}, double initial = 0.,
             Range<double> range = {}) const {
         const double left = a.getProperty(key, initial);
@@ -108,12 +121,11 @@ struct Pair {
         if (left == right) {
             return;
         }
-        const bool gain = String(key) == "gain";
         const auto format = [&](double v) -> HistoryChange::Value {
             return { parameterText(key, v, unit), v };
         };
         changes.push_back({ subject, name, format(left), format(right),
-                gain ? Display::Gain : range.isEmpty() ? Display::Text : Display::Slider, range });
+                presentation(key, range), range });
     }
 
     void placement() const {
@@ -289,6 +301,11 @@ String HistoryChange::summary(const String& key, const var& value) {
     if (key == "gain" || key == "pan" || key == "tempo" || key == "pitchOffset") {
         return parameterText(key, value, key == "gain" ? " dB" : key == "tempo" ? " BPM" : key == "pitchOffset" ? " semis" : "");
     }
+    for (const auto& control : Connection::controls) {
+        if (key == control.key) {
+            return parameterText(key, value, control.unit);
+        }
+    }
     if (key == "startBeat" || key == "lengthBeats" || key == "loopStart" || key == "loopEnd") {
         return parameterText(key, value, " beats");
     }
@@ -321,74 +338,54 @@ std::vector<HistoryChange> HistoryChange::compare(const var& before, const var& 
     return changes;
 }
 
-void HistoryChange::paintParameter(Graphics& g, const Theme& theme, Rectangle<int> row, const var& item) {
-    const auto rail = row.removeFromBottom(13).reduced(4, 5);
-    g.setColour(theme.text);
-    g.setFont(FontOptions(15.f));
-    g.drawText(item["name"].toString(), row.removeFromLeft(row.getWidth() / 2).withTrimmedRight(6), Justification::centredLeft);
-    const auto half = row.removeFromLeft(row.getWidth() / 2);
-    g.setColour(theme.mutedText);
-    g.drawText(item["original"].toString(), half.withTrimmedRight(12), Justification::centredRight);
-    g.drawText(String::fromUTF8("→"), Rectangle<int>(20, row.getHeight()).withCentre({ row.getX(), row.getCentreY() }),
-            Justification::centred);
-    g.setColour(theme.master);
-    g.drawText(item["edited"].toString(), row.withTrimmedLeft(12), Justification::centredLeft);
-    const auto x = [&](float value) { return rail.getX() + rail.getWidth() * jlimit(0.f, 1.f, value); };
-    const auto a = x(item["from"]);
-    const auto b = x(item["to"]);
-    const float y = rail.getCentreY();
-    g.setColour(theme.strongBorder);
-    g.fillRect(rail);
-    g.setColour(theme.master);
-    g.drawArrow({ a, y, b, y }, 3.f, 9.f, 6.f);
-    g.setColour(theme.periwinkle);
-    g.fillRect(a - 1.f, y - 5.f, 2.f, 10.f);
-}
-
-String HistoryChange::difference() const {
-    if (display == Display::Gain || display == Display::Slider || label == "Tempo") {
-        const auto delta = after.number - before.number;
-        const auto unit = display == Display::Gain ? " dB" : label == "Tempo" ? " BPM" : label == "Pitch" ? " semis" : "";
-        if (label == "Pan") {
-            return decimal(std::abs(delta) * 100.) + (delta < 0 ? "% left" : "% right");
+std::vector<HistoryChange> HistoryChange::parameters(const var& review) {
+    Changes changes;
+    if (const auto* parameters = review["parameters"].getArray()) {
+        for (const auto& parameter : *parameters) {
+            const bool continuous = parameter["continuous"];
+            changes.push_back({ review["subject"], parameter["name"],
+                    { parameter["original"], parameter["from"] }, { parameter["edited"], parameter["to"] },
+                    continuous ? Display::Dial : Display::Text, { 0., 1. } });
         }
-        return (delta > 0 ? "+" : "") + decimal(delta) + unit;
     }
-    return before.text + String::fromUTF8(" → ") + after.text;
+    return changes;
 }
 
 void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) const {
-    if (display == Display::Gain || display == Display::Slider || label == "Tempo") {
-        const auto low = jmin(before.number, after.number);
-        const auto high = jmax(before.number, after.number);
-        const auto scale = !range.isEmpty() ? range : display == Display::Gain
-                ? Range<double>(jmin(-12., low), jmax(6., high)) : Range<double>(low - 10., high + 10.);
-        auto rows = area.withSizeKeepingCentre(area.getWidth(), jmin(136, area.getHeight())).reduced(20, 0);
-        const auto level = [&](Rectangle<int> row, const String& name, const Value& value, Colour tint) {
-            auto bar = row.removeFromBottom(jmin(16, row.getHeight() / 3)).withHeight(6);
-            g.setColour(theme.strongBorder);
-            g.fillRect(bar);
-            g.setColour(tint);
-            const auto fraction = (scale.clipValue(value.number) - scale.getStart()) / scale.getLength();
-            g.fillRect(bar.withWidth(roundToInt(fraction * bar.getWidth())));
-            g.setFont(FontOptions(15.f));
-            g.drawText(name, row, Justification::centredLeft);
-            g.setFont(Theme::boldFont(16.f));
-            g.drawText(value.text, row, Justification::centredRight);
-        };
-        level(rows.removeFromTop(rows.getHeight() / 2), "Original", before, theme.periwinkle);
-        level(rows, "Edited", after, theme.master);
-        return;
-    }
-    const int height = display == Display::Automation ? 156 : 84;
+    const bool compact = display == Display::Text || display == Display::Slider;
+    const int height = display == Display::Automation ? 156 : compact ? 76 : 118;
     auto body = area.withSizeKeepingCentre(area.getWidth(), jmin(height, area.getHeight() - 8));
-    g.setColour(theme.border);
-    g.drawVerticalLine(body.getCentreX(), (float) body.getY(), (float) body.getBottom());
+    g.setColour(theme.mutedText);
+    g.setFont(FontOptions(20.f));
+    const auto arrow = display == Display::Text ? body : body.withTrimmedBottom(32);
+    g.drawText(String::fromUTF8("→"), arrow, Justification::centred);
     const auto draw = [&](Rectangle<int> side, const Value& value, Colour tint) {
         auto text = side.reduced(16, 0);
         if (display != Display::Text) {
             text = side.removeFromBottom(32);
-            if (display == Display::Placement) {
+            const auto centre = side.getCentre().toFloat();
+            const auto radius = jmin(36.f, side.getHeight() * .5f - 4.f);
+            if (display == Display::Gain) {
+                TrackHeader::paintGainDial(g, centre, radius, theme, tint, value.number, false);
+            } else if (display == Display::ClipGain) {
+                const auto scale = ClipEditor::gainRange();
+                Amaranth::Properties::paintRotaryDial(g, side.toFloat(), scale.convertTo0to1(value.number),
+                        scale.convertTo0to1(0.), { theme.border, tint, theme.mutedText, theme.raisedSurface,
+                                theme.strongBorder, theme.text });
+            } else if (display == Display::Dial) {
+                const auto fraction = (range.clipValue(value.number) - range.getStart()) / range.getLength();
+                paintRotary(g, centre, radius, (float) fraction, Slider::RotaryParameters {
+                        MathConstants<float>::pi * 1.2f, MathConstants<float>::pi * 2.8f, true },
+                        theme.border, tint, theme.text, theme.raisedSurface, false);
+            } else if (display == Display::Slider) {
+                const auto rail = side.withSizeKeepingCentre(side.getWidth() - 42, 4);
+                g.setColour(theme.strongBorder);
+                g.fillRect(rail);
+                const auto fraction = (range.clipValue(value.number) - range.getStart()) / range.getLength();
+                const auto x = rail.getX() + roundToInt(rail.getWidth() * fraction);
+                g.setColour(tint);
+                g.fillEllipse((float) x - 6, centre.y - 6, 12.f, 12.f);
+            } else if (display == Display::Placement) {
                 const auto lane = side.toFloat().withSizeKeepingCentre(side.getWidth() * .76f, 24.f);
                 const auto scale = lane.getWidth() / range.getLength();
                 const float width = jmax(2.f, (float) (value.length * scale));
@@ -425,12 +422,12 @@ void HistoryChange::paint(Graphics& g, const Theme& theme, Rectangle<int> area) 
             g.setColour(theme.mutedText);
             g.drawText(value.detail, text.removeFromBottom(24), Justification::centred);
         }
-        g.setColour(tint);
-        g.setFont(FontOptions(17.f));
+        g.setColour(theme.text);
+        g.setFont(Theme::boldFont(17.f));
         g.drawFittedText(value.text, text, Justification::centred, 2);
     };
     const auto left = body.removeFromLeft(body.getWidth() / 2);
-    draw(left, before, theme.periwinkle);
+    draw(left, before, theme.copper);
     draw(body, after, theme.master);
 }
 

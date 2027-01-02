@@ -18,7 +18,8 @@ public:
                        std::unique_ptr<FileBrowserComponent> browserComponent,
                        bool warnAboutOverwritingExistingFiles,
                        const Colour& backgroundColour,
-                       const DocumentDetails& details);
+                       const DocumentDetails& details,
+                       const CycleGraphicsUtils& graphics);
 
     ~FileChooserDialog() override;
 
