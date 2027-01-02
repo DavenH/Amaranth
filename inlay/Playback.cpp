@@ -87,11 +87,13 @@ void Playback::trigger(const Instrument& instrument, const Settings& settings, i
     voice.time = jlimit(z->start, z->end - 1, frame);
     voice.periodIndex = 0;
     voice.phase = 0;
-    voice.speed = z->sample->rate / rate;
-    voice.shift = std::exp2((key - z->root + .01 * z->tune) / 12.);
-    voice.kernel = &filters().forStep(voice.speed * voice.shift);
-    voice.cycles = settings.cycles && !z->sample->periods.empty();
-    if (voice.cycles && voice.shift != 1.) {
+    const double speed = z->sample->rate / rate;
+    const double shift = std::exp2((key - z->root + .01 * z->tune) / 12.);
+    voice.kernel = &filters().forStep(speed * shift);
+    const bool cycles = settings.cycles && !z->sample->periods.empty();
+    voice.step = cycles ? speed : speed * shift;
+    voice.phaseStep = cycles ? speed * (shift - 1.) : 0.;
+    if (voice.phaseStep != 0.) {
         const auto& periods = z->sample->periods;
         const auto it = std::upper_bound(periods.begin(), periods.end(), voice.time,
                 [](double position, const Period& period) { return position < period.frame; });
@@ -105,7 +107,7 @@ void Playback::trigger(const Instrument& instrument, const Settings& settings, i
     voice.released = false;
     voice.fadeStep = (float) (1. / (.001 * rate));
     voice.stopGain = 1.f;
-    voice.endFade = voice.fadeStep / (float) (voice.cycles ? voice.speed : voice.speed * voice.shift);
+    voice.endFade = voice.fadeStep / (float) voice.step;
     auto shape = settings.envelope;
     // An instantaneous attack must skip the attack curve. Protect cuts
     // into an already sounding sample separately from the ADSR.
@@ -177,67 +179,108 @@ static float readSample(const float* data, const SampleKernel::Position& positio
     return position.apply(padded.data());
 }
 
-void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
-        Amaranth::SampleStream& streams, int lane, bool offline) {
+bool Playback::Voice::active() const {
+    return stopGain > 0.f && time < zone->end && envelope.isActive();
+}
+
+float Playback::Voice::advance() {
+    if (stopGain < 1.f) {
+        stopGain = jmax(0.f, stopGain - fadeStep);
+    }
+    startGain = jmin(1.f, startGain + fadeStep);
+    const float edge = jmin(startGain, stopGain, (float) (zone->end - time) * endFade);
+    const float gain = nextGain() * volume * edge;
+    time += step;
+    return gain;
+}
+
+void Playback::Voice::advancePhase(float length) {
+    phase += phaseStep / length;
+    phase -= (int) phase;
+    if (phase < 0.) {
+        phase += 1.;
+    }
+}
+
+void Playback::Voice::renderNative(AudioBuffer<float>& output, int& start, int end, const Window& window) {
+    const int first = (int) time - window.first;
+    const auto* left = window.audio->getReadPointer(0, first);
+    const auto* right = window.audio->getReadPointer(window.audio->getNumChannels() - 1, first);
+    auto* outLeft = output.getWritePointer(0, start);
+    auto* outRight = output.getWritePointer(1, start);
+    const int count = jmin(end - start, jmin(zone->end, window.end) - (int) time);
+    int i = 0;
+    while (i < count && stopGain > 0.f && envelope.isActive()) {
+        const float gain = advance();
+        outLeft[i] += gain * left[i];
+        outRight[i] += gain * right[i];
+        ++i;
+    }
+    start += i;
+}
+
+template<bool mono>
+void Playback::Voice::renderFiltered(AudioBuffer<float>& output, int& start, int end, const Window& window) {
+    auto inputs = window.audio->getArrayOfReadPointers();
     auto channels = output.getArrayOfWritePointers();
-    const double step = cycles ? speed : speed * shift;
-    Amaranth::SampleStream::Window window;
-    const float* inputs[2] {};
-    for (int i = start; i < start + count; ++i) {
-        if (stopGain <= 0.f || time >= zone->end || !envelope.isActive()) {
-            zone = nullptr;
-            return;
-        }
-        if (time >= window.end) {
-            window = streams.read(lane, *zone->sample, (int) time, offline);
-            if (!window.audio) {
-                if (window.failed) {
-                    zone = nullptr;
-                    return;
-                }
-                if (channel <= 0 && stopGain == 1.f) {
-                    return;
-                }
-                // Keep MIDI voices synchronized even if a disk stalls. Retry
-                // on the next render call while phase and envelope advance.
-                window.end = zone->end;
-            } else {
-                inputs[0] = window.audio->getReadPointer(0);
-                inputs[1] = window.audio->getReadPointer(window.audio->getNumChannels() - 1);
-            }
-        }
+    while (start < end && time < window.end && active()) {
         double position = time;
         float mix = 0.f;
         float length = 0.f;
-        if (cycles && shift != 1.) {
-            // Advance source time normally. Two reads one local period apart
-            // share a phase and hand off near the middle of the period.
+        if (phaseStep != 0.) {
+            // Two reads one local period apart hand off near the middle of the cycle.
             length = period();
             position += length * phase;
             mix = cycleMix(phase, overlap);
-            phase += speed * (shift - 1.) / length;
-            phase -= (int) phase;
-            if (phase < 0.) {
-                phase += 1.;
-            }
+            advancePhase(length);
         }
-        if (stopGain < 1.f) {
-            stopGain = jmax(0.f, stopGain - fadeStep);
-        }
-        startGain = jmin(1.f, startGain + fadeStep);
-        const float edge = jmin(startGain, stopGain, (float) (zone->end - time) * endFade);
-        const float gain = nextGain() * volume * edge;
-        time += step;
-        if (!window.audio) {
-            continue;
-        }
+        const float gain = advance();
         const auto primary = kernel->at(position);
         const auto secondary = mix > 0.f ? kernel->at(position - length) : primary;
-        for (int ch = 0; ch < 2; ++ch) {
-            const auto* input = inputs[ch];
-            const float a = mix < 1.f ? readSample(input, primary, *zone, window.first) : 0.f;
-            const float b = mix > 0.f ? readSample(input, secondary, *zone, window.first) : 0.f;
-            channels[ch][i] += gain * jmap(mix, a, b);
+        for (int ch = 0; ch < (mono ? 1 : 2); ++ch) {
+            const float a = mix < 1.f ? readSample(inputs[ch], primary, *zone, window.first) : 0.f;
+            const float b = mix > 0.f ? readSample(inputs[ch], secondary, *zone, window.first) : 0.f;
+            const float value = jmap(mix, a, b);
+            channels[ch][start] += gain * value;
+            if constexpr (mono) {
+                channels[1][start] += gain * value;
+            }
+        }
+        ++start;
+    }
+}
+
+void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
+        Amaranth::SampleStream& streams, int lane, bool offline) {
+    const int end = start + count;
+    while (start < end) {
+        if (!active()) {
+            zone = nullptr;
+            return;
+        }
+        const auto window = streams.read(lane, *zone->sample, (int) time, offline);
+        if (!window.audio) {
+            if (window.failed) {
+                zone = nullptr;
+                return;
+            }
+            if (channel <= 0 && stopGain == 1.f) {
+                return;
+            }
+            // Auditions wait for disk. MIDI and fading voices stay on the host timeline.
+            while (start < end && active()) {
+                if (phaseStep != 0.) {
+                    advancePhase(period());
+                }
+                advance();
+                ++start;
+            }
+        } else if (step == 1. && phaseStep == 0.) {
+            renderNative(output, start, end, window);
+        } else if (window.audio->getNumChannels() == 1) {
+            renderFiltered<true>(output, start, end, window);
+        } else {
+            renderFiltered<false>(output, start, end, window);
         }
     }
 }
@@ -289,8 +332,10 @@ void Playback::process(const Instrument& instrument, const Settings& settings, A
             continue;
         }
         const int next = jlimit(offset, output.getNumSamples(), event.samplePosition);
-        render(output, offset, next - offset);
-        offset = next;
+        if (next > offset) {
+            render(output, offset, next - offset);
+            offset = next;
+        }
         const auto message = event.getMessage();
         if (message.isNoteOn()) {
             trigger(instrument, settings, message.getChannel(), message.getNoteNumber(), message.getVelocity());
@@ -306,7 +351,9 @@ void Playback::process(const Instrument& instrument, const Settings& settings, A
             release(message.getChannel(), -1);
         }
     }
-    render(output, offset, output.getNumSamples() - offset);
+    if (offset < output.getNumSamples()) {
+        render(output, offset, output.getNumSamples() - offset);
+    }
     const Voice* newest = nullptr;
     bool previewActive = false;
     for (int i = 0; i < voiceCount; ++i) {

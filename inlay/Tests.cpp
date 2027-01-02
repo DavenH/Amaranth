@@ -136,8 +136,44 @@ void verifyStorage(const Instrument& single) {
     }
 }
 
-void comparePlayback(Instrument resident, bool cycles) {
+void verifyMonoPlayback(Instrument instrument) {
+    constexpr int blockSize = 1031;
+    constexpr int offset = 17;
+    auto& zone = instrument.zones.front();
+    zone.tune = 0;
+    zone.start = 73;
+    zone.end = 2039;
+    Processor stereo, mono;
+    stereo.publish(instrument);
+    auto sample = std::make_shared<Sample>(*zone.sample);
+    sample->audio.setSize(1, sample->frames, true);
+    zone.sample = sample;
+    mono.publish(instrument);
+    for (auto* synth : { &stereo, &mono }) {
+        synth->prepareToPlay(44100, blockSize);
+    }
+    AudioBuffer<float> reference(2, blockSize), actual(2, blockSize);
+    MidiBuffer notes;
+    for (int key : { 69, 62, 76 }) {
+        notes.addEvent(MidiMessage::noteOn(1, key, .5f), offset);
+    }
+    for (int block = 0; block < 2; ++block) {
+        auto events = notes;
+        stereo.processBlock(reference, events);
+        mono.processBlock(actual, notes);
+        check(reference.getMagnitude(0, blockSize) > .01f, "audible trimmed chord");
+        for (int ch = 0; ch < 2; ++ch) {
+            actual.addFrom(ch, 0, reference, 0, 0, blockSize, -1.f);
+        }
+        check(actual.getMagnitude(0, blockSize) < 1.e-6f, "mono chord matches left input on both outputs");
+    }
+    const int end = offset + zone.end - zone.start - blockSize;
+    check(reference.getMagnitude(end, blockSize - end) == 0.f, "trim stops inside the block");
+}
+
+void comparePlayback(Instrument resident, bool cycles, int rate) {
     resident.zones.front().start = 9000;
+    resident.zones.front().tune = 0;
     Instrument streamed = resident;
     auto& zone = streamed.zones.front();
     zone.sample = zone.sample->withAttack(zone.start);
@@ -147,12 +183,13 @@ void comparePlayback(Instrument resident, bool cycles) {
     ram.publish(resident);
     disk.publish(streamed);
     for (auto* synth : { &ram, &disk }) {
-        synth->prepareToPlay(48000, 257);
+        synth->prepareToPlay(rate, 257);
         *synth->cycles = cycles;
         synth->setNonRealtime(true);
     }
     AudioBuffer<float> reference(2, 257), actual(2, 257);
     MidiBuffer notes;
+    notes.addEvent(MidiMessage::noteOn(1, 69, .5f), 13);
     notes.addEvent(MidiMessage::noteOn(1, 57, 1.f), 13);
     notes.addEvent(MidiMessage::noteOn(1, 81, .7f), 93);
     auto compare = [&] {
@@ -829,8 +866,10 @@ void run(int argc, char** argv) {
   #endif
     verifyStorage(single.result);
     verifyReadAhead(single.result);
-    comparePlayback(single.result, true);
-    comparePlayback(single.result, false);
+    verifyMonoPlayback(single.result);
+    comparePlayback(single.result, true, 44100);
+    comparePlayback(single.result, true, 48000);
+    comparePlayback(single.result, false, 48000);
     Processor synth;
     synth.publish(single.result);
     MemoryBlock state;

@@ -56,12 +56,11 @@ private:
         int periodIndex {};
         uint64_t age {};
         double time {};
-        double speed {};
-        double shift {};
+        double step {};
+        double phaseStep {};
         double phase {};
         float volume {};
         float overlap {};
-        bool cycles {};
         bool released {};
         float fadeStep {};
         float startGain {};
@@ -75,9 +74,16 @@ private:
         float releaseGain {};
         bool attacking {};
 
-        float nextGain();
+        using Window = Amaranth::SampleStream::Window;
 
+        bool active() const;
+        float nextGain();
+        float advance();
         float period();
+        void advancePhase(float length);
+        void renderNative(juce::AudioBuffer<float>&, int& start, int end, const Window&);
+        template<bool mono>
+        void renderFiltered(juce::AudioBuffer<float>&, int& start, int end, const Window&);
         void render(juce::AudioBuffer<float>&, int start, int count, Amaranth::SampleStream&, int lane, bool offline);
     };
 
