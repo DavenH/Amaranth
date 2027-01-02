@@ -72,6 +72,28 @@ std::vector<ExpressionLane::Knot> ExpressionLane::projected() const {
     return points;
 }
 
+std::optional<size_t> ExpressionLane::pasteRegion() const {
+    if (!editor.onPasteControls || clipboard.points.empty()) {
+        return {};
+    }
+    const int cc = focusedController();
+    const double cursor = editor.cursorSeconds;
+    for (size_t i = 0; i < editor.controlRegions.size(); ++i) {
+        const auto& region = editor.controlRegions[i];
+        const auto window = region.seconds;
+        const bool end = cursor == editor.sequence.durationSeconds && cursor == window.getEnd();
+        if (region.controller == cc && !window.isEmpty() && (window.contains(cursor) || end)) {
+            return i;
+        }
+    }
+    return {};
+}
+
+bool ExpressionLane::canPaste() const {
+    return focusedController() >= 0 ? pasteRegion().has_value()
+            : primary() >= 0 && clipboard.kind != Clipboard::Empty;
+}
+
 void ExpressionLane::trackCommand(Command cmd) {
     if (cmd == Remove) {
         if (editor.onRemoveControls && !editor.boxedControls.empty()) {
@@ -108,29 +130,25 @@ void ExpressionLane::trackCommand(Command cmd) {
             }
         }
         clipboard = { selected ? Clipboard::Points : Clipboard::Curve, cc, {}, std::move(points) };
-    } else if (cmd == Paste && editor.onPasteControls && !clipboard.points.empty()) {
-        for (size_t i = 0; i < editor.controlRegions.size(); ++i) {
-            const auto& region = editor.controlRegions[i];
-            const auto window = region.seconds;
-            const bool end = cursor == editor.sequence.durationSeconds && cursor == window.getEnd();
-            if (region.controller != cc || (!window.contains(cursor) && !end) || window.isEmpty()) {
-                continue;
-            }
-            auto points = clipboard.points;
-            const double start = window.getStart();
-            const double length = window.getLength();
-            const double width = points.back().time - points.front().time;
-            const double delta = clipboard.kind == Clipboard::Points
-                    ? jlimit(0., 1. - width, (cursor - start) / length) - points.front().time : 0.;
-            std::vector<PresetMidiControl> controls;
-            for (const auto& point : points) {
-                controls.push_back({ cc, roundToInt((point.pitch + 1) * 63.5f),
-                        start + length * (delta + point.time), point.bend, Uuid().toString() });
-            }
-            editor.clearControlGesture();
-            editor.onPasteControls(i, { controls.front().timeSeconds, controls.back().timeSeconds }, controls);
-            break;
+    } else if (cmd == Paste) {
+        const auto index = pasteRegion();
+        if (!index) {
+            return;
         }
+        const auto window = editor.controlRegions[*index].seconds;
+        auto points = clipboard.points;
+        const double start = window.getStart();
+        const double length = window.getLength();
+        const double width = points.back().time - points.front().time;
+        const double delta = clipboard.kind == Clipboard::Points
+                ? jlimit(0., 1. - width, (cursor - start) / length) - points.front().time : 0.;
+        std::vector<PresetMidiControl> controls;
+        for (const auto& point : points) {
+            controls.push_back({ cc, roundToInt((point.pitch + 1) * 63.5f),
+                    start + length * (delta + point.time), point.bend, Uuid().toString() });
+        }
+        editor.clearControlGesture();
+        editor.onPasteControls(*index, { controls.front().timeSeconds, controls.back().timeSeconds }, controls);
     }
 }
 

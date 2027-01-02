@@ -373,6 +373,9 @@ void NoteTools::paint(Graphics& g) const {
     paintToolbar(g, hit);
     if (expressionMode()) {
         lane.paint(g);
+        if (editor.noteGrid().isEmpty()) {
+            return;
+        }
     }
     Graphics::ScopedSaveState save(g);
     const auto grid = editor.noteGrid();

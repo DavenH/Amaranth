@@ -11,6 +11,7 @@ int NoteTools::height() const {
 
 void NoteTools::restore(const NoteTools& prior) {
     mode = prior.mode;
+    pitchDetail = prior.pitchDetail;
     range = prior.range;
     radius = prior.radius;
     factor = prior.factor;
@@ -20,7 +21,13 @@ void NoteTools::restore(const NoteTools& prior) {
 void NoteTools::choose(Mode next) {
     preview.reset();
     const bool changeLayout = (next == Expression) != expressionMode();
+    const bool restoreZoom = pitchMode() && next != Pitch && pitchDetail > 0.;
     mode = next;
+    if (restoreZoom) {
+        pitchDetail = 0.;
+        editor.updatePitchRange();
+        editor.viewChanged();
+    }
     if (changeLayout) {
         lane.reset(true);
         lane.focus();

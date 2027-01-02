@@ -46,7 +46,9 @@ void ExpressionLane::paintTrace(Graphics& g, Trace trace, bool active) const {
             g.setColour(editor.palette.canvasBackground.withAlpha(.65f));
             g.strokePath(line, PathStrokeType(4.f));
         }
-        g.setColour(ink.withAlpha(active || hot ? 1.f : note == primary() ? .72f : .49f));
+        const float secondary = note == primary() ? .72f : .49f;
+        const bool compact = bounds.getHeight() < 85.f && view == Focus;
+        g.setColour(ink.withAlpha(active || hot ? 1.f : compact ? secondary * .72f : secondary));
         if (note == primary()) {
             g.strokePath(line, PathStrokeType(active || hot ? 2.2f : 1.4f, PathStrokeType::curved));
         } else {
@@ -135,10 +137,12 @@ void ExpressionLane::paint(Graphics& g) const {
     const int id = current();
     const bool shared = focusedController() >= 0;
     g.setColour(palette.raisedSurface);
-    g.fillRect(strip.withTrimmedTop(MidiEditorPalette::dividerHeight));
+    g.fillRect(strip);
     const auto split = divider();
-    palette.paintDivider(g, split.toNearestInt(), editor.getWidth() / 2, MidiEditorPalette::DividerStyle::Lane,
-            action == Resize || split.contains(pointer));
+    if (!expanded) {
+        palette.paintDivider(g, split.toNearestInt(), editor.getWidth() / 2, MidiEditorPalette::DividerStyle::Lane,
+                action == Resize || split.contains(pointer));
+    }
     g.setFont(FontOptions(13.f));
     for (const auto& tab : tabs()) {
         auto box = tab.bounds.reduced(2, 0);
@@ -148,6 +152,26 @@ void ExpressionLane::paint(Graphics& g) const {
         if (on || hot || tab.id == Visibility) {
             g.setColour(on ? ink.withAlpha(.15f) : hot ? palette.focus.withAlpha(.2f) : palette.dockSurface);
             g.fillRoundedRectangle(box, 3.f);
+        }
+        if (tab.id == Expand || tab.id == More) {
+            const auto p = box.getCentre();
+            g.setColour(palette.text);
+            if (tab.id == More) {
+                for (float dx : { -5.f, 0.f, 5.f }) {
+                    g.fillEllipse(Area(3, 3).withCentre(p.translated(dx, 0)));
+                }
+            } else {
+                const float edge = expanded ? 2.f : 7.f;
+                const float length = expanded ? 5.f : -5.f;
+                for (float x : { -1.f, 1.f }) {
+                    for (float y : { -1.f, 1.f }) {
+                        const auto corner = p.translated(x * edge, y * edge);
+                        g.drawLine(Line<float>(corner, corner.translated(x * length, 0)), 1.5f);
+                        g.drawLine(Line<float>(corner, corner.translated(0, y * length)), 1.5f);
+                    }
+                }
+            }
+            continue;
         }
         if (tab.id > 0) {
             g.setColour(ink);
@@ -167,8 +191,11 @@ void ExpressionLane::paint(Graphics& g) const {
             if (on) {
                 g.fillRoundedRectangle(icon.reduced(2.f), 1.f);
             }
-        } else if (tab.id == Visibility || tab.id == Edit || (tab.id == Voice && editor.selectedNotes.size() > 1)) {
-            const auto p = box.removeFromRight(16).getCentre();
+        }
+        if (tab.id == Visibility || tab.id == Edit || tab.id == Track || (tab.id == Voice && editor.selectedNotes.size() > 1)) {
+            const auto arrow = tab.arrow();
+            box.setRight(arrow.getX());
+            const auto p = arrow.getCentre();
             g.setColour(palette.text);
             g.drawLine(p.x - 4, p.y - 2, p.x, p.y + 2, 1.3f);
             g.drawLine(p.x, p.y + 2, p.x + 4, p.y - 2, 1.3f);

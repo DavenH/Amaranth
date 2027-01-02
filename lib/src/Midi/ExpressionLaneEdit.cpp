@@ -104,8 +104,21 @@ bool ExpressionLane::hover(Point p) {
         const int y = (int) strip.getY();
         editor.repaint(0, y, editor.getWidth(), redrawCurves ? editor.getHeight() - y : (int) strip.getHeight());
     }
+    String tip;
+    if (onStrip) {
+        for (const auto& tab : tabs()) {
+            if ((tab.id == Expand || tab.id == More) && tab.bounds.contains(p)) {
+                editor.toolbarTip = tab.bounds.toNearestInt();
+                tip = tab.label;
+                break;
+            }
+        }
+    }
+    if (editor.getTooltip() != tip) {
+        editor.setTooltip(tip);
+    }
     if (inside) {
-        const auto cursor = divider().contains(p) ? MouseCursor::UpDownResizeCursor
+        const auto cursor = !expanded && divider().contains(p) ? MouseCursor::UpDownResizeCursor
                 : onStrip ? MouseCursor::PointingHandCursor
                 : hovered.point >= 0 ? MouseCursor::DraggingHandCursor : MouseCursor::CrosshairCursor;
         editor.setMouseCursor(cursor);
@@ -130,19 +143,27 @@ bool ExpressionLane::press(const MouseEvent& event) {
     }
     if (bar().contains(origin)) {
         if (divider().contains(origin)) {
+            if (expanded) {
+                return true;
+            }
             if (event.getNumberOfClicks() == 2) {
                 fraction = defaultFraction;
                 editor.resized();
             } else {
                 action = Resize;
                 initial = fraction;
+                initialHeight = editor.noteGrid().getHeight();
             }
             editor.repaint();
             return true;
         }
         for (const auto& tab : tabs()) {
             if (tab.bounds.contains(origin)) {
-                if (tab.id == Track && !event.mods.isPopupMenu()) {
+                if (tab.id == Expand) {
+                    expanded = !expanded;
+                    editor.setTooltip({});
+                    editor.resized();
+                } else if (tab.id == Track && !event.mods.isPopupMenu() && !tab.arrow().contains(origin)) {
                     trackActive = !trackActive;
                     reset();
                     editor.clearControlGesture();
@@ -152,8 +173,8 @@ bool ExpressionLane::press(const MouseEvent& event) {
                     linked = !linked;
                 } else if (tab.id > 0) {
                     select(primary(), tab.id);
-                } else if (tab.id == Visibility || primary() >= 0 || focusedController() >= 0) {
-                    menu(tab.id, event);
+                } else if (tab.id == Visibility || tab.id == Track || primary() >= 0 || focusedController() >= 0) {
+                    menu(tab);
                 }
                 editor.repaint();
                 break;
@@ -301,7 +322,8 @@ bool ExpressionLane::drag(const MouseEvent& event) {
         pendingToggle = -1;
     }
     if (action == Resize) {
-        fraction = jlimit(.2f, .8f, initial + travel.y / jmax(1.f, editor.getHeight() - editor.noteGrid().getY()));
+        const float available = jmax(1.f, editor.getHeight() - editor.noteGrid().getY());
+        fraction = jlimit(.2f, .8f, (initialHeight + travel.y) / available);
         editor.resized();
     } else if (action == Box) {
         marks = previous;

@@ -239,8 +239,10 @@ void PresetMidiEditor::paint(Graphics& graphics) {
         paintPlaybackCursor(graphics);
         return;
     }
-    paintNoteGrid(graphics);
-    paintNotes(graphics);
+    if (!noteGrid().isEmpty()) {
+        paintNoteGrid(graphics);
+        paintNotes(graphics);
+    }
     if (tools) {
         tools->paint(graphics);
     }

@@ -704,6 +704,49 @@ TEST_CASE("Expression focuses one voice, links relative edits and pastes across 
         }
     }
     const auto level = [&](int i) { return phrase.notes[i].expression.modulation.at(128).points[1].pitch; };
+    SECTION("Compact expression expands independently and restores the divider") {
+        roll.setSize(550, 195);
+        const auto compact = roll.noteGrid();
+        const auto click = [&](float x) {
+            const auto press = pointer(roll, { x, roll.noteGrid().getBottom() + 22.f });
+            roll.mouseMove(press);
+            roll.mouseDown(press);
+            roll.mouseUp(press);
+        };
+        click(255);
+        const auto plot = roll.controlGrid(17);
+        REQUIRE(plot.getHeight() >= 68.f);
+        click(534);
+        CHECK(roll.noteGrid().isEmpty());
+        CHECK(roll.controlGrid(17).getHeight() > plot.getHeight() + 40.f);
+        click(534);
+        CHECK(roll.noteGrid() == compact);
+        CHECK(roll.controlGrid(17) == plot);
+        click(255);
+        REQUIRE(roll.controlGrid(17).isEmpty());
+        click(153);
+        auto* menu = Component::getCurrentlyModalComponent();
+        REQUIRE(menu);
+        CHECK(roll.getTooltip() == "More curves");
+        menu->exitModalState(129);
+        MessageManager::getInstance()->runDispatchLoopUntil(60);
+        CHECK(changes == 0);
+        const auto mid = roll.noteGrid().getBottom() + 22.f;
+        roll.mouseMove(pointer(roll, { 534, mid }));
+        CHECK(roll.getTooltip() == "Expand expression");
+        click(305);
+        REQUIRE(Component::getCurrentlyModalComponent());
+        PopupMenu::dismissAllActiveMenus();
+        MessageManager::getInstance()->runDispatchLoopUntil(60);
+        CHECK(changes == 0);
+        REQUIRE(roll.copyNotes().notes.size() == 4);
+        // The overflow choice made Vibrato depth the editable curve.
+        const auto knot = plot.getRelativePoint(.125f + .75f * .34f, .85f);
+        gesture(knot, knot.translated(0, -7.f));
+        REQUIRE(changes == 1);
+        CHECK(phrase.notes.front().expression.modulation.at(129).points[1].pitch > -.6f);
+        CHECK(level(0) == .48f);
+    }
     SECTION("A gesture previews, cancels and commits once per drag") {
         const auto to = p.translated(0, grid.getHeight() * .1f);
         gesture(p, to, true);
@@ -1167,6 +1210,37 @@ TEST_CASE("Pitch pinch stays anchored, bounded and independent of time zoom", "[
     REQUIRE(editor.pitchRow(60).getHeight() >= 5.9f);
     editor.mouseMagnify(keys, 100.f);
     REQUIRE(rows() == 24);
+}
+
+TEST_CASE("Pitch zoom resolves bends around the pointer without changing normal row scale", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    Phrase phrase;
+    phrase.notes = { { 60, 100, 0., 2. } };
+    Amaranth::PresetMidiEditor roll(phrase, {}, {}, {}, {}, {}, {}, 0., true);
+    roll.setSize(960, 400);
+    const auto before = roll.visiblePitchRange();
+    const auto time = roll.visibleTime();
+    const auto anchor = pointer(roll, roll.pitchRow(62).getCentre(), ModifierKeys::shiftModifier);
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    CHECK(roll.visiblePitchRange() == before);
+    roll.mouseMagnify(anchor, 100.f);
+    CHECK(roll.visiblePitchRange().getLength() == 6);
+    CHECK(roll.pitchRow(62).contains(anchor.position));
+    CHECK(roll.visibleTime() == time);
+    roll.mouseMagnify(anchor, .8f);
+    CHECK(roll.visiblePitchRange().getLength() > 6);
+    CHECK(roll.pitchRow(62).contains(anchor.position));
+    REQUIRE(roll.keyPressed(KeyPress('D')));
+    CHECK(roll.visiblePitchRange().getLength() == before.getLength());
+
+    roll.setSize(550, 195);
+    const auto compact = roll.visiblePitchRange();
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    const auto keys = pointer(roll, { 30, roll.noteGrid().getCentreY() });
+    roll.mouseMagnify(keys, .9f);
+    CHECK(roll.visiblePitchRange() == compact);
+    roll.mouseMagnify(keys, 1.05f);
+    CHECK(roll.visiblePitchRange().getLength() == 23);
 }
 
 TEST_CASE("The full playhead tab straddles beat zero and clears on seek", "[daw][ui]") {
@@ -3393,7 +3467,7 @@ TEST_CASE("Expression menus share the workspace menu style", "[daw][ui][picker][
     };
     check(35.f, "voice");
     check(94.f, "targets");
-    check(roll.getWidth() - 120.f, "edit");
+    check(roll.getWidth() - 150.f, "edit");
     check(roll.getWidth() - 45.f, "visibility");
 }
 

@@ -19,6 +19,8 @@ public:
 
     ExpressionLane lane;
     bool expressionMode() const { return mode == Expression; }
+    bool pitchMode() const { return mode == Pitch; }
+    double pitchDetail = 0.;
 
     int height() const;
     void paint(juce::Graphics&) const;
