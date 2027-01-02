@@ -1,5 +1,7 @@
 # Envelope and Trimesh editor alignment
 
+![Baroque Flute Volume Envelope with the morph surface and vertex controls](figures/cycle-v2-envelope-balanced.png)
+
 Move dimension changes into the Morph column so the header has one purpose
 selector. Keep the overlay controls on the full-width time curve, the existing
 purpose and marker commands, and the static curve beside the inspector. Share

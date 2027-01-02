@@ -1,5 +1,7 @@
 # Balanced Trimesh editor
 
+![Baroque Flute Time Trimesh with the morph surface and vertex controls](figures/cycle-v2-trimesh-balanced.png)
+
 The approved two-preset study puts layer settings in the header, the active
 axis above the surface, morph tools alongside it and selected vertex fields
 in a separate inspector. Keep the full-width slice, stable seven property
