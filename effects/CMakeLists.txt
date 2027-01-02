@@ -70,7 +70,8 @@ set(curve_sources
     ${core}/Curve/Mesh/Vertex.cpp ${core}/Curve/Mesh/MorphDimensions.cpp
     ${core}/Curve/Mesh/EnvelopeMesh.cpp ${core}/Audio/SmoothedParameter.cpp
     ${core}/Curve/Rasterization/PreparedMeshSlice.cpp ${core}/Curve/Rasterization/Sampling/WaveformSampler.cpp)
-add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp TailEnvelope.cpp ${core}/Midi/ControlBend.cpp
+add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp ImpulseLoadDialog.cpp
+    ${core}/Binary/Images.cpp TailEnvelope.cpp ${core}/Midi/ControlBend.cpp
     ${curve_sources} ${core}/Audio/WaveshaperTransfer.cpp ${core}/Audio/CycleDsp/IrModel.cpp
     ${core}/Algo/AutoModeller.cpp ${core}/Algo/FirDecimator.cpp ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
 add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp TailMesh.cpp TailMeshEditor.cpp

@@ -30,20 +30,18 @@ static bool checkPrograms(Processor& effect) {
         }
     }
     effect.setCurrentProgram(2);
-    const auto expected = render(effect, 44100);
+    auto after = render(effect, 44100);
+    effect.state.getParameter("first")->setValueNotifyingHost(1);
     MemoryBlock state;
     effect.getStateInformation(state);
-    auto legacy = AudioProcessor::getXmlFromBinary(state.getData(), (int) state.getSize());
-    auto* order = legacy->createNewChildElement("PARAM");
-    order->setAttribute("id", "first");
-    order->setAttribute("value", 1);
-    AudioProcessor::copyXmlToBinary(*legacy, state);
     effect.setCurrentProgram(0);
     effect.setStateInformation(state.getData(), (int) state.getSize());
-    auto restored = render(effect, 44100);
-    restored.addFrom(0, 0, expected, 0, 0, 16384, -1);
-    if (effect.state.getParameter("first") || effect.state.copyState().getChildWithProperty("id", "first").isValid()
-            || restored.getMagnitude(0, 0, 16384) > 0.0001f) {
+    if (effect.state.getParameter("first")->getValue() != 1) {
+        return false;
+    }
+    auto before = render(effect, 44100);
+    before.addFrom(0, 0, after, 0, 0, 16384, -1);
+    if (before.getRMSLevel(0, 8192, 8192) < 0.003f) {
         return false;
     }
     effect.setCurrentProgram(effect.getNumPrograms() - 1);
@@ -125,9 +123,9 @@ static bool checkEditor(Processor& effect, Component& editor) {
         }
     }
     drag(*graph, { 143, 227 + stageHeaderHeight }, { 179, 192 + stageHeaderHeight });
-    drag(*graph, { 524, 8 + stageHeaderHeight }, { 524, 42 + stageHeaderHeight });
-    drag(*graph, { 558, 135 + stageHeaderHeight }, { 579, 156 + stageHeaderHeight });
-    drag(*graph, { 579, 156 + stageHeaderHeight }, { 579, 136 + stageHeaderHeight }, ModifierKeys::altModifier);
+    drag(*graph, { 536, 8 + stageHeaderHeight }, { 536, 42 + stageHeaderHeight });
+    drag(*graph, { 570, 135 + stageHeaderHeight }, { 591, 156 + stageHeaderHeight });
+    drag(*graph, { 591, 156 + stageHeaderHeight }, { 591, 136 + stageHeaderHeight }, ModifierKeys::altModifier);
     auto edited = stored(effect);
     if (edited.shape[1].x < 0.34f || edited.shape[1].y < 0.46f
             || edited.body.front().y > 0.75f || edited.body[2].sharpness < 0.79f || edited.body[2].y > -0.38f || !effect.presetTitle().endsWith("*")) {
@@ -151,7 +149,9 @@ static bool checkEditor(Processor& effect, Component& editor) {
         button->onClick();
         return true;
     };
-    if (!click("compareB") || stored(effect).shape != edited.shape || !click("Next preset")) {
+    auto* routing = effect.state.getParameter("first");
+    if (!press(editor, 692, 22, "IR first") || !click("compareB") || routing->getValue() != 1
+            || stored(effect).shape != edited.shape || !click("Next preset") || routing->getValue() != 0) {
         return false;
     }
     MemoryBlock session;
@@ -159,7 +159,7 @@ static bool checkEditor(Processor& effect, Component& editor) {
     effect.setCurrentProgram(3);
     effect.setStateInformation(session.getData(), (int) session.getSize());
     return effect.comparing() && effect.getCurrentProgram() == 1
-            && click("compareA") && stored(effect).shape == edited.shape
+            && click("compareA") && routing->getValue() == 1 && stored(effect).shape == edited.shape
             && stored(effect).body == edited.body && click("Previous preset")
             && effect.getCurrentProgram() == effect.getNumPrograms() - 1;
 }
@@ -180,10 +180,35 @@ static bool checkImport(Processor& effect, Component& editor, File folder) {
     const auto file = File::getCurrentWorkingDirectory().getChildFile("effects/Ping.wav");
     auto& drop = dynamic_cast<FileDragAndDropTarget&>(*editor.findChildWithID("contours"));
     effect.setCurrentProgram(2);
-    drop.filesDropped({ file.getFullPathName() }, 0, 0);
     auto* length = effect.state.getParameter("length");
+    auto* ir = effect.state.getParameter("ir");
     length->setValueNotifyingHost(2.f / 7);
+    ir->setValueNotifyingHost(0);
+    auto* dialog = editor.findChildWithID("irLoadDialog");
+    const auto open = [&] {
+        drop.filesDropped({ file.getFullPathName() }, 0, 0);
+        if (!dialog || !dialog->isVisible()) {
+            return false;
+        }
+        auto* confirm = dialog->findChildWithID("confirmIR");
+        for (int i = 0; i < 200 && confirm && !confirm->isEnabled(); ++i) {
+            Thread::sleep(15);
+            Timer::callPendingTimersSynchronously();
+        }
+        return confirm && confirm->isEnabled();
+    };
+    if (!open()) {
+        return false;
+    }
+    capture(editor, folder, "LoadDialog");
+    if (!press(editor, 627, 439, "Cancel") || dialog->isVisible() || stored(effect).imported || ir->getValue() != 0
+            || !open() || !press(editor, 715, 439, "Load IR") || !stored(effect).direct() || ir->getValue() != 1) {
+        return false;
+    }
     capture(editor, folder, "Sample");
+    if (editor.getComponentAt(970, 110)->getComponentID() != "contours" || !press(editor, 801, 76, "Edit gain envelope")) {
+        return false;
+    }
     auto* gain = editor.findChildWithID("contours")->findChildWithID("irGain");
     if (!gain || editor.getComponentAt(970, 52 + stageHeaderHeight) != gain) {
         return false;
@@ -202,7 +227,8 @@ static bool checkImport(Processor& effect, Component& editor, File folder) {
     if (stored(effect).gain.points.size() != 3) {
         return false;
     }
-    if (!stored(effect).direct() || !press(editor, 907, 62, "Fit curve")) {
+    if (!stored(effect).direct() || !open() || !press(editor, 603, 206, "Model as a curve")
+            || !press(editor, 720, 440, "Load IR") || gain->isVisible() || !stored(effect).gain.unity()) {
         return false;
     }
     const auto fitted = stored(effect);
@@ -221,7 +247,7 @@ static bool checkImport(Processor& effect, Component& editor, File folder) {
     const auto model = stored(effect);
     if (!loaded || !model.modelled || model.body != fitted.body || model.gain.points != fitted.gain.points
             || length->getValue() != 2.f / 7
-            || !model.imported || model.imported->audio.getNumSamples() != 5760) {
+            || !model.imported || model.imported->fileName != "Ping.wav" || model.imported->audio.getNumSamples() != 5760) {
         return false;
     }
     auto copy = render(effect, 48000);
@@ -229,13 +255,12 @@ static bool checkImport(Processor& effect, Component& editor, File folder) {
     if (copy.getMagnitude(0, 0, 16384) >= 0.0001f) {
         return false;
     }
-    if (!press(editor, 966, 62, "Use file") || !stored(effect).direct()
-            || stored(effect).gain.points != fitted.gain.points) {
+    if (!open() || !dialog->keyPressed(KeyPress(KeyPress::escapeKey)) || dialog->isVisible()
+            || stored(effect).body != fitted.body || !stored(effect).modelled) {
         return false;
     }
-    capture(editor, folder, "Original");
-    return press(editor, 966, 62, "Reset IR") && !stored(effect).imported
-            && stored(effect).body == DistortionModel().body && stored(effect).gain.unity();
+    return open() && dialog->keyPressed(KeyPress(KeyPress::rightKey))
+            && dialog->keyPressed(KeyPress(KeyPress::returnKey)) && stored(effect).modelled && !dialog->isVisible();
 }
 
 static bool checkWindow() {
@@ -294,26 +319,28 @@ static bool checkToolbar(Processor& effect, Component& editor, File folder) {
         return false;
     }
     capture(editor, folder, "Actions", 2.f);
-    if (!press(editor, 636, 62, "Off") || effect.state.getParameter("ir")->getValue() != 0
+    if (!press(editor, 537, 76, "IR modeller") || effect.state.getParameter("ir")->getValue() != 0
             || effect.state.getParameter("shape")->getValue() != 1) {
         return false;
     }
     capture(editor, folder, "ShaperOnly");
     auto shaper = render(effect, 48000);
-    if (!press(editor, 674, 62, "On") || effect.state.getParameter("ir")->getValue() != 1) {
+    if (!press(editor, 537, 76, "IR modeller") || effect.state.getParameter("ir")->getValue() != 1) {
         return false;
     }
     auto both = render(effect, 48000);
     both.addFrom(0, 0, shaper, 0, 0, both.getNumSamples(), -1);
     if (both.getMagnitude(0, both.getNumSamples()) < 0.01f
-            || !press(editor, 487, 22, "Off") || effect.state.getParameter("auto")->getValue() != 0
-            || !press(editor, 145, 62, "Off") || effect.state.getParameter("shape")->getValue() != 0
-            || !press(editor, 793, 62, "Gain") || editor.getComponentAt(970, 88)->getComponentID() != "irGain"
-            || !press(editor, 734, 62, "Waveform") || editor.getComponentAt(970, 88)->getComponentID() != "contours") {
+            || !press(editor, 692, 22, "IR first") || effect.state.getParameter("first")->getValue() != 1
+            || !press(editor, 601, 22, "Shaper first") || effect.state.getParameter("first")->getValue() != 0
+            || !press(editor, 164, 76, "Auto gain") || effect.state.getParameter("auto")->getValue() != 0
+            || !press(editor, 33, 76, "Waveshaper") || effect.state.getParameter("shape")->getValue() != 0
+            || !press(editor, 802, 76, "Edit gain envelope") || editor.getComponentAt(970, 110)->getComponentID() != "irGain"
+            || !press(editor, 802, 76, "Done") || editor.getComponentAt(970, 110)->getComponentID() != "contours") {
         return false;
     }
     for (int scale : { 1, 2 }) {
-        auto pair = editor.createComponentSnapshot({ 609, 10, 52, 24 }, true, (float) scale);
+        auto pair = editor.createComponentSnapshot({ 282, 10, 52, 24 }, true, (float) scale);
         for (int half : { 0, 1 }) {
             Rectangle<int> ink;
             for (int x = 0; x < 26 * scale; ++x) {
@@ -336,12 +363,12 @@ static bool checkSampleRuler(Processor& effect, Component& editor) {
     effect.setCurrentProgram(0);
     auto* length = effect.state.getParameter("length");
     const auto ruler = [&] {
-        return editor.createComponentSnapshot({ 530, 300, 470, 13 });
+        return editor.createComponentSnapshot({ 536, 317, 470, 13 });
     };
     const auto shortIR = ruler();
     length->setValueNotifyingHost(1);
     const auto longIR = ruler();
-    if (!press(editor, 793, 62, "Gain")) {
+    if (!press(editor, 802, 76, "Edit gain envelope")) {
         return false;
     }
     const auto gain = ruler();
@@ -362,10 +389,12 @@ static bool checkSampleRuler(Processor& effect, Component& editor) {
             return false;
         }
     }
-    return press(editor, 734, 62, "Waveform");
+    return press(editor, 802, 76, "Done");
 }
 
 static bool checkInput(Processor& effect, Component& editor, File folder) {
+    // Clear the previous render's held peaks by bypassing the waveshaper.
+    effect.state.getParameter("shape")->setValueNotifyingHost(0);
     effect.setCurrentProgram(2);
     effect.setRateAndBufferSizeDetails(48000, 512);
     effect.prepareToPlay(48000, 512);
@@ -388,24 +417,31 @@ static bool checkInput(Processor& effect, Component& editor, File folder) {
     const auto live = capture(editor, folder, "Drive");
     effect.releaseResources();
     // Tube Preamp drives +0.20 and -0.15 to +0.785 and -0.227 just before lookup.
-    for (int x : { 386, 147 }) {
-        int changed = 0;
-        for (int y = 100; y < 420; ++y) {
-            for (int dx = -3; dx <= 3; ++dx) {
-                if (std::abs(live.getPixelAt(x + dx, y).getBlue() - before.getPixelAt(x + dx, y).getBlue()) > 32) {
-                    ++changed;
-                    break;
-                }
-            }
+    auto* meter = editor.findChildWithID("contours")->findChildWithID("shaperInput");
+    if (!meter || !meter->isVisible()) {
+        return false;
+    }
+    const auto bars = editor.getLocalArea(meter, meter->getLocalBounds());
+    for (int row : { 0, 1 }) {
+        const int y = bars.getY() + 15 + 12 * row;
+        int lit = 0;
+        for (int x = bars.getRight() - 120; x < bars.getRight(); ++x) {
+            lit += live.getPixelAt(x, y).getGreen() > 100;
         }
-        if (changed < 100) {
-            std::cerr << "Missing shaper input at " << x << std::endl;
+        if (std::abs(lit - (row == 0 ? 94 : 27)) > 1) {
+            std::cerr << "Incorrect input peak width " << lit << std::endl;
             return false;
         }
     }
-    auto* meter = editor.findChildWithID("contours")->findChildWithID("shaperInput");
-    return !effect.presetTitle().endsWith("*") && meter && meter->isVisible()
-            && press(editor, 145, 62, "Off") && !meter->isVisible();
+    for (int x = 44; x < 472; ++x) {
+        for (int y = 105; y < 449; ++y) {
+            if (live.getPixelAt(x, y) != before.getPixelAt(x, y)) {
+                return false;
+            }
+        }
+    }
+    return !effect.presetTitle().endsWith("*")
+            && press(editor, 33, 76, "Waveshaper") && !meter->isVisible();
 }
 
 int main(int argc, char** argv) {

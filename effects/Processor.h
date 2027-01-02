@@ -6,6 +6,7 @@ namespace Effects {
 
 using namespace juce;
 
+constexpr int stageGap = 12;
 constexpr int dialDragPixels = 120;
 constexpr int dialHeight = 74;
 constexpr int dialRowStride = dialHeight + 4;
@@ -29,6 +30,7 @@ struct DialGroup {
     String name;
     int count;
     int span = count;
+    String enabledBy;
 };
 
 // A row of headings or a plot with its own knob layout. Bounds are local to the overlay.

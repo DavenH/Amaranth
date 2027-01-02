@@ -21,6 +21,7 @@ using Contour = std::vector<Knot>;
 
 struct Impulse {
     AudioBuffer<float> audio;
+    String fileName;
     double rate {};
     float displayPeak {};
 };
@@ -45,7 +46,8 @@ struct DistortionModel {
     void impulse(Impulse& result, int length, float cut, std::vector<float>* responseDb = nullptr) const;
 };
 
-constexpr int stageHeaderHeight = 36;
+constexpr int stageTop = 11;
+constexpr int stageHeaderHeight = stageTop + 42;
 
 struct ShaperPeaks {
     std::atomic<bool> watching {};

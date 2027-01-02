@@ -7,8 +7,6 @@
 
 namespace Effects {
 
-// The editor shows the positive half of a mirrored transfer. Both polarities
-// use the same horizontal distance from zero, even when one exceeds the table.
 class ShaperInputMeter final : public Component, private Timer {
 public:
     explicit ShaperInputMeter(ShaperPeaks& source) : peaks(source) {
@@ -25,43 +23,26 @@ public:
     void visibilityChanged() override { updateVisibility(); }
 
     void paint(Graphics& g) override {
-        const auto area = Plot::axes(getLocalBounds().toFloat().withTrimmedTop(stageHeaderHeight), 32);
-        auto legend = getLocalBounds().removeFromTop(stageHeaderHeight).withTrimmedRight(16);
-        auto readings = legend.removeFromRight(132);
-        g.setFont(FontOptions(Amaranth::Properties::CanvasChromeMetrics::labelFontSize));
-        drawPeak(g, area, readings.removeFromLeft(66), positive, false);
-        drawPeak(g, area, readings.removeFromLeft(66), negative, true);
-        g.setColour(Amaranth::CanvasChromePalette::navigationAccent);
-        g.drawText("Input peaks", legend.withTrimmedRight(10), Justification::centredRight);
+        auto bounds = getLocalBounds();
+        g.setColour(Colour(0xffa3afbc));
+        g.setFont(FontOptions(12.f));
+        g.drawText("Input peaks", bounds.withTrimmedRight(146), Justification::centredRight);
+        const auto bar = bounds.removeFromRight(120).withHeight(5).withY(getHeight() / 2 - 8);
+        drawPeak(g, bar, positive, "+", Colour(0xffffc385));
+        drawPeak(g, bar.translated(0, 12), negative, "-", Colour(0xff9ccaff));
     }
 
 private:
-    static void drawPeak(Graphics& g, Rectangle<float> area, Rectangle<int> reading, float magnitude, bool negative) {
-        const auto colour = negative ? Colour(0xff9ccaff) : Colour(0xffffc385);
-        const String sign = negative ? "-" : "+";
-        g.setColour(colour);
-        const float x = area.getX() + area.getWidth() * jmin(1.f, magnitude);
-        const auto line = [&](Line<float> segment) {
-            constexpr float pattern[] { 4, 3 };
-            if (negative) {
-                g.drawDashedLine(segment, pattern, 2, 1.5f);
-            } else {
-                g.drawLine(segment, 1.5f);
-            }
-        };
-        const float y = reading.getCentreY();
-        line({ (float) reading.getX(), y, reading.getX() + 18.f, y });
-        const String text = magnitude < 0.005f ? String("0.00") : sign + String(magnitude, 2);
-        g.drawText(text, reading.withTrimmedLeft(22), Justification::centredLeft);
-        if (magnitude < 0.001f) {
-            return;
-        }
-        line({ x, area.getBottom(), x, area.getY() });
-        const float edge = negative ? area.getBottom() : area.getY();
-        const float tip = edge + (negative ? -7.f : 7.f);
-        Path triangle;
-        triangle.addTriangle(x - 4, edge, x + 4, edge, x, tip);
-        g.fillPath(triangle);
+    static void drawPeak(Graphics& g, Rectangle<int> bar, float magnitude, String sign, Colour ink) {
+        g.setColour(ink);
+        g.drawText(sign, bar.withX(bar.getX() - 16).withWidth(10).expanded(0, 5), Justification::centred);
+        g.setColour(Colour(0xff35404b));
+        g.fillRect(bar);
+        auto lit = bar.removeFromLeft(roundToInt(jmin(1.f, magnitude) * bar.getWidth()));
+        g.setColour(Colour(0xff27313b).interpolatedWith(ink, 0.68f));
+        g.fillRect(lit);
+        g.setColour(ink);
+        g.fillRect(lit.removeFromRight(2));
     }
 
     bool updateVisibility() {

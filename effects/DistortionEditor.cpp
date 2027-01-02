@@ -4,6 +4,7 @@
 
 #include "DistortionControls.h"
 #include "GainEditor.h"
+#include "ImpulseLoadDialog.h"
 #include "ShaperInputMeter.h"
 
 namespace Effects {
@@ -72,53 +73,53 @@ public:
         ,   curves(state)
         ,   gain(owner, state)
         ,   input(state.input)
-        ,   controls(editor) {
+        ,   controls(owner)
+        ,   dialog(owner) {
         setComponentID("contours");
         addChildComponent(gain);
         addAndMakeVisible(controls);
         addChildComponent(input);
-        controls.attach(owner, [this] {
-            input.setVisible(controls.shaperOn());
-            gain.setAlpha(controls.impulseOn() ? 1.f : 0.42f);
+        editor.addChildComponent(dialog);
+        controls.shape.onClick = controls.body.onClick = [this] {
+            const bool on = controls.shape.getToggleState();
+            input.setVisible(on);
+            controls.level.setEnabled(on);
+            controls.level.setAlpha(on ? 1.f : 0.42f);
+            gain.setAlpha(controls.body.getToggleState() ? 1.f : 0.42f);
             repaint();
-        });
-        controls.view.onChange = [this](const String& view) { showGain(view == "gain"); };
+        };
+        controls.shape.onClick();
+        controls.envelope.onClick = [this] { showGain(controls.envelope.getToggleState()); };
         controls.open.onClick = [this] { chooseFile(); };
-        controls.fit.onClick = [this] {
-            auto model = curves.snapshot();
-            if (model.fit(length())) {
-                showGain(false);
-                commit(std::move(model));
-            } else {
-                AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon, "Fit curve", "No signal in this interval.");
+        controls.reset = [this] { replaceImpulse({}); };
+        dialog.onLoad = [this](DistortionModel model) {
+            replaceImpulse(std::move(model));
+            if (!controls.body.getToggleState()) {
+                controls.body.setToggleState(true, sendNotificationSync);
             }
         };
-        controls.reset.onClick = [this] {
-            auto model = curves.snapshot();
-            if (model.modelled) {
-                model.modelled = false;
-                showGain(true);
-            } else {
-                showGain(false);
-                model.gain = TailEnvelope::flat();
-                model.imported.reset();
-                model.body = DistortionModel().body;
-            }
-            commit(std::move(model));
-        };
+        dialog.onClose = [this] { controls.open.grabKeyboardFocus(); };
     }
 
     void resized() override {
-        controls.setBounds(getLocalBounds().removeFromTop(stageHeaderHeight));
-        input.setBounds(getLocalBounds().removeFromLeft(roundToInt(divider())));
-        gain.setBounds(roundToInt(divider()), stageHeaderHeight, getWidth() - roundToInt(divider()), 232);
+        controls.setBounds(0, stageTop, getWidth(), stageHeaderHeight - stageTop);
+        input.setBounds(panel(true).getRight() - 224, stageTop, 210, controls.getHeight());
+        gain.setBounds(panel(false).withHeight(232));
+    }
+
+    bool keyPressed(const KeyPress& key) override {
+        if (key == KeyPress::escapeKey && gain.isVisible()) {
+            showGain(false);
+            return true;
+        }
+        return false;
     }
 
     bool isInterestedInFileDrag(const StringArray& files) override { return files.size() == 1; }
 
     void filesDropped(const StringArray& files, int, int) override {
         if (!files.isEmpty()) {
-            load(File(files[0]));
+            dialog.open(File(files[0]));
         }
     }
 
@@ -130,12 +131,31 @@ public:
             updatePreview(curves.snapshot(), cut, samples);
             cachedEdit = edit;
         }
-        auto right = getLocalBounds().withTrimmedTop(stageHeaderHeight);
-        const auto left = right.removeFromLeft(roundToInt(divider()));
-        shaperPlot.paint(g, left, controls.shaperOn(), [this](Graphics& pen) {
-            drawShaper(pen);
-        });
-        impulsePlot.paint(g, right, controls.impulseOn(), [this](Graphics& pen) { paintImpulse(pen); });
+        g.setColour(Chrome::surface);
+        g.fillRect(0, 1, getWidth(), stageHeaderHeight - 1);
+        g.fillRect(panel(true).getRight(), stageHeaderHeight, stageGap, getHeight() - stageHeaderHeight);
+        shaperPlot.paint(g, panel(true), controls.shape.getToggleState(), [this](Graphics& pen) { drawShaper(pen); });
+        impulsePlot.paint(g, panel(false), controls.body.getToggleState(), [this](Graphics& pen) { paintImpulse(pen); });
+    }
+
+    void paintOverChildren(Graphics& g) override {
+        for (bool left : { true, false }) {
+            const auto area = panel(left);
+            g.setColour(Colour(0xff363e48));
+            g.drawRoundedRectangle(area.withTop(stageTop).toFloat().reduced(0.5f), 6, 1);
+            if (!(left ? controls.shape : controls.body).getToggleState()) {
+                badge(g, area.getCentreX() - 40, area.getY() + 14, 80, "Bypassed");
+            }
+        }
+    }
+
+    static void badge(Graphics& g, int x, int y, int width, const String& text) {
+        const Rectangle<int> box(x, y, width, 20);
+        g.setColour(Colour(0xe61c242d));
+        g.fillRoundedRectangle(box.toFloat(), 4);
+        g.setColour(Chrome::text);
+        g.setFont(FontOptions(12.f));
+        g.drawText(text, box.reduced(5, 0), Justification::centred);
     }
 
     void paintImpulse(Graphics& g) const {
@@ -143,6 +163,12 @@ public:
         drawSampleGrid(g, a);
         drawWaveform(g, a);
         drawResponse(g);
+        if (imported && !gain.isVisible()) {
+            const auto name = imported->fileName.isEmpty() ? String("Embedded IR") : imported->fileName;
+            const auto text = name.substring(0, 38) + String::fromUTF8(modelled ? "  ·  Modelled" : "  ·  Direct");
+            const int width = GlyphArrangement::getStringWidthInt(Font(FontOptions(12.f)), text) + 16;
+            badge(g, (int) a.getX() + 5, (int) a.getBottom() - 25, width, text);
+        }
     }
 
     void drawSampleGrid(Graphics& g, Rectangle<float> a) const {
@@ -170,13 +196,13 @@ public:
             Graphics::ScopedSaveState clip(g);
             g.reduceClipRegion(a.getSmallestIntegerContainer().expanded(1));
             if (imported && modelled && !gain.isVisible()) {
-                drawSamples(g, imported->audio, Chrome::navigationAccent.withAlpha(0.4f));
+                drawImpulseSamples(g, a, imported->audio, cachedLength, Chrome::navigationAccent.withAlpha(0.4f));
             }
             if (!gain.isVisible() && !impulse.isEmpty()) {
                 drawModel(g, a);
             }
             if (gain.isVisible() || imported || cachedCut > 0 || !cachedGain.unity()) {
-                drawSamples(g, ir.audio, filteredInk);
+                drawImpulseSamples(g, a, ir.audio, cachedLength, filteredInk);
             }
         }
         if (!gain.isVisible() && (!imported || modelled)) {
@@ -319,7 +345,7 @@ private:
     };
 
     void showGain(bool show) {
-        controls.view.setSelectedValue(show ? "gain" : "wave");
+        controls.setEditing(show);
         gain.setVisible(show);
         impulsePlot.invalidate();
         repaint();
@@ -329,16 +355,17 @@ private:
         return DistortionModel::samples((int) effect.state.getRawParameterValue("length")->load());
     }
 
-    float divider() const { return getWidth() * 0.5f; }
-    bool isLeft(Point<float> p) const { return p.x < divider(); }
+    bool isLeft(Point<float> p) const { return p.x < getWidth() * 0.5f; }
+
+    Rectangle<int> panel(bool left) const {
+        auto area = getLocalBounds().withTrimmedTop(stageHeaderHeight);
+        const int width = (area.getWidth() - stageGap) / 2;
+        return left ? area.removeFromLeft(width) : area.removeFromRight(width);
+    }
 
     Axes axes(bool left) const {
-        const auto bounds = getLocalBounds().toFloat().withTrimmedTop(stageHeaderHeight);
-        const float split = divider();
-        if (left) {
-            return { Plot::axes(bounds.withWidth(split), 32), 0 };
-        }
-        return { Plot::axes(bounds.withTrimmedLeft(split), 32).withHeight(208), -1 };
+        const auto a = Plot::axes(panel(left).toFloat(), 32);
+        return left ? Axes { a, 0 } : Axes { a.withHeight(208), -1 };
     }
 
     Rectangle<float> spectrum() const {
@@ -366,15 +393,9 @@ private:
                 && cachedLength == samples && model.modelled == modelled && model.gain.points == cachedGain.points) {
             return;
         }
-        if (model.direct() && (model.imported != imported || modelled)) {
-            showGain(true);
-        }
-        controls.fit.setTooltip("Fit an editable curve to the first " + String(samples) + " samples");
         cachedGain = model.gain;
         cachedLength = samples;
         modelled = model.modelled;
-        controls.fit.setEnabled(model.imported != nullptr);
-        controls.reset.setButtonText(modelled ? "Use file" : "Reset IR");
         cachedCut = cut;
         if (model.direct()) {
             impulse.clear();
@@ -494,34 +515,6 @@ private:
                 left ? Justification::centredLeft : Justification::centredRight);
     }
 
-    void drawSamples(Graphics& g, const AudioBuffer<float>& audio, Colour colour) const {
-        const auto b = axes(false);
-        const int width = (int) b.area.getWidth();
-        const int count = jmin(cachedLength, audio.getNumSamples());
-        g.setColour(colour);
-        if (cachedLength <= 4 * width) {
-            Path line;
-            line.startNewSubPath(b.point({ 0, audio.getSample(0, 0) }));
-            for (int i = 1; i < count; ++i) {
-                line.lineTo(b.point({ i / (float) cachedLength, audio.getSample(0, i) }));
-            }
-            g.strokePath(line, PathStrokeType(1.35f));
-            return;
-        }
-        for (int x = 0; x < width; ++x) {
-            const int start = x * cachedLength / width;
-            if (start >= count) {
-                break;
-            }
-            const int end = jmin(count, (x + 1) * cachedLength / width);
-            // Include the preceding endpoint to join steep changes across pixels.
-            const int from = jmax(0, start - 1);
-            const auto range = audio.findMinMax(0, from, end - from);
-            g.drawVerticalLine(roundToInt(x + b.area.getX()), b.point({ 0, range.getEnd() }).y,
-                    b.point({ 0, range.getStart() }).y + 1);
-        }
-    }
-
     void drawResponse(Graphics& g) const {
         const auto s = spectrum();
         Plot graph { g, s, getLocalBounds().toFloat() };
@@ -548,22 +541,15 @@ private:
         chooser->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
                 [safe = SafePointer<DistortionEditor>(this)](const FileChooser& dialog) {
                     if (safe && dialog.getResult() != File()) {
-                        safe->load(dialog.getResult());
+                        safe->dialog.open(dialog.getResult());
                     }
                 });
     }
 
-    void load(File file) {
-        auto model = curves.snapshot();
-        if (model.importFile(file)) {
-            auto* ir = effect.state.getParameter("ir");
-            ir->beginChangeGesture();
-            ir->setValueNotifyingHost(1);
-            ir->endChangeGesture();
-            commit(std::move(model));
-        } else {
-            AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon, "Impulse", "Choose a non-silent audio file.");
-        }
+    void replaceImpulse(DistortionModel model) {
+        model.shape = curves.snapshot().shape;
+        showGain(false);
+        commit(std::move(model));
     }
 
     Processor& effect;
@@ -575,6 +561,7 @@ private:
     TailEnvelope cachedGain;
     ShaperInputMeter input;
     DistortionControls controls;
+    ImpulseLoadDialog dialog;
     ColourGradient backdrop;
     std::unique_ptr<FileChooser> chooser;
     bool leftEdit {};
@@ -594,6 +581,34 @@ private:
     Path response;
 };
 
+}
+
+void drawImpulseSamples(Graphics& g, Rectangle<float> area, const AudioBuffer<float>& audio, int length, Colour colour) {
+    const Axes b { area, -1 };
+    const int width = (int) b.area.getWidth();
+    const int count = jmin(length, audio.getNumSamples());
+    g.setColour(colour);
+    if (length <= 4 * width) {
+        Path line;
+        line.startNewSubPath(b.point({ 0, audio.getSample(0, 0) }));
+        for (int i = 1; i < count; ++i) {
+            line.lineTo(b.point({ i / (float) length, audio.getSample(0, i) }));
+        }
+        g.strokePath(line, PathStrokeType(1.35f));
+        return;
+    }
+    for (int x = 0; x < width; ++x) {
+        const int start = x * length / width;
+        if (start >= count) {
+            break;
+        }
+        const int end = jmin(count, (x + 1) * length / width);
+        // Include the preceding endpoint to join steep changes across pixels.
+        const int from = jmax(0, start - 1);
+        const auto range = audio.findMinMax(0, from, end - from);
+        g.drawVerticalLine(roundToInt(x + b.area.getX()), b.point({ 0, range.getEnd() }).y,
+                b.point({ 0, range.getStart() }).y + 1);
+    }
 }
 
 std::unique_ptr<Component> createDistortionEditor(Processor& effect, DistortionState& state, Component& editor) {

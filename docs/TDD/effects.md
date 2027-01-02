@@ -189,7 +189,7 @@ The initial drawn impulse is 128 samples at 48 kHz. File imports use up to
 16,384 mono samples at the source rate. An editable dB envelope applies to both kinds of impulse. Use the same Cycle prefilter for both. Reverb
 and Distortion exchange completed kernels through PreparedSlots.
 
-DistortionEditorTest exercises all ten programs, checks fixed routing,
+DistortionEditorTest exercises all ten programs, checks both orders,
 checks the neutral signal at reported latency and verifies the editable
 curves, A/B recall and a portable preset with embedded audio. Use a 0.145 RMS multitone to check the eight named distortion sounds.
 This is a reference-level comparison. Loudness depends on the source.
@@ -203,13 +203,14 @@ and highlighted filtered waveform must represent the same kernel as audio.
 Keep the original knots editable over the full impulse interval. Importing respects the selected length. Shorter settings trim the
 working copy, leaving all embedded samples available for later extension.
 
-Apply the waveshaper before the IR for all presets. Retire the first
-parameter and ignore its value when loading older sessions. Keep the
-remaining VST3 parameter IDs, independent bypass and delay compensation.
+Keep both orders on the existing `first` automation parameter. Default
+to Shaper first and keep Bass Growl on IR first. Use the same segmented
+selector as A/B immediately to its right. Compare the two orders in
+rendered audio and verify routing recall in sessions and A/B snapshots.
 
 ### Distortion stage controls
 
-Use the approved 1020 × 574 layout. Centre presets and A/B, reserve the
+Use the approved 1020 × 574 layout. Centre presets, A/B and routing, reserve the
 right header for an unlabelled meter, and put Cycle 1 power buttons,
 Auto gain and IR actions beside the stages they control. Bypass dims
 the plot and associated knobs. Draw two horizontal peak bars outside
@@ -224,7 +225,7 @@ editing and a separate reset action under the load menu. Remove the
 permanent waveform selector, fit and restore actions, and cursor lines.
 Verify both choices, cancellation, bypass, meter isolation and recall.
 
-Cycle's AutoModeller fits just the active sample window on explicit request.
+Cycle's AutoModeller fits the active window off the UI thread during import.
 Bound candidate points before nonlinear fitting. Separate the legacy
 interactor adapter so the plugin links the same engine without Cycle UI.
 Save both source audio and edits. Raw playback bypasses curve rasterization.

@@ -128,6 +128,9 @@ bool DistortionModel::fit(int length) {
             result.push_back({ x, jlimit(-1.f, 1.f, point.y), point.shp });
         }
     }
+    if (result.empty()) {
+        return false;
+    }
     result.front().x = 0;
     if (result.back().x < 0.999f && result.size() < 64) {
         result.push_back({ 1, input[length - 1] });
@@ -201,6 +204,7 @@ bool DistortionModel::importFile(const File& file) {
     }
     auto ir = std::make_shared<Impulse>();
     const int frames = (int) jmin<int64>(maxSamples, reader->lengthInSamples);
+    ir->fileName = file.getFileName();
     ir->rate = reader->sampleRate;
     ir->audio.setSize(1, frames);
     if (!reader->read(&ir->audio, 0, frames, 0, true, true) || !valid(*ir)) {
@@ -220,6 +224,7 @@ ValueTree DistortionModel::save() const {
     tree.appendChild(saveContour("Body", body), nullptr);
     if (imported) {
         MemoryBlock data(imported->audio.getReadPointer(0), imported->audio.getNumSamples() * sizeof(float));
+        tree.setProperty("fileName", imported->fileName, nullptr);
         tree.setProperty("modelled", modelled, nullptr);
         tree.setProperty("samples", data.toBase64Encoding(), nullptr);
         tree.setProperty("rate", imported->rate, nullptr);
@@ -244,6 +249,7 @@ DistortionModel DistortionModel::load(const ValueTree& tree) {
             return {};
         }
         auto ir = std::make_shared<Impulse>();
+        ir->fileName = tree["fileName"].toString();
         ir->rate = tree["rate"];
         ir->audio.setSize(1, bytes / sizeof(float));
         std::memcpy(ir->audio.getWritePointer(0), data.getData(), data.getSize());

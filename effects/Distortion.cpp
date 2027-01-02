@@ -7,7 +7,7 @@ namespace Effects {
 
 class Distortion final : public Processor, private Thread {
     static constexpr int factor = 8;
-    enum Parameter { PreGain, Length, Wet, Offset, Balance, HighPass, Output, Shape, IR, Auto };
+    enum Parameter { PreGain, Length, Wet, Offset, Balance, HighPass, Output, Shape, IR, First, Auto };
 
 public:
     Distortion() :
@@ -26,8 +26,9 @@ public:
                         "Set the final level after blending the dry and processed signals." },
                 { "shape", "Shaper", "", 0, 1, 1, 1, 1, true },
                 { "ir", "Impulse", "", 0, 1, 1, 1, 1, true },
+                { "first", "IR first", "", 0, 1, 0, 1, 1, true, { "Shaper first", "IR first" } },
                 { "auto", "Auto gain", "", 0, 1, 1, 1, 1, true }
-            }, { { "Waveshaper", 3, 4 }, { "Impulse", 2 }, { "Output", 2 } })
+            }, { { "Waveshaper", 3, 4, "shape" }, { "Impulse", 2, 2, "ir" }, { "Output", 2 } })
         ,   Thread("Distortion curves") {
         presets();
     }
@@ -109,7 +110,7 @@ private:
         program("Console Drive", { {"drive", 7}, {"bias", -6}, {"ir", 0}, {"mix", 90} }, { model.save() });
         model.shape = { { 0, 0 }, { 0.13f, 0.66f }, { 0.41f, 0.95f }, { 1, 0.83f } };
         model.body = { { 0, 1 }, { 0.06f, 0.64f }, { 0.15f, 0.1f }, { 0.42f, -0.055f }, { 1, 0 } };
-        program("Bass Growl", { {"drive", 15}, {"symmetry", 27}, {"mix", 55}, {"output", -2.5f} }, { model.save() });
+        program("Bass Growl", { {"drive", 15}, {"first", 1}, {"symmetry", 27}, {"mix", 55}, {"output", -2.5f} }, { model.save() });
         model.body = { { 0, 0.65f }, { 0.04f, 1 }, { 0.11f, -0.65f }, { 0.19f, 0.34f },
                 { 0.28f, -0.23f }, { 0.43f, 0.1f }, { 0.64f, -0.05f }, { 1, 0 } };
         program("Guitar Cabinet", { {"drive", 20}, {"bias", 3}, {"cut", 85}, {"mix", 100},
@@ -128,8 +129,6 @@ private:
     }
 
     void restoreState(ValueTree& tree) override {
-        // Discard the retired routing parameter when recalling older sessions or presets.
-        tree.removeChild(tree.getChildWithProperty("id", "first"), nullptr);
         auto saved = tree.getChildWithName("Distortion");
         curves.replace(DistortionModel::load(saved));
         tree.removeChild(saved, nullptr);
@@ -208,9 +207,15 @@ private:
         dsp::AudioBlock<float> block(audio);
         dry.setWetMixProportion(value(Wet) * 0.01f);
         dry.pushDrySamples(block);
-        shape(block);
+        const bool first = value(First) != 0;
+        if (!first) {
+            shape(block);
+        }
         if (value(IR)) {
             convolution.process(dsp::ProcessContextReplacing<float>(block));
+        }
+        if (first) {
+            shape(block);
         }
         dry.mixWetSamples(block);
         audio.applyGain(Decibels::decibelsToGain(value(Output)));

@@ -1,114 +1,174 @@
 #pragma once
 
+#include <Binary/Images.h>
 #include <Midi/CanvasChromePalette.h>
 #include <UI/Properties/CanvasChromeMetrics.h>
-#include <UI/Properties/PropertyControls.h>
-#include <UI/Properties/PropertySegmentedSelector.h>
 
-#include "Processor.h"
+#include "DistortionModel.h"
 
 namespace Effects {
 
 class DistortionControls final : public Component {
-    using Selector = Amaranth::Properties::PropertySegmentedSelector;
-
-    class Command final : public TextButton {
+    class Power final : public Button {
     public:
-        Command(String id, String text) : TextButton(text) {
-            setComponentID(id);
-            setWantsKeyboardFocus(true);
-            setMouseCursor(MouseCursor::PointingHandCursor);
+        Power(String name, Colour ink) : Button(name), accent(ink) {
+            setClickingTogglesState(true);
+            setTitle(name);
+            setTooltip("Enable or bypass " + name);
         }
 
         void paintButton(Graphics& g, bool over, bool down) override {
-            if (isEnabled() && (over || down || hasKeyboardFocus(false))) {
-                g.setColour(Colours::white.withAlpha(down ? 0.16f : 0.08f));
-                g.fillRoundedRectangle(getLocalBounds().toFloat(), Amaranth::Properties::CanvasChromeMetrics::controlCornerRadius);
+            static const auto bolt = PNGImageFormat::loadFrom(Images::icons_png, Images::icons_pngSize)
+                    .getClippedImage({ 5 * 24, 5 * 24, 24, 24 });
+            const auto tile = getLocalBounds().withWidth(26).withSizeKeepingCentre(26, 26);
+            const bool on = getToggleState();
+            const auto ink = on ? accent : Colour(0xff8090a1);
+            g.setColour(Colour(0xff151b22).interpolatedWith(ink, over || down ? 0.24f : on ? 0.13f : 0.f));
+            g.fillRoundedRectangle(tile.toFloat(), 5);
+            g.setColour(hasKeyboardFocus(false) ? Colour(0xff83baff) : ink.withAlpha(0.55f));
+            g.drawRoundedRectangle(tile.toFloat().reduced(0.5f), 5, 1);
+            g.setColour(ink);
+            g.drawImageAt(bolt, tile.getX() + 1, tile.getY() + 1, true);
+            g.setFont(FontOptions(Amaranth::Properties::CanvasChromeMetrics::sectionTitleFontSize, Font::bold));
+            g.setColour(on ? Amaranth::CanvasChromePalette::text : Colour(0xff9eabb9));
+            g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(34), Justification::centredLeft);
+        }
+
+        const Colour accent;
+    };
+
+    class AutoGain final : public ToggleButton {
+    public:
+        AutoGain() : ToggleButton("Auto gain") {
+            setTooltip("Trim the gain the waveshaper adds at -12 dBFS. This only reduces level and cannot guarantee equal loudness.");
+        }
+
+        void paintButton(Graphics& g, bool over, bool down) override {
+            const auto box = getLocalBounds().withWidth(14).withSizeKeepingCentre(14, 14).toFloat();
+            g.setColour(getToggleState() ? Colour(0xffffab74) : Colour(0xff36424f));
+            g.fillRoundedRectangle(box, 2);
+            if (getToggleState()) {
+                g.setColour(Colour(0xff222934));
+                const auto tick = getLookAndFeel().getTickShape(10.f);
+                g.fillPath(tick, tick.getTransformToScaleToFit(box.reduced(1), true));
             }
-            g.setColour(Amaranth::CanvasChromePalette::text.withMultipliedAlpha(isEnabled() ? 1.f : 0.38f));
-            g.setFont(FontOptions(Amaranth::Properties::CanvasChromeMetrics::labelFontSize));
-            g.drawText(getButtonText(), getLocalBounds(), Justification::centred);
+            g.setColour(over || down || hasKeyboardFocus(false) ? Colours::white : Colour(0xffc2cbd5));
+            g.setFont(FontOptions(13.f));
+            g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(20), Justification::centredLeft);
         }
     };
 
+    class Action final : public Button {
+    public:
+        explicit Action(String text, int inset = 0) : Button(text), indent(inset) { setTitle(text); }
+
+        void paintButton(Graphics& g, bool over, bool down) override {
+            const auto bounds = getLocalBounds();
+            if (over || down || hasKeyboardFocus(false) || getToggleState()) {
+                g.setColour(getToggleState() ? Colour(0xff31465d) : Colours::white.withAlpha(0.09f));
+                g.fillRoundedRectangle(bounds.toFloat(), 4);
+            }
+            g.setColour(Amaranth::CanvasChromePalette::text);
+            g.setFont(FontOptions(13.f));
+            g.drawText(getButtonText(), bounds.withTrimmedLeft(indent), Justification::centred);
+        }
+
+    private:
+        const int indent;
+    };
+
 public:
-    explicit DistortionControls(Component& editor) {
-        editor.addAndMakeVisible(autoTitle);
-        editor.addAndMakeVisible(level);
-        autoTitle.setBounds(385, 10, 80, 24);
-        level.setBounds(471, 10, 76, 24);
-        Amaranth::Properties::stylePropertyLabel(autoTitle, "Auto gain");
-
-        addAndMakeVisible(shape);
-        addAndMakeVisible(body);
-        addAndMakeVisible(view);
-        addAndMakeVisible(open);
-        addAndMakeVisible(fit);
-        addAndMakeVisible(reset);
-    }
-
-    void attach(Processor& effect, std::function<void()> refresh) {
-        const auto bind = [&](Selector& selector, String id) {
-            auto* attachment = attachments.add(new ParameterAttachment(*effect.state.getParameter(id),
-                    [&selector, refresh](float v) {
-                        selector.setSelectedValue(v > 0 ? "1" : "0");
-                        refresh();
-                    }));
-            selector.onChange = [attachment](const String& v) {
-                attachment->setValueAsCompleteGesture(v.getFloatValue());
-            };
-            attachment->sendInitialUpdate();
+    explicit DistortionControls(Processor& effect) {
+        const auto add = [this](Button& control, String id) {
+            addAndMakeVisible(control);
+            control.setComponentID(id);
+            control.setMouseCursor(MouseCursor::PointingHandCursor);
         };
-        bind(shape, "shape");
-        bind(body, "ir");
-        bind(level, "auto");
+        add(shape, "shape");
+        add(body, "ir");
+        add(level, "auto");
+        add(envelope, "editGain");
+        add(open, "loadIR");
+        add(more, "irMenu");
+        envelope.setClickingTogglesState(true);
+        more.setTitle("Impulse actions");
+        more.setTooltip("Impulse actions");
+        for (Button* button : std::array<Button*, 3> { &shape, &body, &level }) {
+            attachments.add(new ButtonParameterAttachment(*effect.state.getParameter(button->getComponentID()), *button));
+        }
+        more.onClick = [this] { showMenu(); };
     }
 
     void resized() override {
-        const int split = getWidth() / 2;
-        shape.setBounds(108, 6, 76, 24);
-        body.setBounds(split + 108, 6, 76, 24);
-        view.setBounds(split + 196, 6, 112, 24);
-        open.setBounds(split + 320, 4, 48, 28);
-        fit.setBounds(split + 368, 4, 60, 28);
-        reset.setBounds(split + 428, 4, getWidth() - split - 428, 28);
+        const int right = getWidth() - 10;
+        shape.setBounds(8, 6, 125, 30);
+        level.setBounds(145, 6, 86, 30);
+        body.setBounds((getWidth() + stageGap) / 2 + 8, 6, 125, 30);
+        envelope.setBounds(right - 257, 7, 123, 28);
+        open.setBounds(right - 124, 7, 99, 28);
+        more.setBounds(right - 25, 7, 25, 28);
     }
 
     void paint(Graphics& g) override {
-        namespace Chrome = Amaranth::CanvasChromePalette;
-        g.fillAll(Chrome::surface);
-        g.setColour(Chrome::text);
-        g.setFont(FontOptions(Amaranth::Properties::CanvasChromeMetrics::sectionTitleFontSize, Font::bold));
-        g.drawText("Waveshaper", 8, 0, 98, getHeight(), Justification::centredLeft);
-        g.drawText("IR modeller", getWidth() / 2 + 8, 0, 98, getHeight(), Justification::centredLeft);
+        const int width = (getWidth() - stageGap) / 2;
+        paintStage(g, shape, getLocalBounds().removeFromLeft(width));
+        paintStage(g, body, getLocalBounds().removeFromRight(width));
+        auto box = open.getBounds().getUnion(more.getBounds()).toFloat();
+        g.setColour(Colour(0xff242e38));
+        g.fillRoundedRectangle(box, 5);
+        g.setColour(Colour(0xff465464));
+        g.drawRoundedRectangle(box.reduced(0.5f), 5, 1);
+        g.drawVerticalLine(more.getX(), box.getY(), box.getBottom());
+        g.setColour(Colour(0xffacb8c6));
+        Path arrow;
+        const float x = (float) more.getBounds().getCentreX();
+        arrow.addTriangle(x - 4, 19, x + 4, 19, x, 24);
+        g.fillPath(arrow);
+        static const auto folder = PNGImageFormat::loadFrom(Images::icons_png, Images::icons_pngSize)
+                .getClippedImage({ 5 * 24, 0, 24, 24 });
+        g.setColour(Colour(0xffd2d9e2));
+        g.drawImageWithin(folder, open.getX() + 7, 10, 22, 22, RectanglePlacement::centred, true);
     }
 
-    bool shaperOn() const { return shape.selectedValue() == "1"; }
-    bool impulseOn() const { return body.selectedValue() == "1"; }
+    void setEditing(bool editing) {
+        envelope.setToggleState(editing, dontSendNotification);
+        envelope.setButtonText(editing ? "Done" : "Edit gain envelope");
+        envelope.setTitle(envelope.getButtonText());
+    }
 
-    Selector view {{
-        { "Waveform", "wave", "editWave", "View the sample or edit the impulse curve" },
-        { "Gain", "gain", "editGain", "Edit the impulse gain envelope" }
-    }};
-    Command open { "loadIR", "Load..." };
-    Command fit { "fitIR", "Fit curve" };
-    Command reset { "resetIR", "Reset IR" };
+    Power shape { "Waveshaper", Colour(0xffffab74) };
+    Power body { "IR modeller", Colour(0xff8ecac2) };
+    AutoGain level;
+    Action envelope { "Edit gain envelope" };
+    Action open { "Load IR...", 20 };
+    Action more { "" };
+    std::function<void()> reset;
 
 private:
-    Label autoTitle;
-    Selector level {{
-        { "Off", "0", "autoOff", "Disable level compensation" },
-        { "On", "1", "auto", "Compensate for waveshaper gain at a -12 dB reference level" }
-    }};
-    Selector shape {{
-        { "Off", "0", "shapeOff", "Bypass the waveshaper" },
-        { "On", "1", "shape", "Enable the waveshaper" }
-    }};
-    Selector body {{
-        { "Off", "0", "irOff", "Bypass the impulse and its gain envelope" },
-        { "On", "1", "ir", "Enable the impulse and its gain envelope" }
-    }};
-    OwnedArray<ParameterAttachment> attachments;
+    static void paintStage(Graphics& g, const Power& button, Rectangle<int> bounds) {
+        const auto base = Colour(0xff1a212a);
+        const auto tint = button.getToggleState() ? base.interpolatedWith(button.accent, 0.07f) : base;
+        g.setGradientFill(ColourGradient(tint, (float) bounds.getX(), 0, base, bounds.getX() + bounds.getWidth() * 0.74f, 0, false));
+        g.fillRoundedRectangle(bounds.withHeight(bounds.getHeight() + 6).toFloat(), 6);
+        g.setColour(Colour(0xff363e48));
+        g.fillRect(bounds.removeFromBottom(1));
+    }
+
+    void showMenu() {
+        PopupMenu menu;
+        menu.addItem(1, "Reset impulse");
+        const auto options = PopupMenu::Options().withTargetComponent(&more).withTargetScreenArea(more.getScreenBounds());
+        menu.showMenuAsync(options, [safe = SafePointer<DistortionControls>(this)](int choice) {
+            if (safe) {
+                safe->more.grabKeyboardFocus();
+                if (choice == 1) {
+                    safe->reset();
+                }
+            }
+        });
+    }
+
+    OwnedArray<ButtonParameterAttachment> attachments;
 };
 
 }

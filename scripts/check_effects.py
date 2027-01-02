@@ -148,6 +148,11 @@ def render_chain(session, directory, incremental=False):
         expected_chorus = values("Chorus")
     call("selectProgram", slotId="Distortion", index=5)
     call("setParameter", slotId="Distortion", index=0, value=0.4)
+    params = call("listParameters", slotId="Distortion")
+    order = next(p["index"] for p in params if p["name"] == "IR first")
+    assert params[order]["value"] == 0
+    call("setParameter", slotId="Distortion", index=order, value=1)
+    assert call("listParameters", slotId="Distortion")[order]["value"] == 1
     expected = values("Distortion")
     project = str(directory / "test.amr")
     call("saveProject", path=project)

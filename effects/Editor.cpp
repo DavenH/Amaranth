@@ -173,6 +173,13 @@ public:
         }, c.initial, c.step, c.step, c.help);
     }
 
+    void setAlpha(float alpha) {
+        label.setAlpha(alpha);
+        slider.setAlpha(alpha);
+        value.setAlpha(alpha);
+        unit.setAlpha(alpha);
+    }
+
 private:
     void mouseUp(const MouseEvent& event) override {
         if (event.mouseWasClicked() && event.mods.isLeftButtonDown()) {
@@ -196,6 +203,31 @@ public:
     }
 
     int dialHeaderHeight() const override { return 20; }
+
+    void attachStages(Processor& effect, const OwnedArray<Dial>& dials) {
+        int first = 0;
+        for (auto& section : sections) {
+            const int end = first + section.group.count;
+            if (section.group.enabledBy.isNotEmpty()) {
+                auto* parameter = effect.state.getParameter(section.group.enabledBy);
+                auto* listener = stages.add(new ParameterAttachment(*parameter,
+                        [this, &effect, &dials, &section, first, end](float on) {
+                            section.alpha = on > 0 ? 1.f : 0.4f;
+                            for (int i = 0; i < dials.size(); ++i) {
+                                const int slot = effect.dialPosition(i);
+                                if (slot >= first && slot < end) {
+                                    dials[i]->setAlpha(section.alpha);
+                                }
+                            }
+                            repaint();
+                        }));
+                listener->sendInitialUpdate();
+            }
+            first = end;
+        }
+    }
+
+    bool hasStages() const { return !stages.isEmpty(); }
 
     void resized() override {
         // Leave roughly a third of a knob cell between neighbouring sections.
@@ -232,10 +264,10 @@ public:
         for (const auto& section : sections) {
             const auto& name = section.group.name;
             const auto heading = propertyGroupLabelLayout(section.bounds.toFloat(), font.getStringWidthFloat(name) + 10);
-            g.setColour(section.accent.withAlpha(0.32f));
+            g.setColour(section.accent.withAlpha(0.32f * section.alpha));
             g.fillRect(heading.leftRule);
             g.fillRect(heading.rightRule);
-            g.setColour(section.accent);
+            g.setColour(section.accent.withAlpha(section.alpha));
             g.drawText(name, heading.text, Justification::centred);
         }
     }
@@ -245,9 +277,11 @@ private:
         const DialGroup& group;
         Colour accent;
         Rectangle<int> bounds;
+        float alpha = 1.f;
     };
 
     std::vector<Section> sections;
+    OwnedArray<ParameterAttachment> stages;
     int columns {};
 };
 
@@ -404,7 +438,7 @@ private:
     std::unique_ptr<FileChooser> chooser;
 };
 
-// Discrete plot controls share the header space between the title and presets.
+// Discrete plot controls share the preset header.
 class HeaderChoice {
 public:
     HeaderChoice(AudioProcessorEditor& editor, RangedAudioParameter& parameter, const Control& control) :
@@ -425,6 +459,8 @@ public:
         };
         attachment.sendInitialUpdate();
     }
+
+    void layoutBeside(Rectangle<int> space) { selector.setBounds(space); }
 
     void layout(Rectangle<int> space) {
         selector.setBounds(space.removeFromRight(selector.getWidth()));
@@ -454,6 +490,8 @@ public:
         setInterceptsMouseClicks(false, false);
     }
 
+    bool barsOnly {};
+
     void update(float peak) {
         const float next = jmax(-60.f, level - 1.5f, Decibels::gainToDecibels(peak));
         if (next != level) {
@@ -471,9 +509,13 @@ public:
             g.setFont(Amaranth::headingFont(13.f));
             g.drawText("Output", bounds.withHeight(16), Justification::centred);
         }
-        for (int i = 0; i < 18; ++i) {
-            g.setColour(i < (level + 60.f) * 0.3f ? copper : Colour(0xff415261));
+        const int segments = barsOnly ? 25 : 18;
+        for (int i = 0; i < segments; ++i) {
+            g.setColour(i < (level + 60.f) * segments / 60 ? copper : Colour(0xff415261));
             g.fillRect(x + i * 4, bounds.getCentreY() - 4, 3, 8);
+        }
+        if (barsOnly) {
+            return;
         }
         g.setFont(FontOptions(CanvasChromeMetrics::labelFontSize));
         g.setColour(level > 0 ? copper : Chrome::text);
@@ -511,6 +553,10 @@ public:
             auto* dial = dials.add(new Dial(*this, c, effect.state));
             dial->slider.onValueChange = [this] { repaint(graph()); };
         }
+        if (headings) {
+            headings->attachStages(effect, dials);
+            meter.barsOnly = headings->hasStages();
+        }
         const int rows = (dials.size() + effect.columns - 1) / effect.columns;
         setSize(effect.editorWidth(), controlsTop() + rows * dialRowStride + 6);
         startTimerHz(24);
@@ -520,11 +566,20 @@ public:
         if (compact()) {
             presets.setBounds(graph().getRight() - 210, 10, 210, 24);
             meter.setBounds(dialBounds(dials.size()));
+        } else if (staged()) {
+            meter.setBounds(graph().getRight() - 99, 0, 99, 44);
+            constexpr int choiceWidth = 184;
+            const int width = 260 + (headerChoice ? stageGap + choiceWidth : 0);
+            auto row = getLocalBounds().withHeight(44).withSizeKeepingCentre(width, 24);
+            presets.setBounds(row.removeFromLeft(260));
+            if (headerChoice) {
+                headerChoice->layoutBeside(row.removeFromRight(choiceWidth));
+            }
         } else {
             meter.setBounds(graph().getRight() - 137, 0, 137, 44);
             presets.setBounds(meter.getX() - 256, 10, 247, 24);
         }
-        if (headerChoice) {
+        if (headerChoice && !staged()) {
             constexpr int titleEnd = 88;
             headerChoice->layout({ titleEnd, 10, presets.getX() - 17 - titleEnd, 24 });
         }
@@ -533,14 +588,18 @@ public:
 
     void paint(Graphics& g) override {
         g.fillAll(Chrome::surface);
+        if (staged()) {
+            g.setColour(Colour(0xff1c232c));
+            g.fillRect(0, 0, getWidth(), 44);
+        }
         g.setColour(Chrome::text);
         g.setFont(FontOptions(CanvasChromeMetrics::editorTitleFontSize, Font::bold));
         g.drawText(effect.getName(), 18, 0, 136, 44,
                 Justification::centredLeft);
-        if (compact() || !g.clipRegionIntersects(graph())) {
+        if (compact() || !g.clipRegionIntersects(plotBounds())) {
             return;
         }
-        const auto bounds = graph().toFloat();
+        const auto bounds = plotBounds().toFloat();
         static const auto paper = [] {
             const auto grain = Amaranth::makeGrainWash();
             Image tile(Image::RGB, grain.getWidth(), grain.getHeight(), false, SoftwareImageType());
@@ -552,6 +611,10 @@ public:
         }();
         g.setTiledImageFill(paper, 0, 0, 1.f);
         g.fillRect(bounds);
+        if (staged()) {
+            g.setColour(Colour(0xff303843));
+            g.drawHorizontalLine(graph().getY(), 0, (float) getWidth());
+        }
         {
             Graphics::ScopedSaveState save(g);
             g.reduceClipRegion(graph());
@@ -565,15 +628,21 @@ private:
         return { inset, CanvasChromeMetrics::fullEditorHeaderHeight, getWidth() - 2 * inset, effect.plotHeight() };
     }
 
+    bool staged() const { return headings && headings->hasStages(); }
+
+    Rectangle<int> plotBounds() const {
+        return staged() ? graph().expanded(stageGap / 2, 0) : graph();
+    }
+
     bool compact() const { return effect.plotHeight() == 0; }
 
     int controlsTop() const {
-        return graph().getBottom() + (compact() ? 2 : 8) + (groups ? groups->dialHeaderHeight() : 0);
+        return graph().getBottom() + (compact() ? 2 : staged() ? 5 : 8) + (groups ? groups->dialHeaderHeight() : 0);
     }
 
     void layoutDials() {
         if (overlay) {
-            auto area = graph();
+            auto area = plotBounds();
             if (groups && !headings) {
                 area.setBottom(dialRow(dials.size() - 1).getBottom());
             }
@@ -622,12 +691,12 @@ private:
 
     Processor& effect;
     std::unique_ptr<Component> overlay;
+    OwnedArray<Dial> dials;
     std::unique_ptr<DialHeadings> headings = effect.dialGroups.empty() ? nullptr : std::make_unique<DialHeadings>(effect.dialGroups);
     DialOverlay* const groups = headings ? headings.get() : dynamic_cast<DialOverlay*>(overlay.get());
     PresetBar presets;
     OutputMeter meter;
     std::unique_ptr<HeaderChoice> headerChoice;
-    OwnedArray<Dial> dials;
     int revision {};
     TooltipWindow tooltips { this };
 };

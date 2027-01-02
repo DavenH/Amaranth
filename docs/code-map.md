@@ -55,7 +55,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `effects/Chorus.cpp`, `effects/ChorusEngine.h` — Selectable 2–8 voices per side, cross-channel feedback and mono return.
 - `effects/Processor.h`, `effects/MaximizerEditor.cpp`, `effects/GainEditor.h`, `effects/TailEnvelope.cpp` — Dial groups for Chorus, Reverb and Distortion, Maximizer band layout, gain overlays and dB envelopes.
 - `lib/src/Algo/AutoModeller.cpp`, `lib/src/Algo/AutoModellerInteractor.cpp` — Buffer-to-curve fitting and the separate Cycle interactor adapter.
-- `effects/DistortionModel.cpp`, `effects/DistortionEditor.cpp`, `effects/DistortionControls.h`, `effects/ShaperInputMeter.h`, `effects/TailMesh.cpp`, `effects/PreparedSlots.h` — Live shaper input, IR modelling and bypass. Prepare shaper tables, impulses and spectral tails off the audio thread.
+- `effects/DistortionModel.cpp`, `effects/DistortionEditor.cpp`, `effects/DistortionControls.h`, `effects/ImpulseLoadDialog.cpp`, `effects/ShaperInputMeter.h`, `effects/TailMesh.cpp`, `effects/PreparedSlots.h` — Shaper meters, routing, IR import and modelling. Prepare tables, impulses and spectral tails off the audio thread.
 
 ## Shared Library
 

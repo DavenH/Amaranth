@@ -28,7 +28,7 @@ restore the marked default.
 - **Chorus** adds two to eight detuned voices per side. Start with Subtle Double
   for a close blend or Pure Width to preserve the dry mono sum.
 - **Distortion** pairs an 8× oversampled waveshaper with an editable short
-  impulse. The waveshaper always runs first.
+  impulse. Choose which stage runs first beside A/B.
 - **Reverb** synthesizes a stereo noise impulse from a repeatable seed.
   Density and Spectrogram show the same generated impulse. Length, Room size,
   Damping and Low cut shape the noise. The curve sets gain before convolution
@@ -111,11 +111,14 @@ Wet level adds the chorus voices to the original signal, so leave headroom.
 
 ![Guitar Cabinet waveshaper and impulse response](images/distortion.png)
 
-For waveshaping alone, set **IR modeller** to **Off**. Each stage has
-its own switch. Bypassing a stage dims its graph and preserves the edits.
-The waveshaper always runs before the impulse. Older IR-first presets
-now use this order too.
-**Auto gain** compensates for waveshaper gain at a −12 dB reference level.
+Use the order selector beside **A/B** to choose which stage runs first.
+**Shaper first** lets the impulse filter the harmonics created by the
+waveshaper. **IR first** lets the impulse change which frequencies drive
+the waveshaper. Try Bass Growl for an IR-first example. The host automation
+parameter is **IR first**.
+
+Click the lightning bolt next to either stage to bypass it. For waveshaping
+alone, bypass **IR modeller**. Its graph and knobs dim and keep their edits.
 
 ### Waveshaper
 
@@ -125,11 +128,12 @@ each half separately. At +20%, the positive half gets 1.2× drive and the
 negative half gets 0.8×. Bias is added after that. Hosts list these knobs
 as Input offset and Half-cycle balance.
 
-**Input peaks** measures the signal just before the curve, across both
-channels. The solid line shows the positive peak and the dashed line
-shows the magnitude of the negative peak. Both use the same horizontal
-axis because the curve mirrors across zero. Values beyond 1 use the end
-of the curve. The readouts still show how far the signal went.
+**Auto gain** trims the level when the curve boosts a −12 dBFS reference
+signal. It only turns the signal down. Loudness still depends on the input.
+
+**Input peaks** shows the strongest positive and negative excursions across
+both channels just before lookup. Each bar reaches the end when that half
+of the signal reaches the end of the curve.
 
 Click to add a point and drag to move it on either editable curve. Shift
 gives fine movement. Scroll over a point or Option-drag vertically to
@@ -145,17 +149,18 @@ change sharpness. Right-click to delete an interior point.
 - High-pass removes bass from the impulse. Set it to zero to bypass the
   filter. Length selects 128 to 16,384 samples in powers of two. Drawn
   impulses use 48 kHz.
-- **Load** or drop an audio file onto the editor. The plugin embeds up
-  to 16,384 mono samples at the file rate. Length selects the first N
-  samples and pads a shorter recording with silence.
-- **Fit curve** turns that interval into editable points using Cycle's
-  fitter. Changing Length stretches the fitted curve. Choose Fit curve
-  again to fit the new interval. **Use file** returns to the recording
-  with its gain edits. **Reset IR** restores the default drawn impulse
-  and clears the recording and gain edits.
-- **Gain** edits the envelope after filtering. Drag endpoints, add points
-  or bend a segment as in Reverb. Straight segments apply exponential gain.
-  The envelope starts flat at 0 dB.
+- Click **Load IR…** or drop an audio file onto the graphs. Preview
+  the selected interval and choose **Use samples directly** to keep the
+  recording or **Model as a curve** to fit editable points. Click **Load IR**
+  to replace the impulse, reset its envelope and enable the stage.
+- The preset embeds up to 16,384 mono samples at the file rate. Length
+  trims or pads direct samples and stretches a fitted curve. To fit a
+  different interval, change Length and reload the file.
+- **Edit gain envelope** lets you shape the level after filtering. Drag
+  endpoints, add points or bend a segment as in Reverb. Straight segments
+  apply exponential gain. Click **Done** to return to the waveform.
+- To restore the default drawn impulse and flat gain envelope, choose
+  **Reset impulse** from the arrow beside **Load IR…**.
 
 ### Output
 
