@@ -27,6 +27,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Strata (DAW)
 
+- `daw/src/Import/`, `daw/src/Import/FlpSlides.cpp`, `daw/src/Import/FlpSytrus.cpp`, `daw/src/Hosting/FlStudioState.cpp` — FLP score, slide curves, insert matches, Cycle recall and Sytrus rack discovery and pitch routing.
 - `daw/src/Main.cpp`, `daw/src/UserSettings.h`, `daw/src/Hosting/` — Strata startup, settings, sessions, scans, build selection, relinking, probes and shared-memory plugin helpers.
 - `daw/src/UI/PluginMenu.cpp`, `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Plug-in and build menus, hosted view selection, local preferences and grouped parameter controls.
 - `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp`, `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps gestures, velocity, drum lanes, timing, clip previews, built-in voices and per-lane samples.
@@ -36,8 +37,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Track volume, pan and CC curves, XY audition and recording across clips and gaps.
 - `daw/src/UI/Trackpad.h`, `daw/src/UI/Trackpad_mac.mm` — Trackpad axis detection for independent time and pitch zoom.
 - `daw/src/Playback/OutputClock.h`, `daw/src/UI/AudioSettings.cpp`, `lib/src/Midi/PlaybackCursor.h` — Output preferences, monitoring and audible cursor timing.
-- `daw/src/UI/Ruler.cpp` — Arrangement time scale, scrubbing, grid snapping and loop range gestures.
-- `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
+- `daw/src/UI/Ruler.cpp`, `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Scrubbing, snapping, loops, lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp`, `daw/src/UI/Versions.cpp`, `daw/src/UI/NoteReview.cpp`, `daw/src/UI/MidiTransferView.cpp`, `daw/src/UI/HistoryTimeline.cpp`, `daw/src/UI/EditHistory.cpp`, `daw/src/UI/HistoryTree.cpp`, `daw/src/UI/HistoryChange.cpp` — Arrangement, automation, channel signals, edit history sidebar, score comparisons and MIDI retrieval.
 - `daw/src/UI/TrackHeader.cpp`, `daw/src/UI/Mixer.cpp`, `daw/src/UI/ConnectionMenu.cpp`, `daw/src/UI/ConnectionPanel.cpp` — Channel layout, gain, meters, inserts, routing editors and playhead CC values.
 - `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.

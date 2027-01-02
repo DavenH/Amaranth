@@ -45,7 +45,7 @@ Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int
         const auto bounds = control == &owner.steps ? owner.steps.hoverTip().bounds : control->getLocalBounds();
         target = owner.getLocalArea(control, bounds);
         if (auto* editor = dynamic_cast<Amaranth::PresetMidiEditor*>(control)) {
-            target = owner.getLocalArea(editor, editor->toolbarTipBounds());
+            target = owner.getLocalArea(editor, editor->tooltipBounds());
         } else if (auto* review = dynamic_cast<NoteReview*>(control)) {
             target = owner.getLocalArea(review, review->hoverBounds());
         } else if (auto* history = control->findParentComponentOfClass<EditHistory>()) {

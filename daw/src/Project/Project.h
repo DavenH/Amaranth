@@ -51,6 +51,7 @@ juce::var identifyEvents(const juce::var& events);
 void separateControllers(Tree clip, juce::UndoManager* undo);
 Phrase phrase(Tree clip, double tempo);
 Amaranth::NoteExpression readExpression(const juce::var& data);
+juce::var writeExpression(const Amaranth::NoteExpression& shape);
 Amaranth::ControlBend readBend(const juce::var& value);
 juce::var writeBend(const Amaranth::ControlBend& bend);
 juce::var controlEvent(const Amaranth::PresetMidiControl& point, double beat);

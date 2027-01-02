@@ -358,6 +358,15 @@ void Workspace::bindRoll(Tree clip) {
             [this] { togglePlay(); }, audition, Amaranth::PresetMidiEditor::PlaybackTimeCallback {},
             std::vector<int> { 1 }, seek, cursor, true);
     roll->noteClipboard = &copiedNotes;
+    roll->noteTooltip = [this, clip](const String& eventId) {
+        const int trackChannel = clip.getParent().getProperty("channel", 1);
+        const auto voice = session.audio().expressionChannel(clip, eventId);
+        auto text = "MIDI channel " + String(voice.value_or(trackChannel));
+        if (voice) {
+            text += *voice == trackChannel ? "\tNo free voice" : "\tIndependent voice";
+        }
+        return text;
+    };
     roll->setPalette(palette);
     roll->setOpaque(true);
     roll->controlLabel = [owner = clip.getParent()](int lane) { return controllerLabel(lane, true, owner); };

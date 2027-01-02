@@ -82,7 +82,8 @@ public:
     void setVoiceTargets(std::map<int, juce::String>);
     ~PresetMidiEditor() override;
 
-    juce::Rectangle<int> toolbarTipBounds() const { return toolbarTip; }
+    juce::String getTooltip() override;
+    juce::Rectangle<int> tooltipBounds() const { return tipBounds; }
     juce::Rectangle<float> noteGrid() const;
     juce::Rectangle<float> pitchRow(int pitch) const;
     juce::Rectangle<float> velocityGrid() const;
@@ -120,6 +121,7 @@ public:
     void setPlaybackPosition(double seconds);
     void setControlRegions(std::vector<PresetMidiControl> points, std::vector<ControlRegion> regions,
             int singleController);
+    std::function<juce::String(const juce::String& eventId)> noteTooltip;
     std::function<juce::String(int)> controlLabel;
     std::function<void(int, const PresetMidiControl*)> onControlEdit;
     std::function<void(const std::set<int>&)> onRemoveControls;
@@ -149,7 +151,10 @@ private:
     friend class NoteTools;
     friend class ExpressionLane;
     std::unique_ptr<class NoteTools> tools;
-    juce::Rectangle<int> toolbarTip;
+    juce::Rectangle<int> tipBounds;
+    juce::String hoveredEvent;
+    juce::uint32 noteHoverStart = 0;
+    void hoverNote(int index, juce::Point<float> point);
 
     class SnapToggle final : public juce::ToggleButton {
         void paintButton(juce::Graphics&, bool highlighted, bool down) override;

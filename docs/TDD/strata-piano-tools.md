@@ -172,3 +172,17 @@ and keeps the live gesture and its rollback in NoteTools.
 Pitch points have a 12 px acquisition radius in Pitch. Scale controls use
 one percentage point per pixel across 199 px of relative drag. Shift gives
 ten pixels per percentage point. Double-click restores the original factor.
+
+## MIDI channel on hover
+
+After 300 ms at rest over a note or pitch handle, show the playback channel
+near the pointer. Keep toolbar tips immediate. Leaving the note or starting
+an edit clears the hint.
+
+SequenceNode records the assigned channel for each expressive event in its
+live clip cache during schedule preparation. Recompute on cache hits because
+a different placement can occupy a voice. Linked clips share event IDs, so
+look up the placement first. Workspace labels independent voices and reports
+when an expressive note uses the track channel because no voice was free.
+Ordinary notes show just the track channel. Hover never schedules playback
+or changes the saved note.
