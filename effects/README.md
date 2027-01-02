@@ -128,8 +128,13 @@ cancel the dry signal. Try A/B in mono as well as stereo.
 ## Editing the maximizer
 
 Each graph shows input dB horizontally and output dB vertically, before the
-final limiter. The three knobs under each graph set that band’s threshold,
-ratio and makeup gain. The bottom row controls all three bands.
+final limiter. The knobs under each graph share its band colour. They set
+that band’s threshold, ratio and makeup gain.
+
+The silver knobs in the **Global** row follow the signal from left to right.
+Drive sets the input gain. Low split and High split set the two crossover
+frequencies. Attack and Release set the timing for all three compressors.
+Ceiling limits the combined output.
 
 - Drag the middle orange point horizontally to set threshold.
 - Drag the lower line up or down for makeup gain, or the right point for ratio.

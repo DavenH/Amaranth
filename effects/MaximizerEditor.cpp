@@ -271,7 +271,7 @@ private:
     bool fine {};
 };
 
-class TransferEditor final : public Component {
+class TransferEditor final : public DialOverlay {
 public:
     TransferEditor(Band (&models)[3], int height) : plotHeight(height) {
         setInterceptsMouseClicks(false, true);
@@ -281,22 +281,55 @@ public:
     }
 
     void resized() override {
-        const auto row = getLocalBounds().withHeight(plotHeight);
+        const int stride = (getWidth() + 16) / bands.size();
         for (int i = 0; i < bands.size(); ++i) {
-            bands[i]->setBounds(Plot::bandBounds(row, i, bands.size()));
+            bands[i]->setBounds(i * stride, 0, stride - 16, plotHeight);
         }
     }
 
+    Placement placeDial(int slot, Rectangle<int> row) const override {
+        if (slot < 9) {
+            const int band = slot / 3;
+            const auto area = bands[band]->getBounds();
+            const int width = area.getWidth() / 3;
+            return { row.withX(area.getX() + slot % 3 * width).withWidth(width), tints[band] };
+        }
+        return { globalDial(slot - 9, row), Chrome::navigationAccent };
+    }
+
     void paint(Graphics& g) override {
-        // Carry the same tint from each transfer curve through its three knobs.
-        const Colour tints[] { Colour(0xffffab74), Colour(0xff8ecac2), Chrome::focus };
+        const int bottom = getHeight() - dialRowStride;
         for (int i = 0; i < bands.size(); ++i) {
+            const auto box = bands[i]->getBounds().withHeight(bottom).toFloat();
+            Path tint;
+            tint.addRoundedRectangle(box.getX(), box.getY(), box.getWidth(), box.getHeight(),
+                    10.f, 10.f, false, false, true, true);
             g.setColour(tints[i].withAlpha(0.055f));
-            g.fillRect(bands[i]->getBounds().withHeight(getHeight()));
+            g.fillPath(tint);
+        }
+        const auto row = getLocalBounds().removeFromBottom(dialHeight);
+        g.setFont(FontOptions(16.f, Font::bold));
+        g.setColour(Chrome::text);
+        g.drawText("Global", row.withWidth(titleWidth), Justification::centred);
+        g.setColour(Chrome::border);
+        for (int index = 1; index < (int) std::size(globalGroups); ++index) {
+            if (globalGroups[index] != globalGroups[index - 1]) {
+                const int x = (globalDial(index - 1, row).getRight() + globalDial(index, row).getX()) / 2;
+                g.drawVerticalLine(x, row.getY() + 12.f, row.getBottom() - 6.f);
+            }
         }
     }
 
 private:
+    static Rectangle<int> globalDial(int index, Rectangle<int> row) {
+        constexpr int width = 76;
+        const int space = row.getWidth() - titleWidth - (int) std::size(globalGroups) * width;
+        return row.withX(titleWidth + index * width + globalGroups[index] * space / 3).withWidth(width);
+    }
+
+    static constexpr int titleWidth = 76;
+    static constexpr int globalGroups[] { 0, 1, 1, 2, 2, 3 };
+    const Colour tints[3] { Colour(0xffffab74), Colour(0xff8ecac2), Chrome::focus };
     const int plotHeight;
     OwnedArray<BandEditor> bands;
 };

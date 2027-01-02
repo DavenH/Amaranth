@@ -541,7 +541,9 @@ double PrecisionSlider::snapValue(double attemptedValue, DragMode dragMode) {
 void PrecisionSlider::paint(Graphics& graphics) {
     if (getSliderStyle() == Slider::RotaryVerticalDrag) {
         namespace Chrome = Amaranth::CanvasChromePalette;
-        paintRotaryDial(graphics, *this, getDoubleClickReturnValue(), { Chrome::border, Colour(0xffff945e),
+        const Colour accent = isColourSpecified(rotarySliderFillColourId)
+                ? findColour(rotarySliderFillColourId) : Colour(0xffff945e);
+        paintRotaryDial(graphics, *this, getDoubleClickReturnValue(), { Chrome::border, accent,
                 Chrome::mutedText, Chrome::raisedSurface, Chrome::strongBorder, Chrome::text }, 0.76f);
         return;
     }

@@ -125,11 +125,14 @@ and hard knees, extreme ratios, stereo linking, state and host output.
 
 Implemented. MaximizerEditor owns the band layout, hit testing and host
 gestures. Low, Mid and High each share a subtle background tint and
-column bounds with their threshold, ratio and makeup knobs. Keep the
-global row outside these groups. The shared CompressorCurve owns the
-transfer law, including the interpolation table. The graph and detector both use this law.
+column bounds with their threshold, ratio and makeup knobs. Match each
+knob arc to its band. Round only the bottom corners of each panel.
+The silver Global row groups input drive, crossovers, compressor timing
+and output ceiling in signal order. Keep host parameter order intact.
+The shared CompressorCurve owns the transfer law and interpolation table.
+The graph and detector both use this law.
 MaximizerEditorTest checks the curve at knee boundaries, monotonicity,
-stereo linking, graph and slider synchronization, host gestures and recall.
+stereo linking, graph and knob synchronization, band grouping, host gestures and recall.
 The Strata probe compares straight and bent responses on a 1 kHz tone below
 the limiter. A saved four-effect project restored all edited parameters
 and rendered at both rates. The known Cycle visualizer assertion recurred

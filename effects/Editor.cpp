@@ -14,19 +14,6 @@ namespace Chrome = Amaranth::CanvasChromePalette;
 
 static const Colour copper(0xffff945e);
 
-static constexpr int dialHeight = 74;
-static constexpr int rowStride = dialHeight + 4;
-
-static Rectangle<int> columnBounds(Rectangle<int> row, int index, int count, int gap) {
-    const int span = row.getWidth() + gap;
-    const int start = span * index / count;
-    return row.withX(row.getX() + start).withWidth(span * (index + 1) / count - start - gap);
-}
-
-Rectangle<int> Plot::bandBounds(Rectangle<int> row, int index, int count) {
-    return columnBounds(row, index, count, 16);
-}
-
 Rectangle<float> Plot::axes(Rectangle<float> bounds, float sideInset) {
     return bounds.reduced(sideInset, 0).withTrimmedTop(8).withTrimmedBottom(16);
 }
@@ -454,7 +441,7 @@ public:
             dial->slider.onValueChange = [this] { repaint(graph()); };
         }
         const int rows = (dials.size() + effect.columns - 1) / effect.columns;
-        setSize(effect.editorWidth(), controlsTop() + rows * rowStride + 6);
+        setSize(effect.editorWidth(), controlsTop() + rows * dialRowStride + 6);
         startTimerHz(24);
     }
 
@@ -470,16 +457,7 @@ public:
             constexpr int titleEnd = 88;
             headerChoice->layout({ titleEnd, 10, presets.getX() - 17 - titleEnd, 24 });
         }
-        if (overlay) {
-            auto area = graph();
-            if (effect.bandCount() > 1) {
-                area.setBottom(dialBounds(0).getBottom());
-            }
-            overlay->setBounds(area);
-        }
-        for (int i = 0; i < dials.size(); ++i) {
-            dials[i]->setBounds(dialBounds(effect.dialPosition(i)));
-        }
+        layoutDials();
     }
 
     void paint(Graphics& g) override {
@@ -520,18 +498,42 @@ private:
 
     int controlsTop() const { return graph().getBottom() + (compact() ? 2 : 8); }
 
+    void layoutDials() {
+        auto* groups = dynamic_cast<DialOverlay*>(overlay.get());
+        if (overlay) {
+            auto area = graph();
+            if (groups) {
+                area.setBottom(dialRow(dials.size() - 1).getBottom());
+            }
+            overlay->setBounds(area);
+        }
+        for (int i = 0; i < dials.size(); ++i) {
+            const int slot = effect.dialPosition(i);
+            if (groups) {
+                const auto placement = groups->placeDial(slot, groups->getLocalArea(this, dialRow(slot)));
+                dials[i]->slider.setColour(Slider::rotarySliderFillColourId, placement.accent);
+                dials[i]->setBounds(getLocalArea(groups, placement.bounds));
+            } else {
+                dials[i]->setBounds(dialBounds(slot));
+            }
+        }
+    }
+
+    Rectangle<int> dialRow(int slot) const {
+        const int row = compact() ? 0 : slot / effect.columns;
+        return graph().withY(controlsTop() + row * dialRowStride).withHeight(dialHeight);
+    }
+
     Rectangle<int> dialBounds(int slot) const {
         const int columns = compact() ? dials.size() + 1 : effect.columns;
         const int row = slot / columns;
-        const int bands = row == 0 ? effect.bandCount() : 1;
-        const int count = compact() ? columns : jmin(columns, dials.size() - row * columns);
-        jassert(bands > 0 && count % bands == 0);
-        const int cells = count / bands;
         const int col = slot % columns;
-        const auto area = Plot::bandBounds(graph(), col / cells, bands);
+        const int cells = compact() ? columns : jmin(columns, dials.size() - row * columns);
+        const auto area = dialRow(slot);
         const int width = jmin(area.getWidth(), cells * 144);
-        const auto strip = area.withSizeKeepingCentre(width, dialHeight).withY(controlsTop() + row * rowStride);
-        return columnBounds(strip, col % cells, cells, 0);
+        const int left = area.getCentreX() - width / 2;
+        const int x = left + width * col / cells;
+        return area.withX(x).withWidth(left + width * (col + 1) / cells - x);
     }
 
     void timerCallback() override {

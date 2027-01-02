@@ -121,8 +121,9 @@ public:
     }
 
     int dialPosition(int index) const override {
-        // Threshold, ratio and makeup sit together under each transfer curve.
-        return index < 9 ? (index % 3) * 3 + index / 3 : index;
+        // Three band strips, then drive, crossovers, timing and ceiling.
+        constexpr int positions[] { 0, 3, 6, 1, 4, 7, 2, 5, 8, 12, 13, 9, 10, 11, 14 };
+        return positions[index];
     }
 
     double getTailLengthSeconds() const override { return 0.25; }
@@ -175,8 +176,6 @@ public:
         }
         limiter.process(audio, Decibels::decibelsToGain(value(14)));
     }
-
-    int bandCount() const override { return (int) std::size(parametersByBand); }
 
     std::unique_ptr<Component> createOverlay(Component&) override {
         return createMaximizerEditor(parametersByBand, plotHeight());

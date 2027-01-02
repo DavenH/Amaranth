@@ -7,6 +7,8 @@ namespace Effects {
 using namespace juce;
 
 constexpr int dialDragPixels = 120;
+constexpr int dialHeight = 74;
+constexpr int dialRowStride = dialHeight + 4;
 
 struct Control {
     String id;
@@ -23,11 +25,21 @@ struct Control {
     String help;
 };
 
+// A plot that also groups the controls below it. All bounds are local to the overlay.
+class DialOverlay : public Component {
+public:
+    struct Placement {
+        Rectangle<int> bounds;
+        Colour accent;
+    };
+
+    virtual Placement placeDial(int slot, Rectangle<int> row) const = 0;
+};
+
 struct Plot {
     Graphics& g;
     Rectangle<float> area;
     Rectangle<float> bounds;
-    static Rectangle<int> bandBounds(Rectangle<int> row, int index, int count);
     static Rectangle<float> axes(Rectangle<float> bounds, float sideInset);
     static void intercept(Graphics& g, Point<float> centre, Colour colour, float diameter = 3.f);
     static Colour gridColour(bool major);
@@ -74,8 +86,6 @@ public:
     virtual std::unique_ptr<Component> createOverlay(Component&) { return {}; }
     virtual int editorWidth() const { return plotHeight() == 0 ? 388 : 680; }
     virtual int dialPosition(int index) const { return index; }
-    // Multiple bands share their plot columns with the first row of knobs.
-    virtual int bandCount() const { return 1; }
     virtual int plotHeight() const { return 186; }
     const int columns;
     const std::vector<Control> controls;

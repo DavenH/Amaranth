@@ -87,6 +87,7 @@ struct Gestures final : AudioProcessorParameter::Listener {
 
 bool checkBandLayout(AudioProcessorEditor& editor) {
     const String names[] { "Low", "Mid", "High" };
+    Array<Colour> accents;
     for (int i = 0; i < 3; ++i) {
         const auto& name = names[i];
         auto* graph = editor.getComponentAt(editor.getWidth() * (2 * i + 1) / 6, 120);
@@ -102,6 +103,24 @@ bool checkBandLayout(AudioProcessorEditor& editor) {
                     || std::abs(knob->getBounds().getCentreX() - x) > 1) {
                 return false;
             }
+            const auto accent = knob->findColour(Slider::rotarySliderFillColourId);
+            accents.addIfNotAlreadyThere(accent);
+            if (accents.size() != i + 1 || accents.getLast() != accent) {
+                return false;
+            }
+        }
+    }
+    const String global[] { "Drive", "Low split", "High split", "Attack", "Release", "Ceiling" };
+    const int centres[] { 132, 245, 321, 435, 511, 624 };
+    for (int i = 0; i < 6; ++i) {
+        auto* knob = dynamic_cast<Slider*>(editor.getComponentAt(centres[i], editor.getHeight() - 40));
+        if (!knob || knob->getName() != global[i]) {
+            return false;
+        }
+        const auto accent = knob->findColour(Slider::rotarySliderFillColourId);
+        accents.addIfNotAlreadyThere(accent);
+        if (accents.size() != 4 || accents.getLast() != accent) {
+            return false;
         }
     }
     return true;
