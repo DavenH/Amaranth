@@ -1,5 +1,23 @@
 # UI bug notes
 
+## Cycle 2 invisible FFT mode targets
+
+2027-01-02, standalone debug, Baroque Flute and default graph, 1400 × 900.
+Double-click `node:fft`. The snapshot reports expandedNodeId fft, but
+the frame shows only the highlighted node and no mode choices.
+Click canvas (795, 485).
+The FFT mode changes from cycle to fixedWindow. NodeCanvasEditorCoordinator
+routes to TransformCompactEditor::modeAt even though the choices are invisible.
+
+## Cycle 2 EQ gain jumps during a horizontal graph drag
+
+2027-01-02, standalone debug, 620 × 550 editor. Set Band 3 Gain to 0.75
+and Frequency to 0.6 in normalized units. On `expanded:eq.panel2D`, press
+at (0.71, 114/550), drag and release at (0.72, 114/550). The readout goes
+from +15 dB to +5.9 dB with zero vertical movement. EqualizerNodeEditor
+accepts starts within 36 px of a marker, then maps the pointer absolutely.
+The fifth slider pair also extends to y=560, clipping the thumbs at y=550.
+
 ## FL Studio import report encoding (fixed)
 
 On 2027-01-01 an unmapped Wave Candy insert triggered juce_String.cpp:327 in
