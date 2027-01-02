@@ -8,7 +8,8 @@ using namespace juce;
 
 void Playback::reset(double sampleRate) {
     rate = sampleRate;
-    preview = -1;
+    auditioning = false;
+    playingZone = -1;
     playing = -1;
     for (auto& voice : voices) {
         voice.zone = nullptr;
@@ -17,7 +18,7 @@ void Playback::reset(double sampleRate) {
     }
 }
 
-void Playback::trigger(const Instrument& instrument, const Settings& settings, int channel, int key, int velocity) {
+void Playback::trigger(const Instrument& instrument, const Settings& settings, int channel, int key, int velocity, int frame) {
     const auto* z = instrument.find(key, velocity);
     if (!z || !z->sample->audio.getNumSamples()) {
         return;
@@ -30,12 +31,18 @@ void Playback::trigger(const Instrument& instrument, const Settings& settings, i
     voice.key = key;
     voice.channel = channel;
     voice.volume = velocity / 127.f;
-    voice.time = z->start;
+    voice.time = jlimit(z->start, z->end - 1, frame);
     voice.periodIndex = 0;
     voice.phase = 0;
     voice.speed = z->sample->rate / rate;
     voice.shift = std::exp2((key - z->root + .01 * z->tune) / 12.);
     voice.cycles = settings.cycles && !z->sample->periods.empty();
+    if (voice.cycles && voice.shift != 1.) {
+        const auto& periods = z->sample->periods;
+        const auto it = std::upper_bound(periods.begin(), periods.end(), voice.time,
+                [](double position, const Period& period) { return position < period.frame; });
+        voice.periodIndex = jmax(0, (int) (it - periods.begin()) - 1);
+    }
     voice.overlap = settings.overlap;
     voice.envelope.reset();
     voice.envelope.setParameters(settings.envelope);
@@ -122,15 +129,31 @@ void Playback::render(AudioBuffer<float>& output, int start, int count) {
     }
 }
 
-void Playback::process(const Instrument& instrument, const Settings& settings, AudioBuffer<float>& output,
-        const MidiBuffer& midi, int audition) {
-    output.clear();
-    if (preview != audition) {
-        release(0, -1);
-        preview = audition;
-        if (preview >= 0) {
-            trigger(instrument, settings, 0, preview & 127, preview >> 7);
+void Playback::audition(const Instrument& instrument, const Settings& settings, Audition request) {
+    // Channel zero belongs to the editor. Retrigger from a new position
+    // without overlapping the previous preview or touching incoming MIDI.
+    if (request.action == Audition::KeyOff) {
+        if (!auditioning.load()) {
+            release(0, -1);
         }
+        return;
+    }
+    for (auto& voice : voices) {
+        if (voice.channel == 0) {
+            voice.zone = nullptr;
+        }
+    }
+    auditioning = request.action == Audition::Play;
+    if (request.action != Audition::Stop) {
+        trigger(instrument, settings, 0, request.key, request.velocity, request.frame);
+    }
+}
+
+void Playback::process(const Instrument& instrument, const Settings& settings, AudioBuffer<float>& output,
+        const MidiBuffer& midi, Audition request) {
+    output.clear();
+    if (request.action != Audition::Idle) {
+        audition(instrument, settings, request);
     }
     int offset = 0;
     for (const auto event : midi) {
@@ -157,7 +180,9 @@ void Playback::process(const Instrument& instrument, const Settings& settings, A
     }
     render(output, offset, output.getNumSamples() - offset);
     const Voice* newest = nullptr;
+    bool previewActive = false;
     for (const auto& voice : voices) {
+        previewActive |= voice.zone && voice.channel == 0;
         if (voice.zone && (!newest || voice.age > newest->age)) {
             newest = &voice;
         }
@@ -165,6 +190,10 @@ void Playback::process(const Instrument& instrument, const Settings& settings, A
     if (newest) {
         cursor = (float) (newest->time / newest->zone->sample->audio.getNumSamples());
     }
+    if (!previewActive) {
+        auditioning = false;
+    }
+    playingZone = newest ? (int) (newest->zone - instrument.zones.data()) : -1;
     playing = newest ? newest->key : -1;
 }
 

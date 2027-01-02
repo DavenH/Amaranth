@@ -10,12 +10,25 @@ struct Settings {
     float overlap = .25f;
 };
 
+// One pending audition gesture. The newest seek supersedes earlier ones
+// within the same audio block.
+struct Audition {
+    enum Action : uint8_t { Idle, KeyOn, KeyOff, Play, Stop };
+    Action action = Idle;
+    uint8_t key {};
+    uint8_t velocity {};
+    int frame {};
+};
+static_assert(std::atomic<Audition>::is_always_lock_free);
+
 class Playback {
 public:
     void reset(double sampleRate);
-    void process(const Instrument&, const Settings&, juce::AudioBuffer<float>&, const juce::MidiBuffer&, int audition);
+    void process(const Instrument&, const Settings&, juce::AudioBuffer<float>&, const juce::MidiBuffer&, Audition);
 
     std::atomic<int> playing { -1 };
+    std::atomic<int> playingZone { -1 };
+    std::atomic<bool> auditioning {};
     std::atomic<float> cursor {};
 
 private:
@@ -38,13 +51,13 @@ private:
         void render(juce::AudioBuffer<float>&, int start, int count);
     };
 
-    void trigger(const Instrument&, const Settings&, int channel, int key, int velocity);
+    void audition(const Instrument&, const Settings&, Audition);
+    void trigger(const Instrument&, const Settings&, int channel, int key, int velocity, int frame = 0);
     void release(int channel, int key);
     void render(juce::AudioBuffer<float>&, int start, int count);
 
     std::array<Voice, 32> voices;
     double rate = 44100.;
-    int preview = -1;
     uint64_t sequence {};
 };
 

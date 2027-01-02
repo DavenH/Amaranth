@@ -2,11 +2,14 @@
 #include "Array/Buffer.h"
 #include "UI/Properties/PropertySegmentedSelector.h"
 #include "UI/Properties/RotaryDial.h"
+#include "UI/ToolbarIcons.h"
 
 namespace Inlay {
 
 using namespace juce;
 using namespace Amaranth::Properties;
+using Amaranth::Toolbar::Icon;
+using Amaranth::Toolbar::IconButton;
 
 class Style final : public LookAndFeel_V4 {
 public:
@@ -52,15 +55,12 @@ public:
         ,   map(processor, current, style.theme)
         ,   wave(style.theme)
         ,   mode({ { "Cycles", "cycles" }, { "Resample", "resample" } })
-        ,   playback(*synth.cycles, [this](float v) {
-                mode.setSelectedValue(v > .5f ? "cycles" : "resample");
-                cross.setVisible(v > .5f);
-                repaint();
-            }) {
+        ,   playback(*synth.cycles, [this](float) { updatePlayback(); }) {
         style.apply(synth.light);
         setLookAndFeel(&style);
         setOpaque(true);
-        for (auto* control : { &open, &folder, &apply, &cancel, &undo, &redo, &play, &fit, &smaller, &larger, &automap }) {
+        for (auto* control : std::initializer_list<TextButton*> {
+                &open, &folder, &apply, &cancel, &review, &undo, &redo, &play, &fit, &smaller, &larger, &automap }) {
             addAndMakeVisible(control);
         }
         addAndMakeVisible(map.view);
@@ -104,7 +104,6 @@ public:
         if (!isInterestedInFileDrag(paths)) {
             return false;
         }
-        replacing = paths.size() > 1 || File(paths[0]).isDirectory();
         savedSelection = selection;
         savedScroll = map.view.getViewPositionX();
         savedZoom = (float) map.getWidth() / map.view.getWidth();
@@ -138,17 +137,19 @@ public:
         top.removeFromRight(54);
         skin.setBounds(top.removeFromRight(84).reduced(0, 13));
         top.removeFromRight(10);
-        for (auto* b : { &redo, &undo, &folder, &open }) {
+        redo.setBounds(top.removeFromRight(30).reduced(0, 13));
+        undo.setBounds(top.removeFromRight(30).reduced(0, 13));
+        top.removeFromRight(8);
+        for (auto* b : { &folder, &open }) {
             b->setBounds(top.removeFromRight(68).reduced(2, 13));
         }
         auto body = getLocalBounds().withTrimmedTop(54);
-        map.view.setBounds(body.removeFromBottom(207).reduced(12, 3));
-        map.zoom(1.f);
+        map.layout(body.removeFromBottom(207).reduced(12, 3));
         auto strip = body.removeFromBottom(46).reduced(12, 9);
         strip.removeFromLeft(76);
-        for (auto* b : { &smaller, &larger, &fit }) {
-            b->setBounds(strip.removeFromLeft(40).reduced(1, 0));
-        }
+        smaller.setBounds(strip.removeFromLeft(30));
+        larger.setBounds(strip.removeFromLeft(30));
+        fit.setBounds(strip.removeFromLeft(40));
         automap.setBounds(strip.removeFromRight(86));
         tune.setBounds(strip.removeFromRight(92));
         strip.removeFromRight(42);
@@ -156,6 +157,7 @@ public:
             menu->setBounds(strip.removeFromRight(78).reduced(3, 0));
             strip.removeFromRight(44);
         }
+        review.setBounds(strip.removeFromRight(116).translated(-12, 0));
         side = body.removeFromRight(252);
         auto panel = side.reduced(16, 10);
         panel.removeFromTop(30);
@@ -168,7 +170,7 @@ public:
         cross.setBounds(panel.removeFromBottom(32).withTrimmedLeft(78));
         blend = panel.reduced(0, 9);
         auto title = body.removeFromTop(44).reduced(12, 8);
-        play.setBounds(title.removeFromLeft(55));
+        play.setBounds(title.removeFromLeft(30));
         apply.setBounds(title.removeFromRight(86));
         cancel.setBounds(title.removeFromRight(72).reduced(4, 0));
         timing = body.removeFromBottom(36).reduced(15, 0);
@@ -206,18 +208,36 @@ public:
         if (auto* z = selected()) {
             const auto rate = z->sample->rate;
             if (rate > 0) {
-                g.drawText("Start   " + String(z->start / rate, 3) + " s      End   " + String(z->end / rate, 3)
-                        + " s", timing, Justification::centredLeft);
-                g.drawText("Duration   " + String((z->end - z->start) / rate, 3) + " s", timing, Justification::centredRight);
+                const double interval = z->sample->audio.getNumSamples() / (8. * rate);
+                const auto time = [=](int frame) { return Waveform::timeLabel(frame / rate, interval); };
+                g.drawText("Start   " + time(z->start) + "      End   " + time(z->end), timing, Justification::centredLeft);
+                g.drawText("Duration   " + time(z->end - z->start), timing, Justification::centredRight);
             }
         }
         g.setFont(theme.boldFont(15.f));
-        g.setColour(warning.isEmpty() ? theme.text : theme.copper);
         const int right = cancel.isVisible() ? cancel.getX() : side.getX();
-        g.drawText(warning.isNotEmpty() ? warning : title(), 78, 54, right - 88, 44, Justification::centredLeft);
+        auto caption = Rectangle<int>(52, 54, right - 62, 44);
+        if (pending) {
+            g.setColour(theme.copper);
+            g.drawText(consequence(), caption.removeFromRight(150), Justification::centredRight);
+        }
+        g.setColour(warning.isEmpty() ? theme.text : theme.copper);
+        g.drawText(warning.isNotEmpty() ? warning : title(), caption, Justification::centredLeft);
     }
 
     bool keyPressed(const KeyPress& key) override {
+        if (auto* focus = getCurrentlyFocusedComponent(); dynamic_cast<TextEditor*>(focus) && isParentOf(focus)) {
+            return false;
+        }
+        if (key.getModifiers().isCommandDown() && !key.getModifiers().isAltDown()
+                && (key.getKeyCode() == 'Z' || key.getKeyCode() == 'z')) {
+            auto& button = key.getModifiers().isShiftDown() ? redo : undo;
+            if (!button.isEnabled()) {
+                return false;
+            }
+            button.onClick();
+            return true;
+        }
         if (key == KeyPress::escapeKey && cancel.isVisible()) {
             discard();
             return true;
@@ -230,6 +250,17 @@ public:
     }
 
 private:
+    void updatePlayback() {
+        const auto* z = selected();
+        const bool available = !z || !z->sample->periods.empty();
+        const bool cycles = available && synth.cycles->get();
+        mode.setEnabled(available);
+        mode.setSelectedValue(cycles ? "cycles" : "resample");
+        cross.setVisible(cycles);
+        cross.setEnabled(cycles);
+        repaint(side);
+    }
+
     void paintBlend(Graphics& g) {
         const auto& theme = style.theme;
         const auto area = blend.toFloat();
@@ -264,14 +295,14 @@ private:
         }
         g.setColour(theme.text);
         g.setFont(FontOptions(14.f));
-        g.drawText(cross.isVisible() ? "Crossfade" : "Duration follows pitch",
+        const String description = mode.isEnabled() ? "Duration follows pitch" : "No cycles detected";
+        g.drawText(cross.isVisible() ? String("Crossfade") : description,
                 cross.getBounds().translated(-78, 0).withWidth(cross.isVisible() ? 78 : 215), Justification::centredLeft);
     }
 
     void bind(Slider& slider, AudioParameterFloat* parameter) {
         addAndMakeVisible(slider);
         slider.setName(parameter->getName(32));
-        slider.setTooltip(slider.getName());
         slider.setSliderStyle(&slider == &cross ? Slider::LinearHorizontal : Slider::RotaryVerticalDrag);
         slider.setTextBoxStyle(&slider == &output || &slider == &cross ? Slider::TextBoxRight : Slider::TextBoxBelow,
                 false, &slider == &cross ? 56 : 55, 18);
@@ -308,15 +339,51 @@ private:
         cancel.onClick = [this] { discard(); };
         undo.onClick = [this] { travel(past, future); };
         redo.onClick = [this] { travel(future, past); };
-        play.onStateChange = [this] {
+        setupAudition();
+        setupMap();
+    }
+
+    void setupAudition() {
+        wave.trimMoved = [this] { repaint(timing); };
+        wave.listen = [this](int frame) {
             if (auto* z = selected()) {
-                synth.audition = play.isDown() ? z->root | (z->velocity << 7) : -1;
+                synth.audition.store({ Audition::Play, (uint8_t) z->root, (uint8_t) z->velocity, frame });
             }
+        };
+        play.setTooltip({});
+        play.onClick = [this] {
+            if (synth.playback.auditioning.load()) {
+                synth.audition.store({ Audition::Stop });
+            } else {
+                wave.listen(0);
+            }
+        };
+    }
+
+    void setupMap() {
+        smaller.setTooltip({});
+        larger.setTooltip({});
+        map.zoomChanged = [this](bool canReduce, bool canEnlarge) {
+            smaller.setEnabled(canReduce);
+            fit.setEnabled(canReduce);
+            larger.setEnabled(canEnlarge);
         };
         smaller.onClick = [this] { map.zoom(.67f); };
         larger.onClick = [this] { map.zoom(1.5f); };
         fit.onClick = [this] { map.zoom(0.f); };
-        automap.onClick = [this] { remap(); };
+        automap.onClick = [this] { remap(Instrument::Splits::Midpoints); };
+        review.onClick = [this] {
+            if (auto* z = selected(); z && z->review) {
+                z->review = false;
+                changed();
+            } else if (reviewIndex >= 0) {
+                selection = reviewIndex;
+                refresh(true);
+                if (root.isShowing()) {
+                    root.grabKeyboardFocus();
+                }
+            }
+        };
         map.select = [this](int index) {
             selection = index;
             refresh();
@@ -332,7 +399,7 @@ private:
             if (auto* z = selected()) {
                 z->root = root.getSelectedItemIndex();
                 z->review = false;
-                remap();
+                remap(Instrument::Splits::Preserve);
             }
         };
         low.onChange = [this] { split(true); };
@@ -341,24 +408,23 @@ private:
 
     void split(bool lower) {
         if (auto* z = selected()) {
-            int i = selection;
-            const int direction = lower ? -1 : 1;
-            while (isPositiveAndBelow(i, (int) current.zones.size()) && current.zones[i].root == z->root) {
-                i += direction;
+            const int note = (lower ? low : high).getSelectedItemIndex();
+            if (note != (lower ? z->low : z->high) && current.choices(selection, lower).contains(note)) {
+                current.split(current.boundary(selection, lower), note + (lower ? 0 : 1));
+                changed();
             }
-            current.split(lower ? i + 1 : i, lower ? low.getSelectedItemIndex() : high.getSelectedId());
-            changed();
         }
     }
 
-    void remap() {
+    void remap(Instrument::Splits splits) {
         if (auto* z = selected()) {
             const auto source = z->sample;
-            current.map();
+            current.map(splits);
+            const int previous = selection;
             auto it = std::find_if(current.zones.begin(), current.zones.end(),
                     [&](const Zone& item) { return item.sample == source; });
             selection = (int) (it - current.zones.begin());
-            changed();
+            changed(previous);
             map.update(selection, true);
         }
     }
@@ -397,6 +463,9 @@ private:
             pending = true;
             current = std::move(job.result);
             selection = job.selection;
+            action = job.action;
+            originalRoot = selected()->root;
+            imported = selected()->sample;
             synth.preview(current);
         }
         refresh(true);
@@ -430,21 +499,28 @@ private:
         refresh(true);
     }
 
-    void travel(std::vector<Instrument>& from, std::vector<Instrument>& to) {
-        to.push_back(synth.snapshot(warning, version));
-        current = std::move(from.back());
+    struct Edit {
+        Instrument instrument;
+        int selection;
+    };
+
+    void travel(std::vector<Edit>& from, std::vector<Edit>& to) {
+        to.push_back({ std::move(current), selection });
+        current = std::move(from.back().instrument);
+        selection = from.back().selection;
         from.pop_back();
-        selection = (int) current.zones.size() / 2;
+        warning.clear();
         synth.publish(current);
         version = synth.revision.load();
         refresh(true);
     }
 
-    void commit() {
+    void commit(int previous = -1) {
         if (past.size() >= 12) {
             past.erase(past.begin());
         }
-        past.push_back(synth.snapshot(warning, version));
+        const int before = pending ? savedSelection : previous < 0 ? selection : previous;
+        past.push_back({ synth.snapshot(warning, version), before });
         future.clear();
         pending = false;
         warning.clear();
@@ -453,12 +529,12 @@ private:
         refresh();
     }
 
-    void changed() {
+    void changed(int previous = -1) {
         if (pending) {
             synth.preview(current);
             refresh();
         } else {
-            commit();
+            commit(previous);
         }
     }
 
@@ -468,44 +544,84 @@ private:
 
     String title() {
         if (auto* zone = selected()) {
-            String name = zone->sample->file.getFileName();
-            if (!zone->sample->audio.getNumSamples()) {
-                return "Missing " + name;
-            }
-            if (zone->review) {
-                name += "    Check root";
-            }
-            if (pending) {
-                name += replacing ? "    Replace map?" : "    Update map?";
-            }
-            return name;
+            const auto name = zone->sample->file.getFileName();
+            return zone->sample->audio.getNumSamples() ? name : "Missing " + name;
         }
         return {};
     }
 
+    String consequence() const {
+        switch (action) {
+            case Import::Action::ReplaceMap: return "Replace map?";
+            case Import::Action::Relink:     return "Relink " + noteName(originalRoot) + "?";
+            case Import::Action::Replace:    return "Replace " + noteName(originalRoot) + "?";
+            case Import::Action::Add:        return "Add " + noteName(addedRoot) + "?";
+        }
+        return {};
+    }
+
+    void setChoices(ComboBox& menu, bool lower) {
+        const auto range = current.choices(selection, lower);
+        for (int note = 0; note < 128; ++note) {
+            menu.setItemEnabled(note + 1, range.contains(note));
+        }
+        menu.setEnabled(!loading && range.getLength() > 1);
+    }
+
+    void updateReview() {
+        reviewIndex = -1;
+        const auto added = pending && action == Import::Action::Add ? imported.lock() : nullptr;
+        for (int i = 0; i < (int) current.zones.size(); ++i) {
+            const auto& z = current.zones[i];
+            if (z.review && (reviewIndex < 0 || i == selection)) {
+                reviewIndex = i;
+            }
+            if (added && z.sample == added) {
+                addedRoot = z.root;
+            }
+        }
+        review.setVisible(!loading && reviewIndex >= 0);
+        if (reviewIndex >= 0) {
+            const String verb = reviewIndex == selection ? "Accept " : "Review ";
+            review.setButtonText(verb + noteName(current.zones[reviewIndex].root));
+            review.setName(review.getButtonText());
+            review.setTitle(review.getButtonText());
+            review.setColour(TextButton::textColourOffId, style.theme.copper);
+        }
+    }
+
     void refresh(bool reveal = false) {
         auto* zone = selected();
+        updateReview();
+        updatePlayback();
+        play.setColour(TextButton::textColourOffId, style.theme.master);
+        apply.setColour(TextButton::buttonColourId, style.theme.areaSelection);
         mode.setColour(PropertySegmentedSelector::trackColourId, style.theme.insetBackground);
         mode.setColour(PropertySegmentedSelector::selectionColourId, style.theme.areaSelection);
         mode.setColour(PropertySegmentedSelector::labelColourId, style.theme.text);
         map.update(selection, reveal);
         wave.setZone(zone);
         if (zone) {
+            setChoices(low, true);
+            setChoices(high, false);
             root.setSelectedId(zone->root + 1, dontSendNotification);
             low.setSelectedId(zone->low + 1, dontSendNotification);
             high.setSelectedId(zone->high + 1, dontSendNotification);
             tune.setValue(zone->tune, dontSendNotification);
         } else {
+            low.setEnabled(false);
+            high.setEnabled(false);
             for (auto* menu : { &root, &low, &high }) {
                 menu->setSelectedId(0, dontSendNotification);
             }
         }
-        for (auto* field : std::initializer_list<Component*> { &root, &low, &high, &tune, &automap, &play }) {
+        for (auto* field : std::initializer_list<Component*> { &root, &tune, &automap }) {
             field->setEnabled(zone && !loading);
         }
         map.view.setEnabled(!loading);
         wave.setEnabled(!loading);
         const bool missing = zone && !zone->sample->audio.getNumSamples();
+        play.setEnabled(zone && !loading && !missing);
         open.setButtonText(missing ? "Relink..." : "Files...");
         cancel.setVisible(pending || loading);
         apply.setVisible(pending);
@@ -525,8 +641,13 @@ private:
             map.showNote(note);
             lastNote = note;
         }
-        const auto* z = selected();
-        const float position = z && note >= z->low && note <= z->high ? synth.playback.cursor.load() : -1.f;
+        const bool auditioning = synth.playback.auditioning.load();
+        if (auditioning != wasAuditioning) {
+            play.show(auditioning ? Icon::Stop : Icon::Play);
+            play.setTooltip({});
+            wasAuditioning = auditioning;
+        }
+        const float position = selection == synth.playback.playingZone.load() ? synth.playback.cursor.load() : -1.f;
         if (position != wave.cursor) {
             wave.cursor = position;
             wave.repaint();
@@ -536,18 +657,23 @@ private:
     Processor& synth;
     Style style;
     Instrument current;
-    std::vector<Instrument> past, future;
+    std::vector<Edit> past, future;
     int selection {}, version {}, lastNote = -1;
-    bool pending {}, replacing {};
+    bool pending {}, wasAuditioning {};
+    Import::Action action {};
+    std::weak_ptr<const Sample> imported;
+    int originalRoot {}, addedRoot {}, reviewIndex = -1;
     int savedSelection {}, savedScroll {};
     float savedZoom = 1.f;
     String warning;
     KeyMap map;
     Waveform wave;
     Rectangle<int> side, timing, blend;
-    TextButton open { "Files..." }, folder { "Folder..." }, play { "Play" };
-    TextButton undo { "Undo" }, redo { "Redo" }, cancel { "Cancel" }, apply { "Apply map" };
-    TextButton smaller { "-" }, larger { "+" }, fit { "Fit" }, automap { "Auto-map" };
+    TextButton open { "Files..." }, folder { "Folder..." };
+    TextButton cancel { "Cancel" }, apply { "Apply map" }, review;
+    TextButton fit { "Fit" }, automap { "Auto-map" };
+    IconButton undo { Icon::Undo }, redo { Icon::Redo }, play { Icon::Play };
+    IconButton smaller { Icon::ZoomOut }, larger { Icon::ZoomIn };
     ComboBox root { "Root" }, low { "Low" }, high { "High" }, skin { "Skin" };
     Slider envelope[4], output, cross, tune;
     PropertySegmentedSelector mode;

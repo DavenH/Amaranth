@@ -10,15 +10,25 @@ public:
     void setZone(Zone*);
     void resized() override;
     void paint(juce::Graphics&) override;
+    void mouseMove(const juce::MouseEvent&) override;
+    void mouseExit(const juce::MouseEvent&) override;
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseUp(const juce::MouseEvent&) override;
 
     std::function<void()> changed;
+    std::function<void()> trimMoved;
+    std::function<void(int)> listen;
+    static juce::String timeLabel(double seconds, double interval);
     float cursor = -1.f;
 
 private:
+    enum class Handle { None, Start, End };
     void prepare();
+    juce::Rectangle<float> plotArea() const;
+    float xAt(int frame) const;
+    Handle handleAt(juce::Point<float> point) const;
+    void hover(Handle);
 
     const Amaranth::InstrumentTheme& theme;
     Zone* zone {};
@@ -28,8 +38,8 @@ private:
     juce::ThreadPool workers { 1 };
     int revision {};
     int original {};
-    bool left {};
-    bool dragging {};
+    Handle hovered = Handle::None;
+    Handle dragging = Handle::None;
 };
 
 }

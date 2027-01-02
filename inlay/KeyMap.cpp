@@ -27,27 +27,34 @@ KeyMap::KeyMap(Processor& processor, Instrument& data, const Amaranth::Instrumen
 KeyMap::~KeyMap() {
     state.removeListener(this);
     view.setViewedComponent(nullptr, false);
-    synth.audition = -1;
+    synth.audition.store({ Audition::Stop });
 }
 
 void KeyMap::handleNoteOn(MidiKeyboardState*, int, int note, float velocity) {
     const int strength = jlimit(1, 127, roundToInt(127 * velocity));
-    synth.audition = note | (strength << 7);
+    held = note;
+    synth.audition.store({ Audition::KeyOn, (uint8_t) note, (uint8_t) strength });
     if (const auto* zone = instrument.find(note, strength)) {
         select((int) (zone - instrument.zones.data()));
     }
 }
 
 void KeyMap::handleNoteOff(MidiKeyboardState*, int, int note, float) {
-    int current = synth.audition.load();
-    if ((current & 127) == note) {
-        synth.audition.compare_exchange_strong(current, -1);
+    if (note == held) {
+        held = -1;
+        synth.audition.store({ Audition::KeyOff });
     }
 }
 
 void KeyMap::resized() {
     keys.setBounds(getLocalBounds().removeFromBottom(86));
     keys.setKeyWidth(getWidth() / 75.f);
+}
+
+void KeyMap::layout(Rectangle<int> area) {
+    const float centre = getWidth() ? (view.getViewPositionX() + view.getWidth() * .5f) / getWidth() : .5f;
+    view.setBounds(area);
+    place(centre, view.getWidth() / 2);
 }
 
 void KeyMap::zoom(float factor, int anchor) {
@@ -60,6 +67,11 @@ void KeyMap::zoom(float factor, int anchor) {
                                    : anchor / (float) jmax(1, getWidth());
     const int screen = anchor < 0 ? view.getWidth() / 2 : anchor - view.getViewPositionX();
     magnification = jlimit(1.f, 6.f, factor == 0.f ? 1.f : factor * magnification);
+    place(centre, screen);
+    zoomChanged(magnification > 1.f, magnification < 6.f);
+}
+
+void KeyMap::place(float centre, int screen) {
     setSize(roundToInt(view.getWidth() * magnification), view.getHeight() - 13);
     view.setViewPosition(roundToInt(centre * getWidth()) - screen, 0);
 }

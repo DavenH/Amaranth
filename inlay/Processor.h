@@ -34,7 +34,8 @@ public:
     void preview(const Instrument&);
     void publish(const Instrument&, bool notify = true, const juce::String& warning = {});
 
-    std::atomic<int> revision {}, audition { -1 };
+    std::atomic<int> revision {};
+    std::atomic<Audition> audition {};
     Playback playback;
     juce::AudioParameterFloat* attack;
     juce::AudioParameterFloat* decay;

@@ -128,7 +128,8 @@ Zone assign(const std::shared_ptr<Sample>& sample) {
         zone.tune = roundToInt((detected - sample->pitch) * 100.f);
         zone.review = named > 0 && named != detected && named + 12 != detected;
     } else {
-        zone.root = named > 0 ? named : 60;
+        // Cycle calls MIDI 60 C4. Strata names the same pitch C3.
+        zone.root = named > 0 ? jmin(127, named + 12) : 60;
         zone.review = true;
     }
     return zone;
@@ -149,14 +150,29 @@ const Zone* Instrument::find(int note, int velocity) const {
     return last;
 }
 
-void Instrument::map() {
+void Instrument::map(Splits splits) {
+    // Reuse a boundary only if both neighbouring roots still share it.
+    // New roots have no previous neighbours. Layers share their key range.
+    std::array<Range<int>, 128> previous {};
+    if (splits == Splits::Preserve) {
+        for (const auto& zone : zones) {
+            if (zone.low <= zone.root && zone.root <= zone.high && (zone.low > 0 || zone.high < 127)) {
+                previous[zone.root] = { zone.low, zone.high + 1 };
+            }
+        }
+    }
     std::stable_sort(zones.begin(), zones.end(), [](const Zone& a, const Zone& b) {
         return std::tie(a.root, a.velocity) < std::tie(b.root, b.velocity);
     });
     int low = 0;
     for (auto first = zones.begin(); first != zones.end();) {
         auto next = std::find_if(first, zones.end(), [first](const Zone& z) { return z.root != first->root; });
-        const int high = next == zones.end() ? 127 : (first->root + next->root) / 2;
+        int high = 127;
+        if (next != zones.end()) {
+            const int edge = previous[first->root].getEnd();
+            high = edge > first->root && edge <= next->root && previous[next->root].getStart() == edge
+                    ? edge - 1 : (first->root + next->root) / 2;
+        }
         const bool duplicate = std::adjacent_find(first, next, [](const Zone& a, const Zone& b) {
             return a.velocity == b.velocity;
         }) != next;
@@ -171,6 +187,26 @@ void Instrument::map() {
         low = high + 1;
         first = next;
     }
+}
+
+int Instrument::boundary(int index, bool lower) const {
+    const int root = zones[index].root;
+    while (isPositiveAndBelow(index, (int) zones.size()) && zones[index].root == root) {
+        index += lower ? -1 : 1;
+    }
+    return lower ? index + 1 : index;
+}
+
+Range<int> Instrument::choices(int index, bool lower) const {
+    const int edge = boundary(index, lower);
+    if (edge == 0) {
+        return { 0, 1 };
+    }
+    if (edge == (int) zones.size()) {
+        return { 127, 128 };
+    }
+    const int offset = lower ? 1 : 0;
+    return { zones[edge - 1].root + offset, zones[edge].root + offset };
 }
 
 void Instrument::split(int index, int low) {
@@ -227,7 +263,9 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
     for (const auto& zone : result.zones) {
         frames += zone.sample->audio.getNumSamples();
     }
+    action = single ? Action::Add : Action::ReplaceMap;
     bool remap = !single;
+    const Sample* imported = nullptr;
     for (const auto& file : files) {
         if (cancelled.load()) {
             return;
@@ -249,9 +287,11 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
             sample->periods = original.sample->periods;
             sample->pitch = original.sample->pitch;
             original.sample = sample;
+            action = Action::Relink;
             selection = relink;
             return;
         }
+        imported = sample.get();
         analyse(*sample);
         auto zone = assign(sample);
         if (single && !region.isEmpty()) {
@@ -262,6 +302,7 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
             return other.root == zone.root && other.velocity == zone.velocity;
         });
         if (same != result.zones.end() && single) {
+            action = Action::Replace;
             zone.low = same->low;
             zone.high = same->high;
             *same = zone;
@@ -274,29 +315,17 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
         }
     }
     if (remap) {
-        result.map();
+        result.map(single ? Instrument::Splits::Preserve : Instrument::Splits::Midpoints);
         for (const auto& zone : result.zones) {
             if (zone.velocity < 1) {
                 error = "More layers than MIDI velocities at one root";
                 return;
             }
         }
-        if (single) {
-            // Preserve the user's boundary whenever both old neighbours survive.
-            for (int i = 1; i < (int) result.zones.size(); ++i) {
-                const auto& a = result.zones[i - 1];
-                const auto& b = result.zones[i];
-                if (a.root != b.root && a.sample->file != first && b.sample->file != first) {
-                    if (const auto* previous = current.find(b.root, b.velocity)) {
-                        result.split(i, previous->low);
-                    }
-                }
-            }
-        }
     }
     selection = (int) result.zones.size() / 2;
     for (int i = 0; i < (int) result.zones.size(); ++i) {
-        if (single ? result.zones[i].sample->file == first : result.zones[i].review) {
+        if (single ? result.zones[i].sample.get() == imported : result.zones[i].review) {
             selection = i;
             break;
         }

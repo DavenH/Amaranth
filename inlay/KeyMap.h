@@ -22,14 +22,17 @@ public:
     void mouseUp(const juce::MouseEvent&) override;
     void mouseMove(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void layout(juce::Rectangle<int>);
     void zoom(float factor, int anchor = -1);
     void update(int index, bool reveal);
     void showNote(int note);
     std::function<void(int)> select;
     std::function<void()> changed;
+    std::function<void(bool, bool)> zoomChanged;
     juce::Viewport view;
 
 private:
+    void place(float centre, int screen);
     void handleNoteOn(juce::MidiKeyboardState*, int, int, float) override;
     void handleNoteOff(juce::MidiKeyboardState*, int, int, float) override;
     float edge(int note) const;
@@ -42,6 +45,7 @@ private:
     juce::MidiKeyboardState state;
     AmaranthMidiKeyboard keys;
     int selected {};
+    int held = -1;
     int dragging = -1;
     int original {};
     float magnification = 2.f;

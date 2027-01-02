@@ -2,8 +2,12 @@
 
 Inlay is a general-purpose Amaranth VST3 instrument. Use Strata's native
 editor with the Samples browser, or open files and folders in Inlay.
-Hold **Play** or use the keyboard to audition the proposed map, then
-choose **Apply map** or **Cancel**. Map history lives in the open editor.
+Click **Play** to audition the trim, click the waveform to start partway
+through it, or play the keyboard. **Stop** ends the preview. Drag either
+copper marker to trim. Use **Review** to visit a flagged root and **Accept**
+to keep it, or choose a different Root. Choose **Apply map** or **Cancel**.
+Map history lives in the open editor. Command-Z undoes a map edit and
+Shift-Command-Z redoes it.
 Use the wheel over zones to zoom around the pointer, the scrollbar to pan,
 and **Fit** to see all 128 notes.
 
@@ -61,7 +65,8 @@ Analysis covers the source file even for trimmed regions. The first version
 interpolates across gaps in the period track. Transient protection, local
 confidence handling and listening checks on acoustic instruments remain open.
 The synthetic suite measures pitch and duration independently and exercises
-chromatic mapping, file recovery and preview cancellation.
+chromatic mapping, file recovery, preview cancellation, waveform seeking,
+trim history, pitch confirmation, fallback controls and keyboard framing.
 
 ## Edit a map
 

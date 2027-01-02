@@ -42,6 +42,7 @@ Instrument Processor::snapshot(String& warning, int& version) {
 void Processor::preview(const Instrument& instrument) {
     const ScopedLock guard(lock);
     prepared.next() = instrument;
+    audition.store({});
     prepared.publish();
 }
 
@@ -79,7 +80,7 @@ void Processor::processBlock(AudioBuffer<float>& output, MidiBuffer& midi) {
             sustain->get() * .01f, release->get() * .001f };
     settings.cycles = cycles->get();
     settings.overlap = overlap->get() * .01f;
-    playback.process(prepared.current(), settings, output, midi, audition.load());
+    playback.process(prepared.current(), settings, output, midi, audition.exchange({}));
     level.setTargetValue(Decibels::decibelsToGain(gain->get(), -60.f));
     level.applyGain(output, output.getNumSamples());
     midi.clear();

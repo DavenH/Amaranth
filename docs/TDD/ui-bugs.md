@@ -1,20 +1,19 @@
 # UI bug notes
 
-## Inlay native editor review
+## Inlay native editor review (resolved)
 
-Reproduced on macOS on 2027-01-01 using the debug editor at 940 × 635.
+Rechecked on macOS on 2027-01-01 in the 940 × 635 debug editor.
 
-- Map roots 36 through 84 six semitones apart. Set the lower boundary
-  of MIDI 60 to 55. Changing root 84 to 83 resets that boundary to 58.
-  The Root chooser runs Auto-map on the entire instrument.
-- Stage a 50 ms unpitched `Short_C3.wav` over an existing C2. The filename
-  parser maps C3 to MIDI 48, displayed as C2. The preview says "Update map?"
-  without identifying the replacement. Cycles stays active while playback
-  falls back to resampling. Several time ticks have identical labels.
-- Drag from (210, 175) to (245, 175) on a one-second 44.1 kHz waveform.
-  The gesture starts well away from either handle and trims 2,280 frames.
-- Pan a chromatic map with roots 36 through 95 to x=850. Widen the window
-  to 960. The view jumps to x=2206 to centre the selected root.
+- Moving MIDI 84 to 83 used to reset the manual lower boundary of MIDI 60
+  from 55 to 58. The boundary now stays at 55 until Auto-map.
+- The 50 ms unpitched `Short_C3.wav` now proposes replacing C3 (MIDI 60),
+  with distinct millisecond ticks, explicit root acceptance and Resample.
+  Tonal samples retain the Cycles preference.
+- A drag from (210, 175) to (245, 175) now auditions the one-second
+  44.1 kHz source without editing. Dragging the left handle by the same
+  distance trims 2,280 frames. Command-Z and Shift-Command-Z round-trip it.
+- After panning the chromatic map to x=850 and widening to 960, the view
+  retains the same notes at x=869. It previously jumped to x=2206.
 
 The initial review harness omitted `editorBeingDeleted` after using
 `createEditorIfNeeded`. Correcting the harness cleared the JUCE teardown

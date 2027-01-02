@@ -4,6 +4,9 @@
 #endif
 
 #include "Processor.h"
+#include "Waveform.h"
+#include "UI/Properties/PropertySegmentedSelector.h"
+#include "UI/ToolbarIcons.h"
 
 namespace {
 using namespace juce;
@@ -68,6 +71,7 @@ void verifyMap(const File& dir, const File& a, Instrument map) {
     std::atomic<bool> cancel {};
     Import clip;
     clip.load({ a.getFullPathName() }, map, cancel, { 100, 4510 });
+    check(clip.action == Import::Action::Replace, "same velocity and root replace a sample");
     String error;
     auto restored = Instrument::restore(clip.result.save(), error);
     const auto* zone = restored.find(69, 127);
@@ -77,11 +81,22 @@ void verifyMap(const File& dir, const File& a, Instrument map) {
     Import addition;
     addition.load({ extra.getFullPathName() }, restored, cancel);
     check(addition.result.find(60, 127)->low == 60 && addition.result.zones.size() == 4, "preserve manual split");
+    check(addition.action == Import::Action::Add, "new root adds a sample");
+    auto& expanded = addition.result;
+    expanded.zones.back().root -= 1;
+    expanded.map(Instrument::Splits::Preserve);
+    check(expanded.find(60, 127)->low == 60, "root edit retains distant manual split");
+    expanded.map();
+    check(expanded.find(69, 127)->low == 64, "explicit auto-map restores midpoints");
     auto layer = map.zones[1];
     layer.velocity = 40;
     map.zones.push_back(layer);
     map.map();
     check(map.find(69, 40)->velocity == 40 && map.find(69, 41)->velocity == 127, "velocity crossover");
+    check(map.choices(1, true) == Range<int>(58, 70) && map.choices(2, false) == Range<int>(69, 81),
+            "permitted splits skip velocity layers");
+    check(map.choices(0, true) == Range<int>(0, 1) && map.choices(3, false) == Range<int>(127, 128),
+            "outer boundaries fixed");
     for (int n = 0; n < 128; ++n) {
         auto* z = map.find(n, 100);
         check(z && z->low <= n && z->high >= n, "coverage");
@@ -99,6 +114,7 @@ void verifyMap(const File& dir, const File& a, Instrument map) {
     Import relink;
     relink.load({ a.getFullPathName() }, lost, cancel, {}, 1);
     const auto* linked = relink.result.find(69, 100);
+    check(relink.action == Import::Action::Relink, "relink does not replace a root");
     check(linked && linked->sample->audio.getNumSamples() && linked->start == 100 && linked->low == 60, "relink");
 }
 
@@ -127,6 +143,129 @@ Instrument chromatic(const File& dir) {
         }
     }
     return notes.result;
+}
+
+template<class Control>
+Control& control(Component& editor, const String& name = {}) {
+    for (auto* child : editor.getChildren()) {
+        if (auto* item = dynamic_cast<Control*>(child); item && (name.isEmpty() || item->getName() == name)) {
+            return *item;
+        }
+    }
+    throw std::runtime_error(("Control missing " + name).toStdString());
+}
+
+void verifyShortSample(const File& dir, Instrument existing) {
+    const auto file = dir.getChildFile("Short_C3.wav");
+    AudioBuffer<float> hit(1, 2205);
+    hit.clear();
+    hit.setSample(0, 400, .8f);
+    WavAudioFormat format;
+    std::unique_ptr<AudioFormatWriter> writer(format.createWriterFor(file.createOutputStream().release(),
+            44100, 1, 24, {}, 0));
+    check(writer && writer->writeFromAudioSampleBuffer(hit, 0, hit.getNumSamples()), "write short sample");
+    writer.reset();
+    std::atomic<bool> cancel {};
+    Import result;
+    result.load({ file.getFullPathName() }, existing, cancel);
+    auto& zone = result.result.zones[result.selection];
+    check(zone.root == 60 && zone.review && zone.sample->periods.empty(), "untracked C3 uses Strata naming");
+    const double interval = .05 / 8;
+    StringArray labels;
+    for (int i = 0; i < 8; ++i) {
+        labels.addIfNotAlreadyThere(Waveform::timeLabel(i * interval, interval));
+    }
+    check(labels.size() == 8 && labels[4] == "25 ms", "distinct short sample ruler ticks");
+
+    Processor synth;
+    synth.publish(result.result);
+    std::unique_ptr<AudioProcessorEditor> editor(synth.createEditor());
+    auto& view = control<Viewport>(*editor);
+    auto& keys = dynamic_cast<KeyMap&>(*view.getViewedComponent());
+    keys.select(result.selection);
+    auto& mode = control<Amaranth::Properties::PropertySegmentedSelector>(*editor);
+    auto& fade = control<Slider>(*editor, "Crossfade");
+    check(mode.selectedValue() == "resample" && !fade.isEnabled() && synth.cycles->get(),
+            "fallback reflects the selected source without changing global playback");
+    control<TextButton>(*editor, "Accept C3").onClick();
+    String error;
+    int version = 0;
+    check(!synth.snapshot(error, version).find(60, 127)->review, "accept assigned root without changing note");
+    auto& range = control<ComboBox>(*editor, "Low");
+    check(!range.isItemEnabled(1) && range.isItemEnabled(61), "impossible split disabled");
+    check(editor->keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0))
+            && control<TextButton>(*editor, "Accept C3").isVisible() && mode.selectedValue() == "resample",
+            "undo restores the reviewed zone and its warning");
+    keys.select(0);
+    check(mode.selectedValue() == "cycles" && fade.isEnabled(), "tonal selection restores cycle controls");
+}
+
+void verifyGestures(const Instrument& instrument) {
+    Processor synth;
+    synth.prepareToPlay(44100, 128);
+    synth.publish(instrument);
+    std::unique_ptr<AudioProcessorEditor> editor(synth.createEditor());
+    editor->setSize(940, 635);
+    auto& wave = control<Waveform>(*editor);
+    auto drag = [&](int x, int distance) {
+        auto event = [&](int delta) {
+            return MouseEvent(Desktop::getInstance().getMainMouseSource(), { (float) (x + delta), 80.f },
+                    ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &wave, &wave, Time::getCurrentTime(),
+                    { (float) x, 80.f }, Time::getCurrentTime(), 1, delta != 0);
+        };
+        wave.mouseDown(event(0));
+        wave.mouseDrag(event(distance));
+        wave.mouseUp(event(distance));
+    };
+    const int version = synth.revision.load();
+    drag(wave.getWidth() / 2, 35);
+    AudioBuffer<float> output(2, 128);
+    MidiBuffer midi;
+    synth.processBlock(output, midi);
+    check(synth.revision == version && output.getMagnitude(0, 128) > 0.f && synth.playback.auditioning
+            && std::abs(synth.playback.cursor.load() - .5f) < .01f, "plot seeks without editing the map");
+    control<Amaranth::Toolbar::IconButton>(*editor, "Play").onClick();
+    synth.processBlock(output, midi);
+    check(output.getMagnitude(0, 128) == 0.f && !synth.playback.auditioning, "stop audition");
+    String error;
+    int revision = 0;
+    auto start = [&] { return synth.snapshot(error, revision).zones.front().start; };
+    drag(5, 35);
+    const int trimmed = start();
+    check(trimmed > 0 && revision == version + 1, "trim handle commits one edit");
+    const int command = ModifierKeys::commandModifier;
+    check(editor->keyPressed(KeyPress('Z', command, 0)) && start() == 0, "undo trim");
+    check(editor->keyPressed(KeyPress('Z', command | ModifierKeys::shiftModifier, 0)) && start() == trimmed, "redo trim");
+}
+
+void verifyView(const Instrument& dense) {
+    Processor synth;
+    synth.publish(dense);
+    std::unique_ptr<AudioProcessorEditor> editor(synth.createEditor());
+    editor->setSize(940, 635);
+    auto& view = control<Viewport>(*editor);
+    view.setViewPosition(850, 0);
+    auto centre = [&] {
+        return (view.getViewPositionX() + view.getWidth() * .5f) / view.getViewedComponent()->getWidth();
+    };
+    const float before = centre();
+    editor->setSize(960, 635);
+    check(std::abs(before - centre()) * view.getViewedComponent()->getWidth() <= 1.f, "resize retains panned notes");
+    check(!control<ComboBox>(*editor, "Low").isEnabled() && !control<ComboBox>(*editor, "High").isEnabled(),
+            "chromatic neighbours have no alternate boundary");
+}
+
+void verifyIcons() {
+    using namespace Amaranth::Toolbar;
+    for (int i = 0; i < (int) Icon::Count; ++i) {
+        Image image(Image::ARGB, 30, 28, true);
+        Graphics g(image);
+        g.setColour(Colours::white);
+        paintIcon(g, (Icon) i, { 15.f, 14.f }, 20.f);
+        RectangleList<int> ink;
+        image.createSolidAreaMask(ink, .5f);
+        check(!ink.isEmpty() && Rectangle<int>(5, 4, 20, 20).contains(ink.getBounds()), "toolbar artwork coverage");
+    }
 }
 
 #if JUCE_MAC
@@ -177,6 +316,8 @@ void run(int argc, char** argv) {
     auto& zone = single.result.zones.front();
     std::cout << "Detected " << zone.sample->pitch << std::endl;
     check(zone.root == 69 && std::abs(zone.tune) < 5, "pitch tracking");
+    verifyIcons();
+    verifyGestures(single.result);
     Processor synth;
     synth.publish(single.result);
     MemoryBlock state;
@@ -198,7 +339,9 @@ void run(int argc, char** argv) {
     map.split(1, 60);
     check(map.find(59, 100)->root == 57 && map.find(60, 100)->root == 69, "manual split");
     verifyMap(dir, a, map);
+    verifyShortSample(dir, map);
     auto dense = chromatic(dir);
+    verifyView(dense);
     if (argc > 1) {
         const auto set = dir.getChildFile("Glass bells");
         check(set.createDirectory().wasOk(), "samples directory");

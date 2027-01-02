@@ -38,13 +38,18 @@ struct Instrument {
     std::vector<Zone> zones;
 
     const Zone* find(int note, int velocity) const;
-    void map();
+    enum class Splits { Midpoints, Preserve };
+    void map(Splits splits = Splits::Midpoints);
+    juce::Range<int> choices(int index, bool lower) const;
+    int boundary(int index, bool lower) const;
     void split(int index, int low);
     juce::ValueTree save() const;
     static Instrument restore(const juce::ValueTree&, juce::String& error);
 };
 
 struct Import {
+    enum class Action { Add, Replace, ReplaceMap, Relink };
+    Action action = Action::Add;
     Instrument result;
     juce::String error;
     int selection {};
