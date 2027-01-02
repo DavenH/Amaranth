@@ -7,6 +7,26 @@ choose **Apply map** or **Cancel**. Map history lives in the open editor.
 Use the wheel over zones to zoom around the pointer, the scrollbar to pan,
 and **Fit** to see all 128 notes.
 
+## Editor refinement
+
+Keep local changes local. A Root edit preserves valid splits on surviving
+neighbours. Only Auto-map resets all splits. Offer possible Low and High
+values, an explicit way to accept a flagged root, and an import consequence
+which remains visible when browsing a staged map. When no pitch is available
+use Strata's C3 convention for filename hints and show the actual resampling
+fallback without writing the Cycles parameter.
+
+A click on the plot auditions from that position. Only visible trim handles
+own a trim drag. Use millisecond ticks on short sources. Preserve the key map
+view centre during window resizing. Route command-Z and shift-command-Z to
+local history outside of text entry and import previews.
+
+Share Strata's existing SVG path registry, renderer and button through the
+library. Keep the 30 × 28 target and 20 × 20 canvas (5 horizontal and 4
+vertical inset, 16-unit artwork). Undo and redo use mirrored bent arrows,
+zoom uses magnifiers with minus and plus, and audition uses the accent
+triangle and stop square. Keep product-specific labels in their owners.
+
 ## Build and verify
 
 ```sh

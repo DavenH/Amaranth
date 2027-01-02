@@ -44,6 +44,7 @@ target_sources(AmaranthDaw PRIVATE
     ../lib/src/Array/VecOps.cpp
     ../lib/src/UI/DialogLookAndFeel.cpp
     ../lib/src/UI/InstrumentTheme.cpp
+    ../lib/src/UI/ToolbarIcons.cpp
     ../lib/src/UI/GrainWash.cpp
     ../lib/src/Midi/VectorKey.cpp
     ../lib/src/Midi/ExpressionLane.cpp
