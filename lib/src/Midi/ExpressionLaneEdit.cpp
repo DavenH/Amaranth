@@ -108,7 +108,7 @@ bool ExpressionLane::hover(Point p) {
     if (onStrip) {
         for (const auto& tab : tabs()) {
             if ((tab.id == Expand || tab.id == More) && tab.bounds.contains(p)) {
-                editor.toolbarTip = tab.bounds.toNearestInt();
+                editor.tipBounds = tab.bounds.toNearestInt();
                 tip = tab.label;
                 break;
             }
