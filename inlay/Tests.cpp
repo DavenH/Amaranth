@@ -655,6 +655,9 @@ void verifyPlots(const Instrument& single) {
     attack.setValue(140., sendNotificationSync);
     check(overlayInk() == baseline, "changing ADSR leaves the main waveform unobstructed");
     auto& curve = control<EnvelopeEditor>(*editor);
+    const auto& release = control<Slider>(*editor, "Release");
+    check(attack.getX() == curve.getX() && release.getRight() == curve.getRight(),
+            "ADSR controls span the envelope plot");
     const float width = curve.getWidth();
     const float peak = 10.f + (width - 44.f) / 3.f * (float) attack.valueToProportionOfLength(140.);
     auto drag = [&](juce::Point<float> start, juce::Point<float> delta) {
@@ -718,6 +721,7 @@ void verifyDrop(const File& file) {
     Processor synth;
     synth.prepareToPlay(44100, 256);
     std::unique_ptr<AudioProcessorEditor> editor(synth.createEditor());
+    editor->setSize(940, 635);
     auto* target = dynamic_cast<FileDragAndDropTarget*>(editor.get());
     const StringArray paths { file.getFullPathName() };
     String error;
@@ -735,6 +739,9 @@ void verifyDrop(const File& file) {
             synth.processBlock(audio, midi);
         } while (audio.getMagnitude(0, 256) == 0.f && Time::getMillisecondCounterHiRes() < deadline);
         check(audio.getMagnitude(0, 256) > 0.f, "play staged sample");
+        const auto& confirm = control<TextButton>(*editor, "Apply map");
+        const auto& skin = control<Amaranth::Properties::PropertySegmentedSelector>(*editor, "Appearance");
+        check(confirm.isVisible() && confirm.getRight() < skin.getX(), "import actions clear appearance at minimum width");
         const bool handled = editor->keyPressed(KeyPress(apply ? KeyPress::returnKey : KeyPress::escapeKey));
         check(handled && synth.snapshot(error, version).zones.size() == (apply ? 1 : 0), "cancel or apply preview");
         if (!apply) {

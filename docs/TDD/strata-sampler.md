@@ -49,6 +49,11 @@ detected pitch and tuning correction.
 
 ## Envelope and playback
 
+Use the shared effects pigment wash from GrainWash behind the envelope.
+Cache it once and keep it fixed while dragging the curve. The envelope and
+four equally spaced dials share the same insets. Keep the import actions
+clear of the appearance selector at minimum width.
+
 Show a single editable amp envelope in the side panel. Filled points set
 stage times and sustain. Drag a segment or its hollow grip to bend it, use
 the wheel to adjust sharpness and double-click to straighten. Segment widths
@@ -206,7 +211,7 @@ modal lifetime. Preserve that path.
 Follow Strata's Fold or Mesa skin when hosted. Offer a local override for
 other hosts. Keep skin, scroll and zoom out of sound presets and undo.
 At 1200 × 675 including the host browser, reserve 212 px for the browser
-and 254 px for playback and envelope controls. Keep the waveform flexible.
+and 302 px for playback and envelope controls. Keep the waveform flexible.
 Place A, D, S and R above the dials, values directly underneath. Use full
 names for accessibility. Omit redundant sample counts and static instructions.
 

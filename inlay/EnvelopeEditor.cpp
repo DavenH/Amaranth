@@ -1,6 +1,7 @@
 #include "EnvelopeEditor.h"
 
 #include "Automation/CurveSegment.h"
+#include "UI/GrainWash.h"
 
 namespace Inlay {
 
@@ -52,8 +53,14 @@ bool EnvelopeEditor::Leg::hasGrip() const {
 
 void EnvelopeEditor::paint(Graphics& g) {
     const auto plot = getLocalBounds().toFloat();
-    g.setColour(theme.canvasBackground);
-    g.fillRoundedRectangle(plot, 4.f);
+    {
+        Graphics::ScopedSaveState save(g);
+        Path paper;
+        paper.addRoundedRectangle(plot, 4.f);
+        g.reduceClipRegion(paper);
+        g.fillAll(theme.canvasBackground);
+        Amaranth::paintPigmentWash(g, plot, .45f);
+    }
     g.setColour(theme.border.withAlpha(.55f));
     for (int i = 1; i < 4; ++i) {
         g.drawHorizontalLine(roundToInt(10.f + (plot.getHeight() - 20.f) * i / 4.f), 10.f, plot.getRight() - 10.f);

@@ -148,7 +148,7 @@ public:
             strip.removeFromRight(44);
         }
         review.setBounds(strip.removeFromRight(116).translated(-12, 0));
-        side = body.removeFromRight(252);
+        side = body.removeFromRight(302);
         auto top = getLocalBounds().removeFromTop(54).reduced(16, 0);
         auto tools = top.reduced(0, 13).withTrimmedLeft(78);
         open.setBounds(tools.removeFromLeft(30));
@@ -156,10 +156,10 @@ public:
         auto history = tools.withSizeKeepingCentre(60, 28).withCentre(top.getCentre());
         undo.setBounds(history.removeFromLeft(30));
         redo.setBounds(history);
-        auto confirmation = tools.withSizeKeepingCentre(158, 28).withCentre(top.getCentre());
+        skin.setBounds(tools.withRight(side.getX() - 16).removeFromRight(102));
+        auto confirmation = top.withSizeKeepingCentre(158, 28).constrainedWithin(tools.withRight(skin.getX() - 12));
         cancel.setBounds(confirmation.removeFromLeft(72).reduced(4, 0));
         apply.setBounds(confirmation);
-        skin.setBounds(tools.withRight(side.getX() - 16).removeFromRight(102));
         output.setBounds(top.removeFromRight(116).reduced(0, 4));
 
         auto panel = side.reduced(16, 10);
@@ -167,12 +167,13 @@ public:
         cross.setBounds(panel.removeFromBottom(32).withTrimmedLeft(78));
         panel.removeFromBottom(4);
         auto settings = panel.removeFromBottom(30);
-        blend = settings.removeFromRight(60);
+        blend = settings.removeFromRight(72);
         mode.setBounds(settings.withTrimmedRight(8));
         panel.removeFromBottom(14);
-        auto dials = panel.removeFromBottom(75);
+        auto dials = panel.removeFromBottom(75).withTrimmedTop(14).toFloat();
+        const float column = dials.getWidth() / std::size(envelope);
         for (auto& dial : envelope) {
-            dial.setBounds(dials.removeFromLeft(55).withTrimmedTop(14));
+            dial.setBounds(dials.removeFromLeft(column).toNearestIntEdges());
         }
         curve.setBounds(panel.withTrimmedBottom(10));
         auto title = body.removeFromTop(44).reduced(12, 8);
@@ -208,7 +209,8 @@ public:
         g.drawText("Key map", 13, smaller.getY(), 76, 28, Justification::centredLeft);
         g.setFont(theme.boldFont(15.f));
         for (auto& dial : envelope) {
-            g.drawText(dial.getName().substring(0, 1), dial.getX(), dial.getY() - 16, 55, 18, Justification::centred);
+            g.drawText(dial.getName().substring(0, 1), dial.getBounds().translated(0, -16).withHeight(18),
+                    Justification::centred);
         }
         paintBlend(g);
         g.setColour(theme.mutedText);
@@ -249,8 +251,11 @@ public:
         const int right = minimum.getX() - 64;
         auto caption = Rectangle<int>(52, 54, right - 62, 44);
         if (pending) {
+            const auto actionText = consequence();
+            const int width = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), actionText) + 2;
             g.setColour(theme.copper);
-            g.drawText(consequence(), caption.removeFromRight(150), Justification::centredRight);
+            g.drawText(actionText, caption.removeFromRight(width), Justification::centredRight);
+            caption.removeFromRight(12);
         }
         g.setColour(warning.isEmpty() ? theme.text : theme.copper);
         g.drawText(warning.isNotEmpty() ? warning : title(), caption, Justification::centredLeft);
@@ -354,8 +359,8 @@ private:
         addAndMakeVisible(slider);
         slider.setName(parameter->getName(32));
         slider.setSliderStyle(&slider == &cross ? Slider::LinearHorizontal : Slider::RotaryVerticalDrag);
-        slider.setTextBoxStyle(&slider == &output || &slider == &cross ? Slider::TextBoxRight : Slider::TextBoxBelow,
-                false, &slider == &cross ? 56 : 55, 18);
+        const bool beside = &slider == &output || &slider == &cross;
+        slider.setTextBoxStyle(beside ? Slider::TextBoxRight : Slider::TextBoxBelow, false, beside ? 56 : 66, 18);
         attachments.push_back(std::make_unique<SliderParameterAttachment>(*parameter, slider));
         slider.setTextValueSuffix(" " + parameter->getLabel());
     }
