@@ -1525,6 +1525,12 @@ TEST_CASE("Arrangement groups square clips with finer rules inside a track", "[d
     Workspace window(session, recent.getFile());
     window.setSize(1392, 920);
     const auto image = window.createComponentSnapshot({ 0, 0, 920, 310 }, true, 2.f);
+    // At 11 px per beat the first interior bar crosses both automation rows at x = 380.
+    for (int top : { 226, 266 }) {
+        const auto background = image.getPixelAt(370 * 2, (top + 8) * 2);
+        REQUIRE(image.getPixelAt(380 * 2, (top + 8) * 2) != background);
+        REQUIRE(image.getPixelAt(370 * 2, (top + 19) * 2) != background);
+    }
     constexpr int right = 511 * 2 - 1;
     constexpr int emptyLaneX = 900 * 2;
     for (int top : { 134, 226, 266 }) {
@@ -1831,6 +1837,48 @@ TEST_CASE("Signal selectors reserve space without changing clips or session hist
     REQUIRE(session.revision() == revision);
     window.mouseDoubleClick(pointer(window, { 456.f, 168.f }, 0, 2));
     REQUIRE(session.revision() == revision + 1);
+}
+
+TEST_CASE("Add targets follow the bar at high zoom and remain clickable at low zoom", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    for (const auto* id : { "a", "b" }) {
+        REQUIRE((bool) session.dispatch(object({ { "type", "addTrack" }, { "trackId", id } }))["ok"]);
+    }
+    Workspace window(session, recent.getFile());
+    window.setSize(1488, 780);
+    const auto onTarget = [&](float x, float y) {
+        window.mouseMove(pointer(window, { x, y }));
+        return window.getMouseCursor() == MouseCursor::PointingHandCursor;
+    };
+    const auto origin = pointer(window, { 336.f, 168.f });
+    window.mouseMagnify(origin, 4.f);
+    for (float y : { 168.f, 260.f }) {
+        REQUIRE(onTarget(520.f, y));
+        REQUIRE_FALSE(onTarget(530.f, y));
+    }
+    SECTION("The minimum width stays clickable") {
+        window.mouseMagnify(origin, 0.05f);
+        REQUIRE(onTarget(360.f, 168.f));
+        REQUIRE_FALSE(onTarget(370.f, 168.f));
+    }
+    SECTION("A one-pixel difference at a bar line does not shift the button or quantize insertion") {
+        for (const auto* id : { "a", "b" }) {
+            REQUIRE((bool) session.dispatch(object({ { "type", "createClip" }, { "trackId", id },
+                    { "startBeat", 0. }, { "lengthBeats", String(id) == "a" ? 4. : 3.98 } }))["ok"]);
+        }
+        MessageManager::getInstance()->runDispatchLoopUntil(20);
+        for (float y : { 168.f, 260.f }) {
+            REQUIRE_FALSE(onTarget(530.f, y));
+            REQUIRE(onTarget(531.f, y));
+        }
+        const auto click = pointer(window, { 624.f, 260.f });
+        window.mouseDown(click);
+        window.mouseUp(click);
+        REQUIRE((double) locate(session.project(), session.selection())["startBeat"] == 3.98);
+    }
 }
 
 TEST_CASE("Compact lane buttons append the correct clip length and still allow marquee drags", "[daw][ui]") {
@@ -3445,6 +3493,25 @@ TEST_CASE("Discard uses an icon-free prompt and only confirms the reviewed revis
     open()->triggerButtonClick("Discard");
     MessageManager::getInstance()->runDispatchLoopUntil(80);
     REQUIRE(proceeded);
+}
+
+TEST_CASE("Saving shows a compact outlined notice over the ruler", "[daw][ui]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt"), project(".amr");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    Workspace window(session, recent.getFile());
+    REQUIRE((bool) session.dispatch(object({ { "type", "saveProject" },
+            { "path", project.getFile().getFullPathName() } }))["ok"]);
+    const auto ruler = [&] {
+        return window.createComponentSnapshot({ window.getWidth() / 2 - 200, 44, 400, 44 });
+    };
+    const auto before = ruler();
+    REQUIRE(window.keyPressed(KeyPress('S', ModifierKeys::commandModifier, 0)));
+    const auto saved = ruler();
+    REQUIRE(saved.getPixelAt(200, 6) == fold.strongBorder);
+    REQUIRE(saved.getPixelAt(200, 8) == fold.raisedSurface);
+    REQUIRE(saved.getPixelAt(30, 20) == before.getPixelAt(30, 20));
 }
 
 TEST_CASE("Appearance follows the workspace across launches without changing the project", "[daw][ui]") {

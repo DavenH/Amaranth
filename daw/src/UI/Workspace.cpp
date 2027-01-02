@@ -697,12 +697,18 @@ void Workspace::paintOverChildren(Graphics& g) {
         g.drawRect(bounds.expanded(1));
     }
     if (session.busy() || message.isNotEmpty() || scan.isNotEmpty()) {
-        auto area = workspace.withSizeKeepingCentre(jmin(720, workspace.getWidth() - 60), 38).withY(header + 6);
+        const auto text = session.busy() ? "Loading plugins..." : message.isEmpty() ? "Scanning plugins..." : message;
+        const auto font = Theme::boldFont(15.f);
+        const int width = jmin(720, workspace.getWidth() - 60, GlyphArrangement::getStringWidthInt(font, text) + 36);
+        const auto area = workspace.withSizeKeepingCentre(width, 38).withY(header + 6);
+        DropShadow(Colours::black.withAlpha(0.42f), 8, { 0, 3 }).drawForRectangle(g, area);
         g.setColour(palette.raisedSurface);
         g.fillRoundedRectangle(area.toFloat(), 5.f);
+        g.setColour(palette.strongBorder);
+        g.drawRoundedRectangle(area.toFloat().reduced(0.5f), 4.5f, 1.f);
         g.setColour(palette.text);
-        const auto text = session.busy() ? "Loading plugins..." : message.isEmpty() ? "Scanning plugins..." : message;
-        g.drawText(text, area.reduced(8), Justification::centred);
+        g.setFont(font);
+        g.drawText(text, area.reduced(12, 0), Justification::centred);
     }
 }
 

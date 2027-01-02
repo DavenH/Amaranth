@@ -137,10 +137,12 @@ Workspace::Area Workspace::nextClipBounds(int index) const {
         return {};
     }
     const auto start = rows[index].end;
-    const int x = xAt(start);
+    const int end = xAt(start);
+    const int bar = xAt(4. * std::round(start / 4.));
+    const int x = std::abs(end - bar) <= 1 ? bar : end;
     const auto row = clipRow(index).withTrimmedBottom(1);
     const int barWidth = xAt(firstBeat + 4.) - laneStart();
-    const auto ghost = row.withX(x).withWidth(jlimit(30, 58, barWidth))
+    const auto ghost = row.withX(x).withWidth(jmax(30, barWidth))
             .getIntersection(trackViewport().withTrimmedLeft(laneStart())).reduced(3);
     return ghost.getWidth() >= 20 && ghost.getHeight() >= 20 ? ghost : Area();
 }

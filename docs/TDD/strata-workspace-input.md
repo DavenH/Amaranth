@@ -83,3 +83,17 @@ audition and offline playback. Only committed pitch changes invalidate
 melodic channel and master history. Initial graph loading preserves the
 existing waveform revision. Workspace routes the header control, Surface
 paints the shared fader thumb and Actions commits the project edit.
+
+## Notices, add targets and automation length
+
+Measure transient notices in their display font and use themed edges and a
+shadow. Size the arrangement add target from a four-beat bar with a pixel
+floor. Keep the actual append beat independent of presentation. Paint time
+and value guides under cached automation curves using visible ticks only.
+
+Keep the automation editor's navigation limit separate from clip duration.
+Strata supplies the next same-lane boundary or project limit to the shared
+editor. Remove the fixed end clamp for that view only. A point beyond the
+end commits resizeClip and setCCLane in one batch, preserving offsets and
+linked placement lengths. Keep navigation local and MIDI overlays bounded.
+Check zoom, edge dragging, growth, neighbouring clips and one-step undo.

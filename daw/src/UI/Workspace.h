@@ -163,6 +163,7 @@ private:
     void paintTimeline(juce::Graphics&);
     void paintTrack(juce::Graphics&, int index, Area row);
     void paintClip(juce::Graphics&, Tree clip, Area bounds, bool selected);
+    void paintAutomationGrid(juce::Graphics&, Area visible) const;
     void paintAutomationPreview(juce::Graphics&, Tree clip, Area bounds, juce::Colour tint);
     struct MixRow {
         Tree track;

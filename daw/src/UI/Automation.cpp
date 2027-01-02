@@ -177,6 +177,24 @@ void Workspace::refreshLanes(Tree root) {
     }
 }
 
+void Workspace::paintAutomationGrid(Graphics& g, Area visible) const {
+    Graphics::ScopedSaveState save(g);
+    const double step = gridStep();
+    const int ticksPerBar = roundToInt(4. / step);
+    const int first = (int) std::ceil(beatAt(visible.getX()) / step);
+    const int last = (int) std::floor(beatAt(visible.getRight() - 1) / step);
+    for (int tick = first; tick <= last; ++tick) {
+        const bool bar = tick % ticksPerBar == 0;
+        g.setColour(palette.grid.withAlpha(bar ? 0.14f : 0.06f));
+        g.drawVerticalLine(xAt(tick * step), (float) visible.getY(), (float) visible.getBottom());
+    }
+    g.setColour(palette.grid.withAlpha(0.055f));
+    for (int level = 1; level < 4; ++level) {
+        g.drawHorizontalLine(visible.getY() + level * visible.getHeight() / 4,
+                (float) visible.getX(), (float) visible.getRight());
+    }
+}
+
 void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colour tint) {
     const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(laneStart()));
     auto& cache = auditionScore.isValid() ? auditionPreviews : previews;
@@ -184,6 +202,7 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colo
     if (visible.isEmpty() || bounds.getWidth() <= 2 || it == cache.end()) {
         return;
     }
+    paintAutomationGrid(g, visible);
     auto& preview = it->second;
     const auto relative = bounds - visible.getPosition();
     const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
