@@ -77,6 +77,29 @@ disabled, the 48 kHz 4× / 64-sample result falls below −85 dB. Moving
 PWM creates real sidebands too. Further work should separate motion
 from control-rate images before changing the playback filter or defaults.
 
+### PWM-2 sidebands below the fundamental
+
+Using the four-note sequence above, keep Voice at 4× and disable only
+the delay. At 48 kHz the factory 64-sample interval gives 750 updates/s.
+Measure the left channel from 100 to 840 ms after note-on using the
+coherent-gain-corrected Blackman-Harris window and 1 Hz FFT spacing.
+The peak near 298 Hz on C5 measures −91.7 dBFS. G5 has a peak near
+31 Hz at −103.2 dBFS. Audibility at original levels remains unverified.
+
+Disable pitchEnvelope1 and set Unison order to one to track the tones.
+At 44,100, 46,080, 48,000 and 49,280 Hz the C5 peaks are 357, 326,
+296 and 276 Hz. G5 gives 95, 64, 34 and 14 Hz. All agree within 1 Hz
+with the difference between sampleRate / 64 and C5 H2 or G5 H1.
+
+Two isolated builds kept the original modulation and changed one variable
+at a time. Refreshing the time source every spectral update reduced the
+peak within 286–306 Hz on C5 by 15.8 dB. Replacing the raised cosine
+with a linear fade reduced it by 1.4 dB. G5 already refreshes every
+64 samples. Its 24–44 Hz peak dropped by 12.4 dB with the linear fade.
+These results concern individual bands. Any refresh policy change needs
+to preserve the first-cycle behavior documented in
+[pitch-independent spectral control](pitch-independent-spectral-frame-control.md).
+
 ### Existing runtime test failures
 
 At f35a7da0, CycleV2_tests with
