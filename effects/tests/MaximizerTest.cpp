@@ -85,6 +85,47 @@ struct Gestures final : AudioProcessorParameter::Listener {
     int starts {}, updates {}, ends {};
 };
 
+bool checkBandLayout(AudioProcessorEditor& editor) {
+    const String names[] { "Low", "Mid", "High" };
+    Array<Colour> accents;
+    for (int i = 0; i < 3; ++i) {
+        const auto& name = names[i];
+        auto* graph = editor.getComponentAt(editor.getWidth() * (2 * i + 1) / 6, 120);
+        if (!graph || graph->getComponentID() != name.toLowerCase() + "Transfer") {
+            return false;
+        }
+        const auto band = editor.getLocalArea(graph, graph->getLocalBounds());
+        const String controls[] { " threshold", " ratio", " makeup" };
+        for (int j = 0; j < 3; ++j) {
+            const int x = band.getX() + band.getWidth() * (2 * j + 1) / 6;
+            auto* knob = dynamic_cast<Slider*>(editor.getComponentAt(x, band.getBottom() + 50));
+            if (!knob || knob->getName() != name + controls[j]
+                    || std::abs(knob->getBounds().getCentreX() - x) > 1) {
+                return false;
+            }
+            const auto accent = knob->findColour(Slider::rotarySliderFillColourId);
+            accents.addIfNotAlreadyThere(accent);
+            if (accents.size() != i + 1 || accents.getLast() != accent) {
+                return false;
+            }
+        }
+    }
+    const String global[] { "Drive", "Low split", "High split", "Attack", "Release", "Ceiling" };
+    const int centres[] { 132, 245, 321, 435, 511, 624 };
+    for (int i = 0; i < 6; ++i) {
+        auto* knob = dynamic_cast<Slider*>(editor.getComponentAt(centres[i], editor.getHeight() - 40));
+        if (!knob || knob->getName() != global[i]) {
+            return false;
+        }
+        const auto accent = knob->findColour(Slider::rotarySliderFillColourId);
+        accents.addIfNotAlreadyThere(accent);
+        if (accents.size() != 4 || accents.getLast() != accent) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool checkEditing(Processor& processor, AudioProcessorEditor& editor, const File& folder) {
     auto value = [&](const String& id) { return processor.state.getRawParameterValue(id)->load(); };
     auto drag = [&](int band, Point<float> start, Point<float> delta, bool wheel = false, bool reset = false) {
@@ -117,7 +158,7 @@ bool checkEditing(Processor& processor, AudioProcessorEditor& editor, const File
     low->addListener(&trace);
     drag(0, { 138, 60 }, { -50, 0 });
     low->removeListener(&trace);
-    auto* slider = dynamic_cast<Slider*>(editor.getComponentAt(90, 269));
+    auto* slider = dynamic_cast<Slider*>(editor.getComponentAt(52, 275));
     if (trace.starts != 1 || trace.ends != 1 || trace.updates == 0 || value("low") > -33
             || slider == nullptr || std::abs(slider->getValue() - value("low")) > 0.01
             || value("mid") != -18 || value("high") != -18) {
@@ -156,7 +197,7 @@ bool checkEditing(Processor& processor, AudioProcessorEditor& editor, const File
         return false;
     }
 
-    // A slider edit must move the knee's hit target as well as its paint.
+    // A knob edit must move the knee's hit target as well as its paint.
     slider->setValue(-30, sendNotificationSync);
     drag(0, { 100, 100 }, { 400, 0 });
     if (std::abs(value("low")) > 0.01f) {
@@ -181,6 +222,10 @@ int main(int argc, char** argv) {
     std::unique_ptr<AudioProcessor> processor(createPluginFilter());
     std::unique_ptr<AudioProcessorEditor> editor(processor->createEditor());
     editor->setVisible(true);
+    if (!checkBandLayout(*editor)) {
+        std::cerr << "Band knobs do not align with their transfer curves" << std::endl;
+        return 4;
+    }
     if (!checkEditing(dynamic_cast<Processor&>(*processor), *editor, argc > 1 ? File(argv[1]) : File())) {
         std::cerr << "Graph edit, gesture or recall failed" << std::endl;
         return 3;

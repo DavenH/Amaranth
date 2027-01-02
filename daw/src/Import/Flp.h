@@ -10,9 +10,11 @@ namespace Flp {
 
 struct Channel {
     juce::String name, generator, sample;
+    int root = 60;
+    int kind = -1;
     int insert = 0;
     bool enabled = true;
-    juce::MemoryBlock state, sytrusWrapper;
+    juce::MemoryBlock state, sytrusWrapper, directWave;
     int pitchRange = 2;
     int pitchVoices = 0;
 };
@@ -70,8 +72,12 @@ juce::MemoryBlock sytrusProject(const Song& song, const Channel& channel);
 Song read(const juce::File& file);
 juce::String replacement(const juce::String& name);
 juce::MemoryBlock unwrapPlugin(const juce::MemoryBlock& wrapper, juce::String& name);
+juce::MemoryBlock vst3State(const juce::MemoryBlock& component);
+juce::var prepareSamples(Song& song, const std::map<int, Tree>& tracks, const juce::File& projectFolder,
+        const juce::File& sampleFolder);
 void installPlugins(Song& song, Catalog& catalog, const std::map<int, Tree>& tracks, Tree project);
-juce::var importProject(const juce::File& file, Catalog& catalog, Tree& project);
+juce::var importProject(const juce::File& file, Catalog& catalog, Tree& project,
+        const juce::File& sampleFolder = {});
 
 }
 }

@@ -323,19 +323,53 @@ void Workspace::addRelinkMenu(PopupMenu& items, Tree slot) {
     items.addSubMenu(slot.hasType("instrument") ? "Relink instrument" : "Relink effect", copies);
 }
 
+static File findInlay(const Catalog& catalog) {
+    for (const auto& type : catalog.plugins.getTypes()) {
+        if (type.isInstrument && type.pluginFormatName == "VST3" && type.name == "Inlay"
+                && (type.manufacturerName == "Amaranth Audio Inc" || type.manufacturerName == "Amaranth")) {
+            return {};
+        }
+    }
+    for (auto* format : catalog.formats.getFormats()) {
+        if (format->getName() == "VST3") {
+            return inlayBundle(File::getSpecialLocation(File::currentApplicationFile), format->getDefaultLocationsToSearch());
+        }
+    }
+    return {};
+}
+
 void Workspace::pluginMenu(Tree track, bool effect, Point<int> at, int insert) {
     PopupMenu items;
     if (effect) {
         addConnections(items, track, insert);
     }
-    addPluginChoices(items, session.catalog.choices(), !effect, [this, track, effect, insert](String plugin) {
+    const auto choose = [this, track, effect, insert](String plugin) {
         auto cmd = object({ { "type", effect ? "addEffect" : "loadInstrument" }, { "trackId", track["id"] },
                 { "plugin", plugin } });
         if (insert >= 0) {
             cmd.getDynamicObject()->setProperty("insertIndex", insert);
         }
         send(cmd);
-    });
+    };
+    const auto inlay = effect ? File() : findInlay(session.catalog);
+    const auto select = [this, track, choose, inlay](String plugin) {
+        if (inlay == File() || plugin != inlay.getFullPathName()) {
+            choose(plugin);
+            return;
+        }
+        const auto previous = instrumentSlot(track);
+        session.catalog.scan(plugin, [safe = SafePointer<Workspace>(this), track, previous, choose, plugin](Catalog::ScanResult result) {
+            if (!safe || track.getParent() != safe->session.project() || instrumentSlot(track) != previous) {
+                return;
+            }
+            if (result.error.isNotEmpty()) {
+                safe->notice(result.error);
+                return;
+            }
+            choose(plugin);
+        });
+    };
+    addPluginChoices(items, session.catalog.choices(), !effect, select, inlay);
     items.addSeparator();
     items.addItem("Scan VST3...", [this] { scanPlugins(); });
     menu(items, at);
@@ -636,13 +670,25 @@ void Workspace::filesDropped(const StringArray& files, int x, int y) {
     } else if (File(files[0]).hasFileExtension("vst3")) {
         scanPlugins(files[0]);
     } else {
-        confirmDiscard([this, file = files[0]] {
-            const bool flp = File(file).hasFileExtension("flp");
+        const bool flp = File(files[0]).hasFileExtension("flp");
+        const auto open = [this, file = files[0], flp] {
             auto result = send(object({ { "type", flp ? "importFlp" : "openProject" }, { "path", file } }));
             if (flp && result.isObject()) {
                 showReport("FL Studio import",
                         result["tracks"].toString() + " tracks. Effects use approximate matches at default settings.\n"
                         + result["report"].toString());
+            }
+        };
+        const auto inlay = flp ? findInlay(session.catalog) : File();
+        if (inlay == File()) {
+            confirmDiscard(open);
+            return;
+        }
+        notice("Scanning Inlay...");
+        session.catalog.scan(inlay.getFullPathName(), [safe = SafePointer<Workspace>(this), open,
+                revision = session.revision()](Catalog::ScanResult) {
+            if (safe && safe->session.revision() == revision) {
+                safe->confirmDiscard(open);
             }
         });
     }

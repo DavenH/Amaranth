@@ -9,6 +9,21 @@ static double snapAudioStart(double beat) {
     return jmax(0., std::round(beat * 4.) / 4.);
 }
 
+bool Workspace::shouldDropFilesWhenDraggedExternally(const SourceDetails& source, StringArray& files,
+        bool& canMoveFiles) {
+    const auto& data = source.description;
+    if (!samples.getToggleState() || (int) data["end"] > 0) {
+        return false;
+    }
+    const auto path = data.getProperty("sampleFolder", data["sample"]).toString();
+    if (!File::isAbsolutePath(path) || !File(path).exists()) {
+        return false;
+    }
+    files.add(path);
+    canMoveFiles = false;
+    return true;
+}
+
 bool Workspace::isInterestedInDragSource(const SourceDetails& source) {
     return samples.getToggleState() && source.description.hasProperty("sample");
 }

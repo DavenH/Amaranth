@@ -83,6 +83,11 @@ static std::vector<Control> maximizerControls() {
         { "upper", "High split", "Hz", 1000, 12000, 3200, 1, 0.5f },
         { "ceiling", "Ceiling", "dB", -12, 0, -1 }
     };
+    for (int band = 0; band < 3; ++band) {
+        controls[band].caption = "Threshold";
+        controls[band + 3].caption = "Ratio";
+        controls[band + 6].caption = "Makeup";
+    }
     for (String name : { "Low", "Mid", "High" }) {
         const auto id = name.toLowerCase();
         controls.push_back({ id + "Knee", name + " knee", "dB", 0, 36, 12, 0.1f, 1, true });
@@ -96,7 +101,7 @@ static std::vector<Control> maximizerControls() {
 
 class Maximizer final : public Processor {
 public:
-    Maximizer() : Processor(3, maximizerControls()) {
+    Maximizer() : Processor(9, maximizerControls()) {
         program("Default", {});
         program("Transparent Master", { {"drive", 1}, {"lowRatio", 1.3f}, {"midRatio", 1.2f},
                 {"highRatio", 1.3f}, {"attack", 24}, {"release", 230}, {"midKnee", 24} });
@@ -115,6 +120,12 @@ public:
         program("Neutral", { {"drive", 0}, {"lowRatio", 1}, {"midRatio", 1}, {"highRatio", 1}, {"ceiling", 0} });
     }
 
+    int dialPosition(int index) const override {
+        // Three band strips, then drive, crossovers, timing and ceiling.
+        constexpr int positions[] { 0, 3, 6, 1, 4, 7, 2, 5, 8, 12, 13, 9, 10, 11, 14 };
+        return positions[index];
+    }
+
     double getTailLengthSeconds() const override { return 0.25; }
     int revision() const override { return generation.load(); }
 
@@ -127,7 +138,7 @@ public:
             bands[i].setSize(2, frames);
             compressors[i].prepare(rate, frames);
         }
-        prepareLatency(rate, frames, limiter.prepare(rate));
+        prepareLatency(frames, limiter.prepare(rate));
     }
 
     void reset() override {
@@ -167,15 +178,20 @@ public:
     }
 
     std::unique_ptr<Component> createOverlay(Component&) override {
-        return createMaximizerEditor(parametersByBand);
+        return createMaximizerEditor(parametersByBand, plotHeight());
     }
 
 private:
     void split(const AudioBuffer<float>& audio) {
-        crossovers[0].setCutoffFrequency(value(12));
+        const float lower = value(12);
         const float upper = jmin(value(13), (float) getSampleRate() * 0.45f);
-        crossovers[1].setCutoffFrequency(upper);
-        crossovers[2].setCutoffFrequency(upper);
+        if (lower != crossovers[0].getCutoffFrequency()) {
+            crossovers[0].setCutoffFrequency(lower);
+        }
+        if (upper != crossovers[1].getCutoffFrequency()) {
+            crossovers[1].setCutoffFrequency(upper);
+            crossovers[2].setCutoffFrequency(upper);
+        }
         for (int c = 0; c < 2; ++c) {
             auto* input = audio.getReadPointer(c);
             auto* low = bands[0].getWritePointer(c);

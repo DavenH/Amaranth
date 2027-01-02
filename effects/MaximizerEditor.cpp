@@ -1,7 +1,9 @@
 #include <Automation/CurveSegment.h>
 #include <Midi/CanvasChromePalette.h>
 #include <UI/CompressorTransfer.h>
+#include <UI/Properties/PropertyControls.h>
 
+#include "EditorFonts.h"
 #include "MaximizerBand.h"
 
 namespace Effects {
@@ -42,7 +44,7 @@ struct Geometry {
     }
 
     bool hasGrip() const {
-        return transfer.curve.ratio() > 1 && transfer.end().x - transfer.knee().x >= Curve::gripWidth;
+        return transfer.curve.ratio() > 1 && Curve::hasGrip(transfer.knee(), transfer.end());
     }
 
     Band::Parameter hit(Point<float> p) const {
@@ -52,7 +54,7 @@ struct Geometry {
         if (p.getDistanceFrom(transfer.end()) <= 10) {
             return Band::Ratio;
         }
-        if (hasGrip() && p.getDistanceFrom(grip()) <= 9) {
+        if (hasGrip() && Curve::hitGrip(grip(), p)) {
             return Band::BendX;
         }
         const float x = jlimit(transfer.bounds.getX(), transfer.bounds.getRight(), p.x);
@@ -114,22 +116,22 @@ public:
             mark(curve.responseAt(-60), Band::Makeup, accent);
             mark(curve.end(), Band::Ratio, accent);
             if (geometry.hasGrip()) {
-                mark(geometry.grip(), Band::BendX, Chrome::text);
+                Curve::paintGrip(g, geometry.grip(), Chrome::text, Chrome::canvasBackground, target == Band::BendX);
             }
             mark(curve.knee(), Band::Threshold, accent);
         }
 
-        g.setFont(FontOptions(16.f, Font::bold));
+        g.setFont(Fonts::section());
         g.setColour(Chrome::text);
         g.drawText(band.name, cell.reduced(10, 8), Justification::topLeft);
         const float reduction = band.reduction.load() * 0.1f;
         g.setColour(plot.accent(0.9f));
-        g.setFont(FontOptions(13.f));
+        g.setFont(Fonts::control());
         g.drawText(String(0.f - reduction, 1) + " dB", cell.reduced(10, 8).withTrimmedTop(20),
                 Justification::topLeft);
         g.fillRect(area.withX(area.getRight() + 3).withWidth(4).withHeight(area.getHeight() * jmin(1.f, reduction / 30)));
         if (target == Band::BendX) {
-            g.setFont(FontOptions(11.f));
+            g.setFont(Fonts::legend());
             g.setColour(Chrome::text);
             const auto text = "Sharpness " + String(roundToInt(100 * band.value(Band::Sharpness))) + "%";
             g.drawText(text, geometry.sharpnessLabel, Justification::centredRight);
@@ -150,7 +152,7 @@ public:
         if (target == Band::Count) {
             return;
         }
-        if (e.mods.isPopupMenu()) {
+        if (e.mods.isPopupMenu() || (target == Band::BendX && Curve::resetGrip(e))) {
             reset(target);
             return;
         }
@@ -159,6 +161,10 @@ public:
         fine = e.mods.isShiftDown();
         attachments[active]->beginGesture();
         if (active == Band::BendX) {
+            const auto& graph = initial->transfer;
+            const auto& curve = graph.curve;
+            const auto span = graph.end() - graph.point(curve.threshold(), curve.threshold() + graph.makeup);
+            gesture = { curve.bend(), span.toDouble() };
             attachments[Band::BendY]->beginGesture();
         }
         repaint();
@@ -183,8 +189,10 @@ public:
                 break;
             }
             case Band::BendX: {
-                const auto span = graph.end() - graph.point(curve.threshold(), curve.threshold() + graph.makeup);
-                const auto next = Curve::dragBend(curve.bend(), span.toDouble(), delta, band.value(Band::Sharpness));
+                auto next = band.bend();
+                if (!gesture.move(next, e.position - origin, fine)) {
+                    break;
+                }
                 set(Band::BendX, (float) next.elbow.x);
                 set(Band::BendY, (float) next.elbow.y);
                 break;
@@ -205,7 +213,10 @@ public:
         }
         const auto target = active == Band::Count ? current().hit(e.position) : active;
         if (target == Band::BendX) {
-            const auto next = Curve::scrollBend(band.bend(), wheel.deltaY);
+            if (!Curve::sharpnessWheel(e, wheel)) {
+                return;
+            }
+            const auto next = gesture.scroll(band.bend(), wheel.deltaY);
             attachments[Band::Sharpness]->setValueAsCompleteGesture((float) next.sharpness);
         } else if (active == Band::Count && target == Band::Threshold) {
             attachments[Band::Width]->setValueAsCompleteGesture(band.value(Band::Width) + wheel.deltaY * 12.f);
@@ -268,32 +279,83 @@ private:
     std::optional<Geometry> geometryCache;
     std::optional<Geometry> initial;
     Point<float> origin;
+    Curve::BendGesture gesture;
     bool fine {};
 };
 
-class TransferEditor final : public Component {
+class TransferEditor final : public DialOverlay {
 public:
-    explicit TransferEditor(Band (&models)[3]) {
+    TransferEditor(Band (&models)[3], int height) : plotHeight(height) {
+        setInterceptsMouseClicks(false, true);
         for (auto& band : models) {
             addAndMakeVisible(bands.add(new BandEditor(band)));
         }
     }
 
     void resized() override {
-        const int stride = (getWidth() + 16) / 3;
-        for (int i = 0; i < 3; ++i) {
-            bands[i]->setBounds(i * stride, 0, stride - 16, getHeight());
+        const int stride = (getWidth() + 16) / bands.size();
+        for (int i = 0; i < bands.size(); ++i) {
+            bands[i]->setBounds(i * stride, 0, stride - 16, plotHeight);
+        }
+    }
+
+    Placement placeDial(int slot, Rectangle<int> row) const override {
+        if (slot < 9) {
+            const int band = slot / 3;
+            const auto area = bands[band]->getBounds();
+            const int width = area.getWidth() / 3;
+            return { row.withX(area.getX() + slot % 3 * width).withWidth(width), tints[band] };
+        }
+        return { globalDial(slot - 9, row.translated(0, globalInset)), Chrome::navigationAccent };
+    }
+
+    void paint(Graphics& g) override {
+        using Amaranth::Properties::PropertyControlMetrics::dialCaptionHeight;
+        const auto lastRow = getLocalBounds().removeFromBottom(dialHeight);
+        const auto bandRow = lastRow.translated(0, -dialRowStride);
+        for (int i = 0; i < bands.size(); ++i) {
+            // Both bottom corners share their centres with the outer knobs.
+            const auto dial = placeDial(i * 3, bandRow).bounds.withTrimmedTop(dialCaptionHeight).toFloat();
+            const float radius = dial.getWidth() * 0.5f;
+            const auto box = bands[i]->getBounds().toFloat().withBottom(dial.getCentreY() + radius);
+            Path tint;
+            tint.addRoundedRectangle(box.getX(), box.getY(), box.getWidth(), box.getHeight(),
+                    radius, radius, false, false, true, true);
+            g.setColour(tints[i].withAlpha(0.055f));
+            g.fillPath(tint);
+        }
+        const auto row = lastRow.translated(0, globalInset);
+        g.setFont(Fonts::section());
+        g.setColour(Chrome::text);
+        g.drawText("Global", row.withWidth(titleWidth), Justification::centred);
+        g.setColour(Chrome::border);
+        for (int index = 1; index < (int) std::size(globalGroups); ++index) {
+            if (globalGroups[index] != globalGroups[index - 1]) {
+                const int x = (globalDial(index - 1, row).getRight() + globalDial(index, row).getX()) / 2;
+                g.drawVerticalLine(x, row.getY() + 12.f, row.getBottom() - 6.f);
+            }
         }
     }
 
 private:
+    static Rectangle<int> globalDial(int index, Rectangle<int> row) {
+        constexpr int width = 76;
+        const int space = row.getWidth() - titleWidth - (int) std::size(globalGroups) * width;
+        return row.withX(titleWidth + index * width + globalGroups[index] * space / 3).withWidth(width);
+    }
+
+    static constexpr int globalInset = 4;
+    static constexpr int titleWidth = 76;
+    static constexpr int globalGroups[] { 0, 1, 1, 2, 2, 3 };
+    const Colour tints[3] { Colour(0xffffab74), Colour(0xff8ecac2), Chrome::focus };
+    const int plotHeight;
     OwnedArray<BandEditor> bands;
 };
 
 }
 
-std::unique_ptr<Component> createMaximizerEditor(MaximizerBand (&bands)[3]) {
-    return std::make_unique<TransferEditor>(bands);
+std::unique_ptr<Component> createMaximizerEditor(MaximizerBand (&bands)[3], int plotHeight) {
+    return std::make_unique<TransferEditor>(bands, plotHeight);
 }
 
 }

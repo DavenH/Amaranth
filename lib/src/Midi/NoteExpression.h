@@ -4,7 +4,7 @@
 #include <map>
 #include <vector>
 
-#include "Midi/ControlBend.h"
+#include "Automation/ControlBend.h"
 
 namespace Amaranth {
 

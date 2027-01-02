@@ -43,11 +43,11 @@ namespace Rasterization {
             MorphPosition::getOtherDims(dimension, dimX, dimY);
             Vertex2 point(position[dimX], position[dimY]);
 
-            if (!sliceFace(cube.getFace(dimension, VertCube::LowPole), dimX, dimY, point, data.v00, data.v10, data.v0)) {
+            if (!sliceFace(cube, cube.getFace(dimension, VertCube::LowPole), dimX, dimY, point, data.v00, data.v10, data.v0)) {
                 return false;
             }
 
-            if (!sliceFace(cube.getFace(dimension, VertCube::HighPole), dimX, dimY, point, data.v01, data.v11, data.v1)) {
+            if (!sliceFace(cube, cube.getFace(dimension, VertCube::HighPole), dimX, dimY, point, data.v01, data.v11, data.v1)) {
                 return false;
             }
 
@@ -132,7 +132,7 @@ namespace Rasterization {
                 int first;
                 int second;
                 MorphPosition::getOtherDims(axis, first, second);
-                if (!sliceFace(cube.getFace(axis, VertCube::LowPole),
+                if (!sliceFace(cube, cube.getFace(axis, VertCube::LowPole),
                         first, second, { position[first], position[second] },
                         data.v00, data.v10, data.v0)) {
                     data.lineOverlaps = false;
@@ -158,9 +158,9 @@ namespace Rasterization {
                     data.pointOverlaps = false;
                     return false;
                 }
-                VertCube::vertexAt(position[otherAxis], otherAxis,
+                cube.railVertexAt(position[otherAxis], otherAxis,
                         cube.getVertex(0), cube.getVertex(otherBit), &data.v0);
-                VertCube::vertexAt(position[otherAxis], otherAxis,
+                cube.railVertexAt(position[otherAxis], otherAxis,
                         cube.getVertex(bit), cube.getVertex(bit | otherBit), &data.v1);
             }
             data.lineOverlaps = true;
@@ -202,7 +202,7 @@ namespace Rasterization {
             Intercept midIntercept;
 
             if (request.calcDepthDimensions) {
-                VertCube::vertexAt(independent, sliceDimension, a, b, vertex);
+                cube->railVertexAt(independent, sliceDimension, a, b, vertex);
                 midIntercept.x = vertex->values[Vertex::Phase] + oscPhase;
                 midIntercept.y = vertex->values[Vertex::Amp];
             }
@@ -215,7 +215,7 @@ namespace Rasterization {
                     b->values[Vertex::Phase],
                     independent);
 
-            VertCube::vertexAt(independent, sliceDimension, a, b, vertex);
+            cube->railVertexAt(independent, sliceDimension, a, b, vertex);
 
             Intercept intercept = makeIntercept(vertex, cube, oscPhase, request, pointScaling);
             applyGuide(intercept, request.morph, false);
@@ -330,6 +330,7 @@ namespace Rasterization {
         }
 
         static bool sliceFace(
+                const VertCube& cube,
                 const VertCube::Face& face,
                 int dimX,
                 int dimY,
@@ -349,9 +350,9 @@ namespace Rasterization {
                 return false;
             }
 
-            VertCube::vertexAt(point.y, dimY, face.v00, face.v01, &x0);
-            VertCube::vertexAt(point.y, dimY, face.v10, face.v11, &x1);
-            VertCube::vertexAt(point.x, dimX, &x0, &x1, &output);
+            cube.railVertexAt(point.y, dimY, face.v00, face.v01, &x0);
+            cube.railVertexAt(point.y, dimY, face.v10, face.v11, &x1);
+            cube.railVertexAt(point.x, dimX, &x0, &x1, &output);
 
             return true;
         }

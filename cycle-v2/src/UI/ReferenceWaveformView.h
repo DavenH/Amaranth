@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <UI/WaveformImage.h>
 #include <UI/Panels/ZoomRect.h>
 
 #include <functional>
@@ -21,10 +22,7 @@ class ReferenceWaveformView final : public juce::Component,
                                     private juce::ComponentMovementWatcher {
 public:
     enum class Appearance { Standard, Performance };
-    static constexpr int shadowSpread = 1;
-    static constexpr float blurRadius = 2.5f;
-    static constexpr int kernelRadius = (int) (blurRadius + 0.5f);
-    static constexpr int shadowMargin = shadowSpread + kernelRadius;
+    static constexpr int shadowMargin = Amaranth::WaveformImage::shadowMargin;
 
     explicit ReferenceWaveformView(Appearance appearance = Appearance::Standard);
     ~ReferenceWaveformView() override;

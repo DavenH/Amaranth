@@ -19,6 +19,7 @@ class TrimeshGuideAttachmentMenu {
 public:
     static constexpr int newGuideMenuId = 1;
     static constexpr int detachGuideMenuId = 2;
+    static constexpr int convertBendMenuId = 3;
     static constexpr int firstGuideMenuId = 100;
 
     static std::vector<TrimeshGuideAttachmentMenuItem> itemsFor(

@@ -14,9 +14,18 @@ void LinkedCompressor::prepare(double sampleRate, int maximumFrames) {
 void LinkedCompressor::configure(float threshold, float ratio, float attack, float release, float makeupDb,
         float width, Amaranth::ControlBend bend) {
     curve.configure(threshold, ratio, width, bend);
-    detector.setAttackTime(attack);
-    detector.setReleaseTime(release);
-    makeup = Decibels::decibelsToGain(makeupDb);
+    if (attack != attackMs) {
+        attackMs = attack;
+        detector.setAttackTime(attack);
+    }
+    if (release != releaseMs) {
+        releaseMs = release;
+        detector.setReleaseTime(release);
+    }
+    if (makeupDb != makeupDecibels) {
+        makeupDecibels = makeupDb;
+        makeup = Decibels::decibelsToGain(makeupDb);
+    }
 }
 
 float LinkedCompressor::process(float* left, float* right, int frames) {

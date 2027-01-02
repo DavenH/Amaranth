@@ -345,6 +345,12 @@ GraphEditResult GraphCommandDispatcher::detachGuideCurve(
     });
 }
 
+GraphEditResult GraphCommandDispatcher::convertPhaseBend(const juce::String& nodeId, int vertexIndex) {
+    return apply([&](auto& graph) {
+        return GuideGraphEditor().convertPhaseBend(graph, nodeId, vertexIndex);
+    });
+}
+
 GraphEditResult GraphCommandDispatcher::createAndAssignGuideCurve(
         const juce::String& meshNodeId,
         int vertexIndex,

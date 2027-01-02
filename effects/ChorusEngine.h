@@ -42,8 +42,10 @@ public:
     void prepare(double rate, int frames) {
         samplesPerMs = (float) (0.001 * rate);
         const juce::dsp::ProcessSpec voices { rate, (juce::uint32) frames, maxTaps };
-        line.setMaximumDelayInSamples(juce::roundToInt(32 * samplesPerMs));
-        line.prepare(voices);
+        for (auto& line : lines) {
+            line.setMaximumDelayInSamples(juce::roundToInt(32 * samplesPerMs));
+            line.prepare({ rate, (juce::uint32) frames, 2 });
+        }
         lowpass.setType(juce::dsp::FirstOrderTPTFilterType::lowpass);
         lowpass.prepare(voices);
         highpass.setType(juce::dsp::FirstOrderTPTFilterType::highpass);
@@ -70,7 +72,10 @@ public:
     }
 
     void reset() {
-        line.reset();
+        for (auto& line : lines) {
+            line.reset();
+        }
+        separateFrames = 0;
         highpass.reset();
         lowpass.reset();
         returns.fill(0);
@@ -117,11 +122,37 @@ public:
         cutoff.setTargetValue(settings.cutoff);
         feedback.setTargetValue(settings.feedback);
         damping.setTargetValue(settings.damping);
+        const bool feeding = settings.feedback != 0 || feedback.isSmoothing();
+        if (feeding || separateFrames > 0) {
+            if (separateFrames == 0 && elapsed != 0) {
+                // All stereo lines were prepared with identical buffer and
+                // vector sizes. Copy history in place once as feedback opens.
+                for (int i = 1; i < (int) lines.size(); ++i) {
+                    lines[i] = lines[0];
+                }
+            }
+            // Wait for all feedback writes to leave the delay before sharing.
+            separateFrames = feeding ? lines[0].getMaximumDelayInSamples() + 2
+                                     : juce::jmax(0, separateFrames - audio.getNumSamples());
+            processSamples<false>(audio, settings.rate, maxGroups);
+            return;
+        }
+
+        int audible = maxGroups;
+        while (audible > groups && groupGain[audible - 1].getCurrentValue() == 0) {
+            --audible;
+        }
+        processSamples<true>(audio, settings.rate, audible);
+    }
+
+private:
+    template<bool shared>
+    void processSamples(juce::AudioBuffer<float>& audio, float rate, int count) {
         auto* left = audio.getWritePointer(0);
         auto* right = audio.getWritePointer(1);
         for (int n = 0; n < audio.getNumSamples(); ++n) {
             if (remaining == 0) {
-                advance(settings.rate);
+                advance(rate);
             }
             // Suppress the attack on the way in so it cannot recur at a tap.
             const float peak = juce::jmax(std::abs(left[n]), std::abs(right[n]));
@@ -134,17 +165,25 @@ public:
             const float fb = feedback.getNextValue();
             float l = 0;
             float r = 0;
-            // Keep every delay and feedback path warm for click-free count changes.
-            for (int group = 0; group < maxGroups; ++group) {
+            if constexpr (shared) {
+                lines[0].pushSample(0, inL);
+                lines[0].pushSample(1, inR);
+            }
+            for (int group = 0; group < count; ++group) {
                 const int first = group * tapsPerGroup;
-                const float a = tap(first, inL, fb);
-                const float b = tap(first + 1, inR, fb);
-                const float c = tap(first + 2, inL, fb);
-                const float d = tap(first + 3, inR, fb);
+                const bool last = group == count - 1;
+                const float a = tap<shared>(first, inL, fb, false);
+                const float b = tap<shared>(first + 1, inR, fb, false);
+                const float c = tap<shared>(first + 2, inL, fb, last);
+                const float d = tap<shared>(first + 3, inR, fb, last);
                 mixReturns(first, a, b, c, d);
                 const float weight = groupGain[group].getNextValue();
                 l += (a + c) * weight;
                 r += (b + d) * weight;
+            }
+            // Dormant voices still follow the exact modulation trajectory.
+            for (int i = count * tapsPerGroup; i < maxTaps; ++i) {
+                delay[i] += step[i];
             }
             const float gain = level.getNextValue() * 0.5f;
             const float side = (l - r) * gain;
@@ -155,7 +194,6 @@ public:
         }
     }
 
-private:
     float wave(double phase) const {
         return sine.processSample((float) (phase - (juce::int64) phase));
     }
@@ -202,9 +240,14 @@ private:
         }
     }
 
-    float tap(int voice, float input, float gain) {
-        line.pushSample(voice, input + gain * returns[voice]);
-        const float output = line.popSample(voice, delay[voice]);
+    template<bool shared>
+    float tap(int voice, float input, float gain, bool last) {
+        const int channel = voice % 2;
+        auto& line = lines[shared ? 0 : voice / 2];
+        if constexpr (!shared) {
+            line.pushSample(channel, input + gain * returns[voice]);
+        }
+        const float output = line.popSample(channel, delay[voice], !shared || last);
         delay[voice] += step[voice];
         return output;
     }
@@ -221,7 +264,9 @@ private:
 
     juce::dsp::LookupTableTransform<float> sine {
         [](float t) { return std::sin(juce::MathConstants<float>::twoPi * t); }, 0.f, 1.f, 1025 };
-    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Lagrange3rd> line;
+    using StereoDelay = juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Lagrange3rd>;
+    std::array<StereoDelay, maxTaps / 2> lines;
+    int separateFrames {};
     juce::dsp::FirstOrderTPTFilter<float> highpass, lowpass;
     juce::dsp::BallisticsFilter<float> fast, slow;
     juce::SmoothedValue<float> level, body, protect, depth, cutoff, detune;

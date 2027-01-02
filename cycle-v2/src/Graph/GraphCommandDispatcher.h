@@ -85,6 +85,7 @@ public:
             const juce::String& meshNodeId,
             int vertexIndex,
             const juce::String& parameterField);
+    GraphEditResult convertPhaseBend(const juce::String& nodeId, int vertexIndex);
     GraphEditResult createAndAssignGuideCurve(
             const juce::String& meshNodeId,
             int vertexIndex,

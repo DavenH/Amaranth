@@ -36,7 +36,7 @@ Strata is a DAW for arranging audio and MIDI, hosting plug-ins and recording aut
 
 ## Effects
 
-Six stereo VST3 plug-ins based on Cycle’s DSP.
+Nine stereo VST3 plug-ins include Balance, Ring Modulator and Bitcrusher.
 
 | Equalizer | Maximizer |
 | --- | --- |

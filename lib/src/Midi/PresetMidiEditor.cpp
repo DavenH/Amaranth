@@ -547,10 +547,18 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
             }
             return;
         }
-        if (event.mods.isRightButtonDown()) {
+        activeSegment = segmentAt(event.position);
+        if (activeSegment && activeSegment->onGrip && ControlCurve::resetGrip(event)) {
+            activeSegment->gesture.dragging = true;
+            segmentStart().bend = {};
+            finishSegment();
+            repaint();
             return;
         }
-        activeSegment = segmentAt(event.position);
+        if (event.mods.isPopupMenu()) {
+            activeSegment.reset();
+            return;
+        }
         if (activeSegment) {
             invalidateControls(activeSegment->seconds);
             repaint();
@@ -640,7 +648,7 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
         return;
     }
     if (activeSegment) {
-        bendSegment(event.position);
+        bendSegment(event);
         return;
     }
     if (selectionBox.has_value()) {

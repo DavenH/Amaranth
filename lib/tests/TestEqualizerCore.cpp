@@ -51,3 +51,31 @@ TEST_CASE("Parametric EQ centres the requested gain and passes flat transients",
         }
     }
 }
+
+TEST_CASE("Flattening one EQ band preserves its tail and reopens cleanly", "[CycleDsp][equalizer]") {
+    CycleDsp::EqualizerCore eq(2);
+    eq.configureBand(2, 48000, 900, 12, 3);
+    float start[] { 1.f };
+    eq.process(0, { start, 1 });
+    eq.configureBand(2, 48000, 900, 0, 3);
+    float tail[128] {};
+    eq.process(0, { tail, 1 });
+    eq.process(0, { tail + 1, 127 });
+    REQUIRE(juce::FloatVectorOperations::findMaximum(tail, 128) > 1.e-4f);
+
+    float silence[8192] {};
+    eq.process(0, { silence, 8192 });
+    for (int i = 0; i < 128; ++i) {
+        float sample = (float) i / 128;
+        eq.process(0, { &sample, 1 });
+        REQUIRE(sample == (float) i / 128);
+    }
+
+    eq.configureBand(2, 48000, 900, 12, 3);
+    float left[128] { 1.f };
+    float right[128] { 1.f };
+    eq.process(0, { left, 128 });
+    eq.process(1, { right, 128 });
+    REQUIRE(left[0] != 1.f);
+    REQUIRE(std::equal(left, left + 128, right));
+}

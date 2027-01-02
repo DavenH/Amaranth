@@ -26,7 +26,6 @@ public:
         ,   owner  (ownerToUse)
         ,   index  (indexToUse)
         ,   count  (countToUse)
-        ,   label  (option.label)
         ,   ticks  (option.ticks) {
         if (option.svg != nullptr) {
             if (auto xml = parseXML(option.svg)) {
@@ -64,13 +63,16 @@ public:
         if (icon) {
             icon->drawWithin(graphics, bounds.reduced(4.5f), RectanglePlacement::centred, opacity);
         } else {
-            graphics.setColour(kText.withAlpha(opacity));
-            if (owner.labelFont) {
-                graphics.setFont(*owner.labelFont);
+            const bool themed = owner.isColourSpecified(labelColourId);
+            const auto ink = themed ? owner.findColour(labelColourId) : kText;
+            graphics.setColour(ink.withAlpha(opacity));
+            if (themed) {
+                graphics.setFont(FontOptions(14.f).withStyle(getToggleState() ? "Bold" : "Regular"));
             } else {
-                graphics.setFont(FontOptions(10.f).withStyle(getToggleState() ? "Bold" : "Regular"));
+                graphics.setFont(getToggleState() ? owner.selectedFont : owner.normalFont);
             }
-            graphics.drawText(label, getLocalBounds().withTrimmedBottom(ticks.empty() ? 0 : 4), Justification::centred);
+            graphics.drawText(getButtonText(), getLocalBounds().withTrimmedBottom(ticks.empty() ? 0 : 4),
+                    Justification::centred);
         }
         const float start = (getWidth() - (float) ticks.size() * 9.f + 3.f) * 0.5f;
         for (size_t tick = 0; tick < ticks.size(); ++tick) {
@@ -109,7 +111,6 @@ private:
     PropertySegmentedSelector& owner;
     int index {};
     int count {};
-    String label;
     std::vector<Colour> ticks;
     std::unique_ptr<Drawable> icon;
 };
@@ -119,9 +120,11 @@ PropertySegmentedSelector::PropertySegmentedSelector(
         std::optional<Font> font,
         Style selectorStyle) :
         optionDefinitions (std::move(options))
-    ,   labelFont         (std::move(font))
     ,   style             (selectorStyle) {
     jassert(optionDefinitions.size() > 1);
+    if (font) {
+        setFonts(*font, *font);
+    }
     buttons.reserve(optionDefinitions.size());
     for (size_t index = 0; index < optionDefinitions.size(); ++index) {
         auto button = std::make_unique<OptionButton>(
@@ -139,6 +142,12 @@ PropertySegmentedSelector::PropertySegmentedSelector(
 }
 
 PropertySegmentedSelector::~PropertySegmentedSelector() = default;
+
+void PropertySegmentedSelector::setFonts(Font normal, Font selected) {
+    normalFont = std::move(normal);
+    selectedFont = std::move(selected);
+    repaint();
+}
 
 void PropertySegmentedSelector::setHoverMessageProvider(
         std::function<String(const String&)> provider) {
@@ -176,6 +185,15 @@ void PropertySegmentedSelector::paint(Graphics& graphics) {
         const auto active = optionBounds(selectedIndex()).reduced(6.f, 0.f);
         graphics.setColour(Colour(0xff94b5d8));
         graphics.fillRoundedRectangle(active.withTop(active.getBottom() - 2.f), 1.f);
+        return;
+    }
+    if (isColourSpecified(trackColourId)) {
+        const auto area = getLocalBounds().toFloat();
+        graphics.setColour(findColour(trackColourId));
+        graphics.fillRoundedRectangle(area, area.getHeight() * .5f);
+        const auto thumb = optionBounds(selectedIndex()).reduced(3.f);
+        graphics.setColour(findColour(selectionColourId));
+        graphics.fillRoundedRectangle(thumb, thumb.getHeight() * .5f);
         return;
     }
     paintPropertySegmentedControl(

@@ -12,6 +12,15 @@ identical audio at 0 and 12 semis. GraphCompiler sets pitchSemitones,
 but GraphAudioExecutor takes the oscillator region’s note offset from
 octave alone.
 
+## Inlay debug session buffer assertion
+
+On 2027-01-02 the log from the interactive Strata session launched by
+`scripts/run_inlay.py` with the plugin-debug builds contained 1,040
+`Buffer.h:165` assertions after opening Inlay. This is the size precondition
+in `Buffer::withSize`. The triggering action, file and caller are unknown.
+The debug import and playback suite and the synthetic chromatic folder
+did not reproduce it. Capture a stack at the assertion on recurrence.
+
 ## Cycle 2 utility resets changed releasing voices (fixed)
 
 Crosslight at 96 BPM, 48 kHz, 512 frames. Hold MIDI note 50 for 7.75 beats
@@ -791,3 +800,10 @@ note sent its entire gate to empty channel 3. A solo FL AU render lost
 the second attack and its 357 Hz component even before the bend started.
 The same render restored that attack when overflow returned to the
 ordinary track channel. See `strata-flp.md` for the routing policy.
+
+## Rail bend development build
+
+A Debug run of the prepared voice allocation test asserted at VoicePolicies.h:38
+and segfaulted after the voice context header changed during compilation.
+Relinking against the rebuilt library cleared it. Both straight and bent cases
+passed. Check for mixed objects before investigating any recurrence.

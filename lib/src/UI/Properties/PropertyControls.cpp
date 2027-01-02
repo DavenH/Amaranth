@@ -47,14 +47,16 @@ bool increasesValue(const KeyPress& key) {
             || key.getKeyCode() == KeyPress::upKey;
 }
 
+bool attachedUnit(const String& unit) {
+    return unit == "%" || unit == "x" || unit == ":1"
+            || unit == String::fromUTF8("\xc3\x97") || unit == String::fromUTF8("\xc2\xb0");
+}
+
 String combinedPropertyValueText(const PropertyValueText& text) {
     if (text.unit.isEmpty()) {
         return text.number;
     }
-    const bool attachedUnit = text.unit == "%"
-            || text.unit == String::fromUTF8("\xc3\x97")
-            || text.unit == String::fromUTF8("\xc2\xb0");
-    return text.number + (attachedUnit ? "" : " ") + text.unit;
+    return text.number + (attachedUnit(text.unit) ? "" : " ") + text.unit;
 }
 
 int propertyUnitWidth(const String& unit, int availableWidth) {
@@ -480,13 +482,23 @@ void PrecisionSlider::setRelativeDragDistance(int pixels) {
 }
 
 void PrecisionSlider::mouseDown(const MouseEvent& event) {
-    if (dragPixels > 0) {
+    if (getSliderStyle() == Slider::RotaryVerticalDrag) {
+        dialDrag = VerticalDialDrag(valueToProportionOfLength(getValue()), event.position.y);
+    } else if (dragPixels > 0) {
         setMouseDragSensitivity(event.mods.isShiftDown() ? 10 * dragPixels : dragPixels);
     }
     if (keyboardTargetHandler != nullptr) {
         keyboardTargetHandler();
     }
     Slider::mouseDown(event);
+}
+
+void PrecisionSlider::mouseDrag(const MouseEvent& event) {
+    if (getSliderStyle() == Slider::RotaryVerticalDrag && dragPixels > 0) {
+        dialDrag.updateSlider(*this, event.position.y, event.mods.isShiftDown() ? 10 * dragPixels : dragPixels);
+        return;
+    }
+    Slider::mouseDrag(event);
 }
 
 void PrecisionSlider::focusGained(FocusChangeType cause) {
@@ -529,8 +541,10 @@ double PrecisionSlider::snapValue(double attemptedValue, DragMode dragMode) {
 void PrecisionSlider::paint(Graphics& graphics) {
     if (getSliderStyle() == Slider::RotaryVerticalDrag) {
         namespace Chrome = Amaranth::CanvasChromePalette;
-        paintRotaryDial(graphics, *this, getDoubleClickReturnValue(), { Chrome::border, Colour(0xffff945e),
-                Chrome::mutedText, Chrome::raisedSurface, Chrome::strongBorder, Chrome::text });
+        const Colour accent = isColourSpecified(rotarySliderFillColourId)
+                ? findColour(rotarySliderFillColourId) : Colour(0xffff945e);
+        paintRotaryDial(graphics, *this, getDoubleClickReturnValue(), { Chrome::border, accent,
+                Chrome::mutedText, Chrome::raisedSurface, Chrome::strongBorder, Chrome::text }, 0.76f);
         return;
     }
     if (morphAccent.has_value()) {
@@ -611,8 +625,17 @@ PropertySliderRow::PropertySliderRow(Component& owner, const String& labelText) 
     value.onEditorShow = [this] {
         if (TextEditor* editor = value.getCurrentTextEditor()) {
             editor->setJustification(valueJustification);
+            if (slider.getSliderStyle() == Slider::RotaryVerticalDrag) {
+                layoutValueComponents();
+            }
             editor->applyFontToAllText(value.getFont());
             editor->setIndents(0, 0);
+        }
+    };
+
+    value.onEditorHide = [this] {
+        if (slider.getSliderStyle() == Slider::RotaryVerticalDrag) {
+            layoutValueComponents();
         }
     };
 
@@ -643,14 +666,16 @@ void PropertySliderRow::setBounds(
         int gap,
         int requestedValueWidth) {
     if (slider.getSliderStyle() == Slider::RotaryVerticalDrag) {
-        const auto dial = bounds.removeFromLeft(bounds.getHeight());
-        bounds.removeFromLeft(4);
-        const auto lines = bounds.withSizeKeepingCentre(bounds.getWidth(), 36);
-        layout = { true, lines.withHeight(18), dial, lines.withTrimmedTop(18), {} };
+        const auto caption = bounds.removeFromTop(PropertyControlMetrics::dialCaptionHeight);
+        const auto readout = bounds.withSizeKeepingCentre(28, 16);
+        layout = { true, caption, bounds, readout, {} };
         label.setBounds(layout.label);
         slider.setBounds(layout.slider);
-        label.setJustificationType(Justification::centredLeft);
-        setValueJustification(Justification::centredLeft);
+        label.setJustificationType(Justification::centred);
+        // The centre remains a drag target, including on the number.
+        value.setInterceptsMouseClicks(false, true);
+        unit.setJustificationType(Justification::centred);
+        setValueJustification(Justification::centred);
         return;
     }
     layout = propertySliderLayout(
@@ -674,6 +699,24 @@ void PropertySliderRow::setBounds(
 
 void PropertySliderRow::layoutValueComponents() {
     Rectangle<int> valueBounds = layout.value;
+    if (slider.getSliderStyle() == Slider::RotaryVerticalDrag) {
+        if (value.isBeingEdited()) {
+            value.setBounds(layout.slider.withSizeKeepingCentre(56, 20));
+            unit.setBounds({});
+        } else if (unit.getText() == "x" || unit.getText() == ":1") {
+            // Keep multipliers and ratios on one line.
+            const int suffix = roundToInt(std::ceil(unit.getFont().getStringWidthFloat(unit.getText())));
+            const int number = roundToInt(std::ceil(value.getFont().getStringWidthFloat(value.getText())));
+            const int width = jmin(number + suffix, valueBounds.getWidth());
+            auto line = valueBounds.withSizeKeepingCentre(width, valueBounds.getHeight());
+            unit.setBounds(line.removeFromRight(suffix));
+            value.setBounds(line);
+        } else {
+            value.setBounds(valueBounds.translated(0, unit.getText().isEmpty() ? 0 : -4));
+            unit.setBounds(layout.slider.withSizeKeepingCentre(22, 12).translated(0, 8));
+        }
+        return;
+    }
     const int unitWidth = propertyUnitWidth(unit.getText(), valueBounds.getWidth());
     if (valueJustification == Justification::centredLeft) {
         value.setBounds(valueBounds);

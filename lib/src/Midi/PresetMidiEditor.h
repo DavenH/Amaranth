@@ -6,6 +6,7 @@
 #include <set>
 #include <vector>
 
+#include "Automation/CurveSegment.h"
 #include "Midi/CanvasChromePalette.h"
 #include "Midi/Sequence.h"
 #include "Midi/MidiEditHistory.h"
@@ -219,8 +220,7 @@ private:
     struct Segment {
         size_t region;
         int index;
-        juce::Point<double> span;
-        ControlBend original;
+        ControlCurve::BendGesture gesture;
         bool onGrip;
         juce::Range<double> seconds;
     };
@@ -231,7 +231,7 @@ private:
     juce::Point<float> controlPosition(const PresetMidiControl&) const;
     std::optional<Segment> segmentAt(juce::Point<float>) const;
     void updateControlBox(juce::Point<float>);
-    void bendSegment(juce::Point<float> position);
+    void bendSegment(const juce::MouseEvent&);
     bool adjustSharpness(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel);
     void finishSegment();
     PresetMidiControl& segmentStart();
@@ -303,7 +303,6 @@ private:
     int hoveredControl { -1 };
     std::optional<Segment> hoveredSegment;
     std::optional<Segment> activeSegment;
-    bool bending = false;
     std::optional<juce::Rectangle<float>> controlBox;
     std::set<int> boxedControls;
     int auditionPitch { -1 };

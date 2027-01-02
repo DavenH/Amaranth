@@ -10,6 +10,7 @@ class GuideHeatmapAsset;
 
 class GuideCurvePreparation {
 public:
+    static constexpr float padding = 0.05f;
     static bool prepare(
             const GuideCurveResource& resource,
             const GuideHeatmapAsset* heatmap,

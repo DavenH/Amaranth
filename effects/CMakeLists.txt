@@ -8,12 +8,16 @@ add_custom_target(AmaranthEffects)
 function(add_effect target code category)
     set(${target}_VERSION "1.0.0" CACHE STRING "Release version for ${target}")
     set(release "${${target}_VERSION}")
+    cmake_parse_arguments(EFFECT "" "DISPLAY_NAME" "" ${ARGN})
+    if(NOT EFFECT_DISPLAY_NAME)
+        set(EFFECT_DISPLAY_NAME "${target}")
+    endif()
     juce_add_plugin(${target}
         VERSION "${release}.${AMARANTH_BUILD_NUMBER}"
         BUILD_VERSION "${AMARANTH_BUILD_NUMBER}"
         PLIST_TO_MERGE "<plist><dict><key>CFBundleShortVersionString</key><string>${release}</string></dict></plist>"
-        PRODUCT_NAME "Amaranth ${target}"
-        PLUGIN_NAME "${target}"
+        PRODUCT_NAME "Amaranth ${EFFECT_DISPLAY_NAME}"
+        PLUGIN_NAME "${EFFECT_DISPLAY_NAME}"
         COMPANY_NAME Amaranth
         BUNDLE_ID com.amaranth.${target}
         PLUGIN_MANUFACTURER_CODE Amth
@@ -35,7 +39,7 @@ function(add_effect target code category)
     target_sources(${target} PRIVATE Processor.cpp Editor.cpp ${target}.cpp
         ${core}/UI/Properties/PropertyControls.cpp ${core}/UI/Properties/PropertyControlLookAndFeel.cpp
         ${core}/UI/Properties/PropertySegmentedSelector.cpp
-        ${core}/UI/GrainWash.cpp ${core}/Binary/Gradients.cpp ${core}/Array/VecOps.cpp ${core}/Array/ScopedAlloc.cpp ${ARGN})
+        ${core}/UI/GrainWash.cpp ${core}/Binary/Gradients.cpp ${core}/Array/VecOps.cpp ${core}/Array/ScopedAlloc.cpp ${EFFECT_UNPARSED_ARGUMENTS})
     if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
         target_sources(${target} PRIVATE ${core}/Array/BufferMac.cpp)
         target_link_libraries(${target} PRIVATE ${ACCELERATE_FRAMEWORK})
@@ -45,40 +49,40 @@ function(add_effect target code category)
     endif()
     add_dependencies(AmaranthEffects ${target}_VST3)
     if(APPLE)
-        install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/VST3/Amaranth ${target}.vst3"
+        install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/VST3/Amaranth ${EFFECT_DISPLAY_NAME}.vst3"
             DESTINATION Library/Audio/Plug-Ins/VST3/Amaranth
             USE_SOURCE_PERMISSIONS CONFIGURATIONS Release COMPONENT AmaranthEffects EXCLUDE_FROM_ALL)
     endif()
 endfunction()
 
-juce_add_binary_data(DriveIcons NAMESPACE DriveIcons HEADER_NAME DriveIcons.h SOURCES
-    ../cycle-v2/resources/node-icons/waveshaper.svg ../cycle-v2/resources/node-icons/impulseResponse.svg
-    icons/gainEnvelope.svg icons/autoGain.svg icons/route.svg icons/loadIR.svg icons/resetIR.svg icons/fitIR.svg)
+add_effect(Balance AmBa Tools)
+add_effect(RingModulator AmRm Modulation MixedInsert.cpp DISPLAY_NAME "Ring Modulator")
+add_effect(Bitcrusher AmBc Distortion MixedInsert.cpp)
 add_effect(Chorus AmCh Modulation)
 add_effect(Delay AmDl Delay ${core}/Audio/CycleDsp/CycleDelay.cpp)
-set(view_icons "${CMAKE_CURRENT_SOURCE_DIR}/../cycle-v2/resources/ui-icons")
-juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAssets.h SOURCES Ping.wav icons/ping.svg
-    ${view_icons}/referenceCyclogram.svg ${view_icons}/referenceSpectrogram.svg)
+juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAssets.h SOURCES Ping.wav)
 set(curve_sources
     ${core}/Inter/CurveReshapeStrategy.cpp
     ${core}/Curve/Curve.cpp ${core}/Curve/HarmonicCurveTable.cpp
-    ${core}/Curve/Mesh/Mesh.cpp ${core}/Curve/Mesh/VertCube.cpp
+    ${core}/Curve/Mesh/Mesh.cpp ${core}/Curve/Mesh/VertCube.cpp ${core}/Curve/Mesh/RailBends.cpp
     ${core}/Curve/Mesh/Vertex.cpp ${core}/Curve/Mesh/MorphDimensions.cpp
     ${core}/Curve/Mesh/EnvelopeMesh.cpp ${core}/Audio/SmoothedParameter.cpp
     ${core}/Curve/Rasterization/PreparedMeshSlice.cpp ${core}/Curve/Rasterization/Sampling/WaveformSampler.cpp)
-add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp TailEnvelope.cpp ${core}/Midi/ControlBend.cpp
+add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp ImpulseLoadDialog.cpp
+    ${core}/Binary/Images.cpp TailEnvelope.cpp ${core}/Automation/ControlBend.cpp
     ${curve_sources} ${core}/Audio/WaveshaperTransfer.cpp ${core}/Audio/CycleDsp/IrModel.cpp
     ${core}/Algo/AutoModeller.cpp ${core}/Algo/FirDecimator.cpp ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
-target_link_libraries(Distortion PRIVATE DriveIcons)
-add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp TailMesh.cpp TailMeshEditor.cpp
+add_effect(Reverb AmRv Reverb TailEnvelope.cpp
+    reverb/State.cpp reverb/Impulse.cpp reverb/Session.cpp reverb/Editor.cpp reverb/EnvelopeEditor.cpp
+    reverb/SpectralMesh.cpp reverb/Rails.cpp reverb/SpectralEditor.cpp
     ${curve_sources}
     ${core}/UI/SignalPreview.cpp
     ${core}/Audio/CycleDsp/ReverbKernel.cpp ${core}/Algo/FFT.cpp ${core}/Algo/ConvReverb.cpp
-    ${core}/Midi/ControlBend.cpp ${core}/Algo/StreamingStft.cpp ${core}/Algo/WaveformDensity.cpp ${core}/Algo/Resampling.cpp
+    ${core}/Automation/ControlBend.cpp ${core}/Algo/StreamingStft.cpp ${core}/Algo/WaveformDensity.cpp ${core}/Algo/Resampling.cpp
     ${core}/UI/SpectrumHistory.cpp)
 target_link_libraries(Reverb PRIVATE ReverbAssets)
 add_effect(Maximizer AmMx Dynamics MaximizerEditor.cpp ${core}/Audio/CycleDsp/LinkedCompressor.cpp
-    ${core}/Audio/CycleDsp/CompressorCurve.cpp ${core}/Midi/ControlBend.cpp
+    ${core}/Audio/CycleDsp/CompressorCurve.cpp ${core}/Automation/ControlBend.cpp
     ${core}/UI/CompressorTransfer.cpp)
 add_effect(Equalizer AmEq EQ ${core}/Audio/CycleDsp/EqualizerCore.cpp
     ${core}/Audio/Filters/Biquad.cpp ${core}/Audio/Filters/Butterworth.cpp
@@ -91,15 +95,18 @@ function(add_editor_test name source effect)
     target_compile_definitions(${name} PRIVATE $<TARGET_PROPERTY:${effect},COMPILE_DEFINITIONS>)
 endfunction()
 
+foreach(effect IN ITEMS Balance Bitcrusher RingModulator)
+    add_editor_test(${effect}EditorTest CompactInsertTest ${effect})
+endforeach()
 add_editor_test(ChorusEditorTest ChorusTest Chorus)
 add_editor_test(EffectEditorTest EditorTest Delay)
-add_editor_test(ReverbEditorTest TailTest Reverb)
+add_editor_test(ReverbEditorTest ReverbTest Reverb)
 add_editor_test(MaximizerEditorTest MaximizerTest Maximizer)
 add_editor_test(EqualizerEditorTest EqualizerTest Equalizer)
 add_editor_test(DistortionEditorTest DistortionTest Distortion)
 
 add_custom_target(EffectBenchmarks)
-foreach(effect IN ITEMS Chorus Distortion Delay Equalizer Maximizer Reverb)
+foreach(effect IN ITEMS Balance Bitcrusher RingModulator Chorus Distortion Delay Equalizer Maximizer Reverb)
     add_editor_test(${effect}Benchmark EffectBenchmark ${effect})
     add_dependencies(EffectBenchmarks ${effect}Benchmark)
 endforeach()

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Midi/ControlBend.h>
+#include <Automation/ControlBend.h>
 
 namespace CycleDsp {
 

@@ -37,6 +37,51 @@ from +15 dB to +5.9 dB with zero vertical movement. EqualizerNodeEditor
 accepts starts within 36 px of a marker, then maps the pointer absolutely.
 The fifth slider pair also extends to y=560, clipping the thumbs at y=550.
 
+
+## Distortion meter snapshot timing (fixed)
+
+On 2027-01-02 the debug DistortionEditorTest reported a zero-width input
+peak once in the nine-editor suite. Both bars in Drive.png were empty
+after the fixed 55 ms wait. The test now waits up to one second for
+the first lit pixel before checking both peak widths and plot isolation.
+
+## Chorus detune tooltip (fixed)
+
+On 2027-01-01 opening the debug Chorus editor asserted at
+`juce_String.cpp:327` when the ASCII constructor received a UTF-8 plus/minus
+sign. The tooltip now describes the pitch spread in words.
+
+## Strata track colour picker timing
+
+On 2027-01-02, running AmaranthDaw_tests '[picker]' during a Release
+build failed once at TestWorkspace.cpp:3328. After the Blue swatch press
+and 60 ms of dispatch, track colour was still empty. JUCE then asserted
+at juce_LookAndFeel.cpp:82. The same suite passed on a separate rerun.
+
+## Inlay velocity separator (resolved)
+
+On 2027-01-02, capturing the debug editor with InlayTests triggered
+juce_String.cpp:327. A UTF-8 dash was passed to JUCE's ASCII constructor.
+Draw the short separator between velocity fields as a line instead.
+
+## Inlay native editor review (resolved)
+
+Rechecked on macOS on 2027-01-01 in the 940 × 635 debug editor.
+
+- Moving MIDI 84 to 83 used to reset the manual lower boundary of MIDI 60
+  from 55 to 58. The boundary now stays at 55 until Auto-map.
+- The 50 ms unpitched `Short_C3.wav` now proposes replacing C3 (MIDI 60),
+  with distinct millisecond ticks, explicit root acceptance and Resample.
+  Tonal samples retain the Cycles preference.
+- A drag from (210, 175) to (245, 175) now auditions the one-second
+  44.1 kHz source without editing. Dragging the left handle by the same
+  distance trims 2,280 frames. Command-Z and Shift-Command-Z round-trip it.
+- After panning the chromatic map to x=850 and widening to 960, the view
+  retains the same notes at x=869. It previously jumped to x=2206.
+
+The initial review harness omitted `editorBeingDeleted` after using
+`createEditorIfNeeded`. Correcting the harness cleared the JUCE teardown
+assertion on repeat runs.
 ## FL Studio import report encoding (fixed)
 
 On 2027-01-01 an unmapped Wave Candy insert triggered juce_String.cpp:327 in
@@ -834,6 +879,11 @@ different scratch inheritance and output help. TestNodeCanvasHitRouter
 expects an envelope layout action instead of output rotation.
 TestNodeCanvasArchitecture expects different Trimesh editor centring and
 a 116 px modulation editor where the registry returns 166 px.
+
+### Reverb toolbar character encoding (resolved)
+
+The first native rail editor snapshot displayed corrupt arrows and raised
+juce_String.cpp:327 on editor creation. Button symbols now use explicit UTF-8.
 
 ## Strata helper Dock icons (fixed)
 

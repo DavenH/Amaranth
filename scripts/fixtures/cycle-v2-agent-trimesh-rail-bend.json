@@ -1,0 +1,23 @@
+{
+  "commands": [
+    { "command": "openGraph", "path": "../../cycle-v2/tests/fixtures/editor-interactions.cyclegraph" },
+    { "command": "openNodeEditor", "nodeId": "waveMesh", "waitForIdle": true, "idleDelayMs": 400 },
+    { "command": "pointer", "event": "move", "targetId": "expanded:waveMesh.panel3D", "targetX": 0.5, "targetY": 0.5 },
+    { "command": "pointer", "event": "down", "targetId": "expanded:waveMesh.panel3D", "targetX": 0.5, "targetY": 0.5 },
+    { "command": "pointer", "event": "drag", "targetId": "expanded:waveMesh.panel3D", "downTargetId": "expanded:waveMesh.panel3D", "targetX": 0.44, "targetY": 0.47, "downTargetX": 0.5, "downTargetY": 0.5 },
+    { "command": "pointer", "event": "drag", "targetId": "expanded:waveMesh.panel3D", "downTargetId": "expanded:waveMesh.panel3D", "targetX": 0.35, "targetY": 0.44, "downTargetX": 0.5, "downTargetY": 0.5 },
+    { "command": "assertState", "path": "documentDirty", "equals": false },
+    { "command": "pointer", "event": "up", "targetId": "expanded:waveMesh.panel3D", "downTargetId": "expanded:waveMesh.panel3D", "targetX": 0.35, "targetY": 0.44, "downTargetX": 0.5, "downTargetY": 0.5, "waitForIdle": true, "idleDelayMs": 300 },
+    { "command": "assertState", "path": "documentDirty", "equals": true },
+    { "command": "assertState", "path": "guideCount", "equals": 1 },
+    { "command": "assertState", "path": "guideAssignmentCount", "equals": 0 },
+    { "command": "undo" },
+    { "command": "assertState", "path": "documentDirty", "equals": false },
+    { "command": "redo" },
+    { "command": "assertState", "path": "documentDirty", "equals": true },
+    { "command": "waitForIdle", "idleDelayMs": 300 },
+    { "command": "pointer", "event": "move", "targetId": "expanded:waveMesh.panel3D", "targetX": 0.5, "targetY": 0.46 },
+    { "command": "waitForIdle", "idleDelayMs": 200 }
+  ],
+  "quit": true
+}

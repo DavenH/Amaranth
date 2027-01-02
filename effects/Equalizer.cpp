@@ -125,7 +125,7 @@ private:
 
 class Equalizer final : public Processor {
 public:
-    Equalizer() : Processor(3, {
+    Equalizer() : Processor(5, {
         { "low", "Low shelf", "Hz", 25, 800, 100, 1, 0.5f },
         { "lowGain", "Low gain", "dB", -18, 18, 0 },
         { "input", "Input", "dB", -18, 18, 0 },
@@ -152,6 +152,10 @@ public:
         program("Tame Harshness", { {"bell3", 3400}, {"gain3", -3}, {"q3", 1.1f}, {"highGain", -1.5f} });
         program("Telephone", { {"low", 550}, {"lowGain", -18}, {"high", 2900}, {"highGain", -18},
                 {"bell2", 1500}, {"gain2", 4}, {"q2", 1.1f} });
+    }
+
+    int dialPosition(int index) const override {
+        return (index % 3) * columns + index / 3;
     }
 
     double getTailLengthSeconds() const override { return 0.5; }
@@ -188,7 +192,7 @@ public:
         for (int db = -18; db <= 18; db += 3) {
             const float y = a.getCentreY() - db * a.getHeight() / 36;
             if (db % 6 == 0) {
-                plot.label(String(db), 18, y);
+                plot.label(String(db), (plot.bounds.getX() + a.getX()) * 0.5f, y);
             }
             g.setColour(db == 0 ? Colour(0xff414d5b) : Plot::gridColour(db % 6 == 0));
             g.drawHorizontalLine(roundToInt(y), a.getX(), a.getRight());
@@ -200,7 +204,11 @@ private:
     using Band = std::array<float, 3>;
 
     Band settings(int index) const {
-        return { value(index * 3), value(index * 3 + 1), value(index * 3 + 2) };
+        const int gainIndex = index * 3 + 1;
+        const float gain = value(gainIndex);
+        // Host normalization can leave the 0 dB stop a fraction of a microdecibel above zero.
+        const float db = std::abs(gain) < controls[gainIndex].step * 0.5f ? 0.f : gain;
+        return { value(index * 3), db, value(index * 3 + 2) };
     }
 
     void configure(CycleDsp::EqualizerCore& eq, int i, Band band) const {

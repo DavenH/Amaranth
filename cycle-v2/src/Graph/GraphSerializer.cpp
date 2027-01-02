@@ -543,11 +543,17 @@ void appendCanonicalObject(
     for (const auto& property : properties) {
         appendIndent(output, depth + 1);
         output << scalarToJSON(property.name.toString()) << ": ";
-        appendCanonicalJSON(
-                property.value,
-                depth + 1,
-                output,
-                parameterObject || property.name == Identifier("parameters"));
+        if (property.name == Identifier("railBends")) {
+            // Rounding near the diagonal can turn a shallow bend into a
+            // straight segment, making its sparse entry invalid on reload.
+            output << JSON::toString(property.value, true, 17);
+        } else {
+            appendCanonicalJSON(
+                    property.value,
+                    depth + 1,
+                    output,
+                    parameterObject || property.name == Identifier("parameters"));
+        }
         output << (++index < properties.size() ? ",\n" : "\n");
     }
     appendIndent(output, depth);

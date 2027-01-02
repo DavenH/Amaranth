@@ -20,6 +20,7 @@ struct PropertySegmentOption {
 
 class PropertySegmentedSelector final : public juce::Component {
 public:
+    enum ColourIds { trackColourId = 0x2a10001, selectionColourId, labelColourId };
     enum class Style { Segmented, Underlined };
 
     explicit PropertySegmentedSelector(
@@ -34,6 +35,7 @@ public:
     const juce::String& selectedValue() const { return value; }
     int selectedIndex() const;
     juce::Rectangle<float> optionBounds(int index) const;
+    void setFonts(juce::Font normal, juce::Font selected);
     void setHoverMessageProvider(std::function<juce::String(const juce::String&)> provider);
 
     void paint(juce::Graphics& graphics) override;
@@ -48,10 +50,11 @@ private:
     void focus(int index);
 
     std::vector<PropertySegmentOption> optionDefinitions;
-    std::optional<juce::Font> labelFont;
     Style style;
     std::vector<std::unique_ptr<OptionButton>> buttons;
     juce::String value;
+    juce::Font normalFont { juce::FontOptions(10.f).withStyle("Regular") };
+    juce::Font selectedFont { juce::FontOptions(10.f).withStyle("Bold") };
     std::function<juce::String(const juce::String&)> hoverMessageProvider;
 };
 

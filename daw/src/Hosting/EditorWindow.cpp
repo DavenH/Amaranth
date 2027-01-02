@@ -1,4 +1,5 @@
 #include "Hosting/EditorWindow.h"
+#include "Hosting/SampleTransfer.h"
 
 #include "UI/ParameterEditor.h"
 
@@ -133,12 +134,14 @@ void EditorWindow::showEditor(String mode) {
     if (mode == "Strata") {
         editor = new ParameterEditor(processor, selector->palette, onEdit);
     } else if (mode == "Native" && processor.hasEditor()) {
+        setSampleEditorTheme(processor, selector->palette.mesa);
         editor = processor.createEditorIfNeeded();
     }
     if (!editor) {
         mode = "Generic";
         editor = new GenericAudioProcessorEditor(processor);
     }
+    acceptsSamples = mode == "Native" && supportsSampleImport(processor);
     selector->select(mode);
     setResizable(editor->isResizable(), false);
     setResizeLimits(mode == "Strata" ? 220 : 1, mode == "Strata" ? 108 : 1, 32768, 32768);
@@ -152,7 +155,20 @@ void EditorWindow::showEditor(String mode) {
     }
 }
 
+bool EditorWindow::isInterestedInDragSource(const SourceDetails& source) {
+    return acceptsSamples && (source.description.hasProperty("sample") || source.description.hasProperty("sampleFolder"));
+}
+
+void EditorWindow::itemDropped(const SourceDetails& source) {
+    const auto& data = source.description;
+    const String path = data.getProperty("sampleFolder", data["sample"]);
+    if (isInterestedInDragSource(source) && File::isAbsolutePath(path)) {
+        stageSample(processor, File(path), { (int) data["offset"], (int) data["end"] });
+    }
+}
+
 void EditorWindow::setTheme(bool light) {
+    setSampleEditorTheme(processor, light);
     selector->palette = Theme(light);
     selector->repaint();
     if (auto* editor = dynamic_cast<ParameterEditor*>(getContentComponent())) {

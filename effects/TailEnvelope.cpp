@@ -24,7 +24,9 @@ void TailEnvelope::apply(AudioBuffer<float>& impulse) const {
     }
     const int frames = impulse.getNumSamples();
     ScopedAlloc<float> gains(frames);
-    int start = 0;
+    const int onset = roundToInt(points.front().time * frames);
+    gains.zero(onset);
+    int start = onset;
     for (size_t i = 1; i < points.size(); ++i) {
         const auto& a = points[i - 1];
         const auto& b = points[i];
@@ -46,7 +48,7 @@ void TailEnvelope::apply(AudioBuffer<float>& impulse) const {
         start = end;
     }
     if (mode == Mode::Log) {
-        gains.mul(std::log(10.f) / 20.f).exp();
+        gains.offset(onset).mul(std::log(10.f) / 20.f).exp();
     }
     for (int c = 0; c < impulse.getNumChannels(); ++c) {
         Buffer<float>(impulse, c).mul(gains);

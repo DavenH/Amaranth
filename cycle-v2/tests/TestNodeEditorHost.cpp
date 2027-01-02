@@ -5231,6 +5231,8 @@ TEST_CASE("Trimesh drag keeps movement local and publishes one commit snapshot",
     const float originalAmp = durableModel->mesh().getVerts().front()->values[Vertex::Amp];
     InteractionComplexityDiagnostics::reset();
 
+    const Amaranth::ControlBend bend({ 0.25, 0.75 }, 0.4);
+    widget.currentMesh().getCubes().front()->setRailBend(Vertex::Time, { bend, bend });
     widget.currentMesh().getVerts().front()->values[Vertex::Amp] = originalAmp + 0.05f;
     commands.persistTrimeshMeshEdits("mesh", false);
     const auto firstTransient = std::dynamic_pointer_cast<const TrimeshNodeModelState>(
@@ -5253,6 +5255,7 @@ TEST_CASE("Trimesh drag keeps movement local and publishes one commit snapshot",
     REQUIRE(committed != nullptr);
     REQUIRE(committed->mesh().getVerts().front()->values[Vertex::Amp]
             == Catch::Approx(originalAmp + 0.1f));
+    REQUIRE(committed->mesh().getCubes().front()->railBend(Vertex::Time).phase == bend);
     REQUIRE(InteractionComplexityDiagnostics::counts().meshCopies == 1);
     REQUIRE(InteractionComplexityDiagnostics::counts().graphCopies == 0);
     REQUIRE(InteractionComplexityDiagnostics::counts().audioSamplesCopied == 0);
@@ -5271,6 +5274,7 @@ TEST_CASE("Trimesh drag keeps movement local and publishes one commit snapshot",
     REQUIRE(restored != nullptr);
     REQUIRE(restored->mesh().getVerts().front()->values[Vertex::Amp]
             == Catch::Approx(originalAmp));
+    REQUIRE(restored->mesh().getCubes().front()->railBend(Vertex::Time).straight());
     REQUIRE((int) document.graph().findNode("mesh")->editorState.getProperty(
             "selectedVertexId", -1) == 0);
 }
@@ -6910,4 +6914,47 @@ TEST_CASE("Compressor editor balances controls and exposes precise physical adju
     REQUIRE(readout->getText().contains("17.99"));
     readout->setText("-23.45 dB", sendNotificationSync);
     REQUIRE(threshold->getValue() == Catch::Approx(-23.45));
+}
+
+TEST_CASE("Converting a phase bend preserves its trajectory and undoes the guide and assignment",
+        "[cycle-v2][trimesh][rail][guide]") {
+    ScopedJuceInitialiser_GUI juce;
+    CurveTableScope curveTables;
+    auto node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    for (auto& parameter : node.parameters) {
+        if (parameter.id == "dimensionCount") {
+            parameter.value = "1";
+        }
+    }
+    auto mesh = TrimeshMeshFactory::createDefaultMesh("GuideConversion");
+    const Amaranth::ControlBend bend({ 0.3, 0.7 }, 0.3);
+    mesh->getCubes().front()->setRailBend(Vertex::Time, { bend, bend });
+    node.model = TrimeshNodeModelState::takeOwnership(std::move(mesh), 2);
+    NodeGraph graph;
+    graph.addNode(std::move(node));
+    GraphDocument document(std::move(graph));
+    GraphCommandDispatcher commands(document);
+    REQUIRE(commands.convertPhaseBend("mesh", 0).succeeded());
+    REQUIRE(document.graph().getGuideCurves().size() == 1);
+    REQUIRE(document.graph().getGuideAssignments().size() == 1);
+    const auto* converted = document.graph().findNode("mesh");
+    const auto model = std::dynamic_pointer_cast<const TrimeshNodeModelState>(converted->model);
+    const auto prepared = TrimeshGuidePreparation::prepare(document.graph(), *converted, model->mesh());
+    const auto* cube = prepared.mesh->getCubes().front();
+    REQUIRE(cube->railBend(Vertex::Time).phase.straight());
+    REQUIRE(cube->railBend(Vertex::Time).amplitude == bend);
+    const int slot = cube->guideCurveAt(Vertex::Phase);
+    REQUIRE(slot >= 0);
+    for (int i = 0; i <= 100; ++i) {
+        const float t = i / 100.f;
+        const float offset = prepared.provider->getTableValue(slot, t, {});
+        REQUIRE(std::abs(0.1 * t + offset - 0.1 * bend.value(t)) < 0.0005);
+    }
+    REQUIRE_FALSE(commands.convertPhaseBend("mesh", 0).succeeded());
+    REQUIRE(document.undo());
+    REQUIRE(document.graph().getGuideCurves().empty());
+    REQUIRE(document.graph().getGuideAssignments().empty());
+    const auto restored = std::dynamic_pointer_cast<const TrimeshNodeModelState>(
+            document.graph().findNode("mesh")->model);
+    REQUIRE(restored->mesh().getCubes().front()->railBend(Vertex::Time).phase == bend);
 }

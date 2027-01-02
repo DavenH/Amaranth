@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <UI/Properties/VerticalDialDrag.h>
 
 #include <array>
 #include <memory>
@@ -12,7 +13,6 @@
 #include "Runtime/RealtimeMidiEventQueue.h"
 #include "UI/PatternPlaybackSchedule.h"
 #include "UI/PerformanceWaveformPreview.h"
-#include "UI/VerticalDialDrag.h"
 
 namespace CycleV2 {
 
@@ -227,7 +227,7 @@ private:
         void valueChanged() override;
         void startedDragging() override;
         void stoppedDragging() override;
-        VerticalDialDrag drag;
+        Amaranth::Properties::VerticalDialDrag drag;
         int controllerNumber { 1 };
         float labelHeight {};
         float dialScale { 1.f };

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "JuceHeader.h"
 #include "Vertex.h"
+#include "RailBends.h"
 
 class Mesh;
 class MorphPosition;
@@ -116,6 +117,9 @@ public:
     static void getPoles(int index, bool& time, bool& red, bool& blue);
     static bool dimensionsAt(float x, int dim, Vertex const* one, Vertex const* two, Vertex* vertex);
     static void positionAt(float x, int axis, Vertex const* one, Vertex const* two, Vertex* vertex);
+    const RailBend& railBend(int axis) const;
+    void setRailBend(int axis, const RailBend& bend);
+    void railVertexAt(float x, int axis, const Vertex* a, const Vertex* b, Vertex* result) const;
     static void vertexAt(float x, int vAxis, Vertex const* one, Vertex const* two, Vertex* vertex);
 
     VertCube(const VertCube& that) {
@@ -123,16 +127,13 @@ public:
     }
 
     VertCube& operator=(const VertCube& that) {
-        for (int i = 0; i <= Vertex::Curve; ++i) {
-            guideCurveChans[i] = that.guideCurveChans[i];
-            guideCurveGains[i] = that.guideCurveGains[i];
-        }
-
+        setPropertiesFrom(&that);
         return *this;
     }
 
     /* ----------------------------------------------------------------------------- */
 
+    std::shared_ptr<const RailBends> railBends;
     char guideCurveChans[Vertex::numElements]{};
     float guideCurveGains[Vertex::numElements]{};
 

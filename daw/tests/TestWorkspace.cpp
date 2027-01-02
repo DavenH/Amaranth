@@ -3506,6 +3506,44 @@ TEST_CASE("Track colour swatches keep their fill on hover and apply the displaye
     FAIL("Missing blue swatch");
 }
 
+TEST_CASE("Inlay is available before a scan and remains a single instrument choice", "[daw][ui][picker]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile root;
+    const auto build = root.getFile().getChildFile("build");
+    const auto app = build.getChildFile("standalone-release/daw/AmaranthDaw_artefacts/Release/Strata.app");
+    const auto bundle = build.getChildFile("plugin-release/inlay/Inlay.vst3");
+    REQUIRE(inlayBundle(app, {}) == File());
+    REQUIRE(bundle.createDirectory().wasOk());
+    REQUIRE(inlayBundle(app, {}) == bundle);
+    REQUIRE(inlayBundle(File("/Applications/Strata.app"), FileSearchPath(bundle.getParentDirectory().getFullPathName())) == bundle);
+
+    String selection;
+    const auto choose = [&](String value) { selection = value; };
+    PopupMenu instruments, effects;
+    addPluginChoices(instruments, {}, true, choose, bundle);
+    addPluginChoices(effects, {}, false, choose, bundle);
+    REQUIRE(effects.getNumItems() == 0);
+    REQUIRE(instruments.getNumItems() == 1);
+    PopupMenu::MenuItemIterator first(instruments);
+    REQUIRE(first.next());
+    REQUIRE(first.getItem().text == "Inlay");
+    first.getItem().action();
+    REQUIRE(selection == bundle.getFullPathName());
+
+    PluginDescription scanned;
+    scanned.name = "Inlay";
+    scanned.isInstrument = true;
+    scanned.pluginFormatName = "VST3";
+    scanned.fileOrIdentifier = selection;
+    PopupMenu registered;
+    addPluginChoices(registered, { { scanned, {} } }, true, choose, bundle);
+    REQUIRE(registered.getNumItems() == 1);
+    PopupMenu::MenuItemIterator next(registered);
+    REQUIRE(next.next());
+    next.getItem().action();
+    REQUIRE(selection == scanned.createIdentifierString());
+}
+
 TEST_CASE("Plugin menus keep formats separate and load the selected copy", "[daw][ui][picker]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), theme(".theme");
