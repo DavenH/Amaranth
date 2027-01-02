@@ -1,5 +1,12 @@
 # UI bug notes
 
+## Distortion meter snapshot timing (fixed)
+
+On 2027-01-02 the debug DistortionEditorTest reported a zero-width input
+peak once in the nine-editor suite. Both bars in Drive.png were empty
+after the fixed 55 ms wait. The test now waits up to one second for
+the first lit pixel before checking both peak widths and plot isolation.
+
 ## Chorus detune tooltip (fixed)
 
 On 2027-01-01 opening the debug Chorus editor asserted at

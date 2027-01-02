@@ -398,13 +398,12 @@ static bool checkInput(Processor& effect, Component& editor, File folder) {
     effect.setCurrentProgram(2);
     effect.setRateAndBufferSizeDetails(48000, 512);
     effect.prepareToPlay(48000, 512);
-    const auto tick = [] {
-        Thread::sleep(55);
-        Timer::callPendingTimersSynchronously();
-    };
-    tick();
+    auto* meter = editor.findChildWithID("contours")->findChildWithID("shaperInput");
+    if (!meter || !meter->isShowing()) {
+        return false;
+    }
+    const auto bars = editor.getLocalArea(meter, meter->getLocalBounds());
     const auto before = capture(editor, folder, "Quiet");
-    tick();
     AudioBuffer<float> audio(2, 512);
     for (int i = 0; i < 512; ++i) {
         const float wave = 1 - std::cos(i * MathConstants<float>::twoPi / 128);
@@ -413,15 +412,18 @@ static bool checkInput(Processor& effect, Component& editor, File folder) {
     }
     MidiBuffer midi;
     effect.processBlock(audio, midi);
-    tick();
+    // Wait for the first meter update and sample it before peak decay.
+    const Rectangle<int> start(bars.getRight() - 120, bars.getY() + 15, 1, 1);
+    for (int i = 0; i < 100; ++i) {
+        Thread::sleep(10);
+        Timer::callPendingTimersSynchronously();
+        if (editor.createComponentSnapshot(start).getPixelAt(0, 0).getGreen() > 100) {
+            break;
+        }
+    }
     const auto live = capture(editor, folder, "Drive");
     effect.releaseResources();
     // Tube Preamp drives +0.20 and -0.15 to +0.785 and -0.227 just before lookup.
-    auto* meter = editor.findChildWithID("contours")->findChildWithID("shaperInput");
-    if (!meter || !meter->isVisible()) {
-        return false;
-    }
-    const auto bars = editor.getLocalArea(meter, meter->getLocalBounds());
     for (int row : { 0, 1 }) {
         const int y = bars.getY() + 15 + 12 * row;
         int lit = 0;
