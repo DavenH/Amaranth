@@ -33,7 +33,7 @@ void writeProject(const File& file, const MemoryOutputStream& events) {
     REQUIRE(file.replaceWithData(data.getData(), data.getDataSize()));
 }
 
-void fixture(const File& file, bool truncated) {
+void fixture(const File& file, bool truncated, const MemoryOutputStream* directWave = nullptr) {
     MemoryOutputStream events;
     events.writeByte(66);
     events.writeShort(144);
@@ -63,6 +63,9 @@ void fixture(const File& file, bool truncated) {
     MemoryOutputStream generator;
     generator.writeString("DirectWave");
     block(events, 201, generator);
+    if (directWave) {
+        block(events, 213, *directWave);
+    }
 
     MemoryOutputStream playlist;
     for (int position : { 0, 192, 384 }) {
@@ -136,6 +139,159 @@ TEST_CASE("Import preserves linked FL patterns and bounds CC curve error on an u
     fixture(file, true);
     REQUIRE_FALSE((bool) session.dispatch(request)["ok"]);
     REQUIRE(session.project() == before);
+}
+
+Tree inlayPatch(Tree track) {
+    auto slot = instrumentSlot(track);
+    REQUIRE(slot["name"].toString() == "Inlay");
+    auto* data = slot["state"].getBinaryData();
+    REQUIRE(data);
+    auto xml = AudioProcessor::getXmlFromBinary(data->getData(), (int) data->getSize());
+    REQUIRE(xml);
+    REQUIRE(xml->getChildByName("IComponent"));
+    MemoryBlock bytes;
+    REQUIRE(bytes.fromBase64Encoding(xml->getChildByName("IComponent")->getAllSubText()));
+    auto patch = Tree::readFromData(bytes.getData(), bytes.getSize());
+    REQUIRE(patch.hasType("Inlay"));
+    return patch;
+}
+
+void registerInlay(Catalog& catalog) {
+    PluginDescription type;
+    type.name = "Inlay";
+    type.manufacturerName = "Amaranth Audio Inc";
+    type.pluginFormatName = "VST3";
+    type.fileOrIdentifier = "/test/Inlay.vst3";
+    type.isInstrument = true;
+    catalog.plugins.addType(type);
+}
+
+TEST_CASE("FL sampler steps recover root and collected paths without choosing ambiguous files", "[daw][flp]") {
+    ScopedJuceInitialiser_GUI init;
+    TemporaryFile cache(".xml"), source(".flp"), saved(".amr");
+    Catalog catalog(cache.getFile());
+    registerInlay(catalog);
+    MemoryOutputStream events, notes;
+    events.writeByte(66);
+    events.writeShort(120);
+    events.writeByte(65);
+    events.writeShort(1);
+    for (int ch = 0; ch < 3; ++ch) {
+        notes.writeInt(ch * 24);
+        notes.writeShort(0x4000);
+        notes.writeShort((short) ch);
+        notes.writeInt(0);
+        notes.writeShort(60);
+        notes.writeRepeatedByte(0, 7);
+        notes.writeByte(111);
+        notes.writeShort(0);
+        events.writeByte(64);
+        events.writeShort((short) ch);
+        events.writeByte(21);
+        events.writeByte(0);
+        if (!ch) {
+            events.writeByte((char) 135);
+            events.writeInt(19);
+        }
+        MemoryOutputStream path;
+        path.writeString("Z:\\Old\\Hit" + String(ch) + ".wav");
+        block(events, 196, path);
+    }
+    block(events, 224, notes);
+    writeProject(source.getFile(), events);
+    const auto folder = source.getFile().withFileExtension(".samples");
+    const auto file = folder.getChildFile("root-1/Hit0.wav");
+    REQUIRE(file.getParentDirectory().createDirectory().wasOk());
+    REQUIRE(file.create().wasOk());
+    REQUIRE(folder.getChildFile("matches.json").replaceWithText(R"({"matches":[
+        {"reference":"z:/old/hit0.wav","candidates":["root-1/Hit0.wav"]},
+        {"reference":"Z:/Old/Hit1.wav","candidates":["a/Hit1.wav","b/Hit1.wav"]}]})"));
+    Tree project, reopened;
+    const auto result = Flp::importProject(source.getFile(), catalog, project, folder);
+    REQUIRE(result["samples"].size() == 3);
+    REQUIRE(result["samples"][0]["status"].toString() == "found");
+    REQUIRE(result["samples"][1]["status"].toString().contains("ambiguous"));
+    REQUIRE(result["samples"][2]["status"].toString() == "missing");
+    REQUIRE(saveProject(project, saved.getFile(), {}).wasOk());
+    REQUIRE(readProject(saved.getFile(), reopened).wasOk());
+    auto first = reopened.getChild(1);
+    auto zone = inlayPatch(first).getChild(0);
+    REQUIRE(zone["file"].toString() == file.getFullPathName());
+    REQUIRE((int) zone["root"] == 19);
+    REQUIRE((int) zone["high"] == 127);
+    REQUIRE((double) first.getChildWithName("clip")["notes"][0]["duration"] == .25);
+    REQUIRE(inlayPatch(reopened.getChild(2)).getNumChildren() == 0);
+    auto missing = inlayPatch(reopened.getChild(3)).getChild(0);
+    REQUIRE((int) missing["root"] == 60);
+    REQUIRE(missing["file"].toString().endsWith("Hit2.wav"));
+    REQUIRE(folder.deleteRecursively());
+}
+
+TEST_CASE("DirectWave maps fixed and tagged zones to Inlay and rejects truncated maps", "[daw][flp]") {
+    ScopedJuceInitialiser_GUI init;
+    TemporaryFile source(".flp"), cache(".xml");
+    Catalog catalog(cache.getFile());
+    registerInlay(catalog);
+    const auto chunk = [](MemoryOutputStream& out, int tag, const MemoryOutputStream& body) {
+        out.writeInt(tag);
+        out.writeInt64((int64) body.getDataSize());
+        out.write(body.getData(), body.getDataSize());
+    };
+    MemoryOutputStream state;
+    int expectedZones = 1;
+    SECTION("Fixed records") {
+        state.writeInt(34);
+        state.writeRepeatedByte(0, 10296 - 4);
+        state.writeInt(1);
+        state.writeRepeatedByte(0, 10444 + 32 - 10300);
+        state.write("low.wav", 7);
+        state.writeRepeatedByte(0, 260 - 7);
+        const uint8 mapping[] = { 48, 46, 51, 0, 80 };
+        state.write(mapping, 5);
+        state.writeRepeatedByte(0, 1698 - 297);
+    }
+    SECTION("Tagged velocity layers") {
+        expectedZones = 2;
+        state.writeInt(38);
+        state.writeRepeatedByte(0, 28);
+        MemoryOutputStream program;
+        for (bool soft : { false, true }) {
+            MemoryOutputStream zone, keys, path;
+            const uint8 mapping[] = { 48, 46, 51, (uint8) (soft ? 0 : 81), (uint8) (soft ? 80 : 127) };
+            keys.write(mapping, 5);
+            path.writeString(soft ? "low.wav" : "high.wav");
+            chunk(zone, 500, keys);
+            chunk(zone, 502, path);
+            chunk(program, 3, zone);
+        }
+        chunk(state, 1, program);
+    }
+    SECTION("Truncated chunk") {
+        state.writeInt(37);
+        state.writeRepeatedByte(0, 28);
+        state.writeInt(1);
+        state.writeInt64(-1);
+        expectedZones = 0;
+    }
+    fixture(source.getFile(), false, &state);
+    Tree project;
+    const auto report = Flp::importProject(source.getFile(), catalog, project);
+    auto patch = inlayPatch(project.getChild(1));
+    REQUIRE(patch.getNumChildren() == expectedZones);
+    if (!expectedZones) {
+        REQUIRE(report["report"].toString().contains("no usable sample map"));
+        return;
+    }
+    const auto low = patch.getChild(0);
+    REQUIRE(low["file"].toString().endsWith("low.wav"));
+    REQUIRE((int) low["root"] == 48);
+    REQUIRE((int) low["low"] == 46);
+    REQUIRE((int) low["high"] == 51);
+    REQUIRE((int) low["velocityMin"] == 1);
+    REQUIRE((int) low["velocityMax"] == 80);
+    if (expectedZones == 2) {
+        REQUIRE((int) patch.getChild(1)["velocityMin"] == 81);
+    }
 }
 
 TEST_CASE("FLP insert matches respect destination, slot bypass and scanner identity", "[daw][flp]") {

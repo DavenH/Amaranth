@@ -84,8 +84,12 @@ MemoryBlock unwrapPlugin(const MemoryBlock& wrapper, String& name) {
     component.writeInt((int) settings.getSize());
     component.write(settings.getData(), settings.getSize());
     component.write(document.getData(), document.getSize());
+    return vst3State(component.getMemoryBlock());
+}
+
+MemoryBlock vst3State(const MemoryBlock& component) {
     XmlElement xml("VST3PluginState");
-    xml.createNewChildElement("IComponent")->addTextElement(component.getMemoryBlock().toBase64Encoding());
+    xml.createNewChildElement("IComponent")->addTextElement(component.toBase64Encoding());
     MemoryBlock result;
     AudioProcessor::copyXmlToBinary(xml, result);
     return result;
@@ -182,7 +186,8 @@ void installPlugins(Song& song, Catalog& catalog, const std::map<int, Tree>& tra
                 attach(track, type->second, channel.state);
             }
         } else {
-            auto missing = channel.sample.isNotEmpty() ? channel.sample : channel.generator;
+            auto missing = channel.generator == "Inlay" ? String("sampler (scan Inlay VST3)")
+                    : channel.sample.isNotEmpty() ? channel.sample : channel.generator;
             song.warnings.add(track["name"].toString() + " - unassigned " + missing);
         }
     }

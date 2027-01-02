@@ -111,6 +111,25 @@ lane become one clip. Dense MIDI controller
 lanes use Simplify with a maximum deviation of 2.5 of 127 from the linear
 source curve. Track gains start at −12 dB for audition.
 
+FL Sampler channels use Inlay with the saved root key (default MIDI 60).
+Step triggers become sixteenth notes. DirectWave imports the first populated
+program from supported layouts, preserving sample references, roots, key
+ranges and velocity layers. Inlay uses resampling with instant attack and
+full sustain. Check drum tails and sustained sounds by ear. DirectWave
+effects, envelopes, loops, embedded audio and stacked overlapping zones
+do not transfer.
+
+File → Open and drag-and-drop can scan Inlay automatically. For scripted
+imports, scan Inlay.vst3 first. If Inlay is unavailable, the notes remain
+editable. Missing files leave silent zones that can be relinked in Inlay.
+Strata checks original local paths, project-relative paths and files beside
+the FLP or in its **Samples** folder. Put a sample collection kit's
+`matches.json` and its `root-*` folders in **Samples**, or point the optional
+`sampleFolder` argument of `importFlp` at the kit's absolute directory.
+The kit's single matches take precedence over loose filename matches.
+Ambiguous kit entries are skipped. The response's `samples` array identifies
+each track, original reference, resolved or expected path, root and status.
+
 Scan Cycle and Amaranth effects first. On macOS, scan FL Studio AU and keep
 the default isolation profile for Sytrus. Each Sytrus track has its own
 helper. Unassigned tracks retain MIDI for choosing replacement sounds.
@@ -142,7 +161,7 @@ trigger and target. Adjust Ducker by ear since FL's envelope and depth
 settings are not transferred.
 
 The reader targets FL 4–21 layouts with variable coverage. Only a single
-tempo is imported. Audio clips, sample relinking, standalone automation clips,
+tempo is imported. Audio clips, standalone automation clips,
 portamento, non-pitch slide properties, sends and third-party state other
 than Cycle are outside the current scope. Unzip packages before importing.
 

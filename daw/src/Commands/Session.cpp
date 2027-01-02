@@ -360,7 +360,11 @@ var Session::files(const var& command) {
         if (!File::isAbsolutePath(path) || !File(path).hasFileExtension("flp")) {
             throw String("Expected an absolute .flp project path");
         }
-        report = Flp::importProject(File(path), catalog, next);
+        const String folder = command["sampleFolder"];
+        if (folder.isNotEmpty() && (!File::isAbsolutePath(folder) || !File(folder).isDirectory())) {
+            throw String("Expected an absolute sample folder path");
+        }
+        report = Flp::importProject(File(path), catalog, next, folder.isEmpty() ? File() : File(folder));
     } else if (op != "newProject") {
         const String path = command["path"];
         if (!File::isAbsolutePath(path) || !isProjectFile(File(path))) {
