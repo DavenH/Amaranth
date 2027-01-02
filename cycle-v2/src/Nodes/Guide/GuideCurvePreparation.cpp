@@ -6,12 +6,6 @@
 
 namespace CycleV2 {
 
-namespace {
-
-constexpr float kGuidePadding = 0.05f;
-
-}
-
 bool GuideCurvePreparation::prepare(
         const GuideCurveResource& resource,
         const GuideHeatmapAsset* heatmap,
@@ -30,9 +24,9 @@ bool GuideCurvePreparation::prepare(
     }
 
     const float interval = path.size() > 1
-            ? (1.f - 2.f * kGuidePadding) / (float) (path.size() - 1)
+            ? (1.f - 2.f * padding) / (float) (path.size() - 1)
             : 0.f;
-    preparation.sampler().sampleWithInterval(path, interval, kGuidePadding);
+    preparation.sampler().sampleWithInterval(path, interval, padding);
     if (heatmap != nullptr) {
         if (!GuideHeatmapSampler::samplePath(*heatmap, path, bipolarOutput)) {
             return false;

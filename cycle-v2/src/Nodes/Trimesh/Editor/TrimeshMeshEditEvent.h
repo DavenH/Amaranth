@@ -6,6 +6,7 @@ struct TrimeshMeshEditEvent {
     bool sourceIs3D {};
     bool gestureComplete {};
     bool selectionOnly {};
+    bool railPreview {};
 };
 
 }

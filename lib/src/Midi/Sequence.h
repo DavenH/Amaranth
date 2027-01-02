@@ -4,7 +4,7 @@
 
 #include <vector>
 
-#include "Midi/ControlBend.h"
+#include "Automation/ControlBend.h"
 #include "Midi/NoteExpression.h"
 
 namespace Amaranth {

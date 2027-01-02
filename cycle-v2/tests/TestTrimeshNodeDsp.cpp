@@ -3857,3 +3857,120 @@ TEST_CASE("Compact bipolar spectral surface updates when its shader changes",
     REQUIRE(appearanceChanged);
     REQUIRE(configuredData.surface == originalData.surface);
 }
+
+TEST_CASE("Trimesh rail drags preview locally and commit or cancel as one gesture",
+        "[cycle-v2][trimesh][rail][interaction]") {
+    ScopedJuceInitialiser_GUI juce;
+    auto node = GraphNodeFactory().createNode(NodeKind::TrilinearMesh, "mesh", {});
+    for (auto& parameter : node.parameters) {
+        if (parameter.id == "dimensionCount") {
+            parameter.value = "3";
+        }
+    }
+    const int mode = GENERATE(0, 1, 2, 3, 4);
+    auto mesh = TrimeshMeshFactory::createDefaultMesh("RailGesture");
+    if (mode >= 3) {
+        for (auto* vertex : mesh->getCubes()[4]->lineVerts) {
+            vertex->values[Vertex::Phase] = 0.5f;
+        }
+    }
+    if (mode == 4) {
+        for (auto* vertex : mesh->getCubes()[5]->lineVerts) {
+            vertex->values[Vertex::Phase] = 0.56f;
+        }
+    }
+    node.model = TrimeshNodeModelState::takeOwnership(std::move(mesh), 2);
+    TrimeshPanelBridge bridge;
+    bridge.syncFromNode(node, 320, 96);
+    auto* zoom = bridge.getPanel3DHostComponent();
+    zoom->setBounds(0, 0, 640, 320);
+    zoom->addToDesktop(ComponentPeer::windowIsTemporary);
+    zoom->setVisible(true);
+    bridge.syncFromNode(node, 320, 96);
+    auto& panel = bridge.getPanel3D();
+    auto& editor = bridge.getInteractor3D();
+    editor.updateIntercepts();
+    auto* host = panel.getComponent();
+    const auto& pairs = editor.getInterceptPairs();
+    REQUIRE(pairs.size() >= 10);
+    auto* cube = pairs[8].parent;
+    const int axis = bridge.getModel().getPrimaryViewAxis();
+    const Point<float> start(panel.sx(pairs[8].x), panel.sy(pairs[8].y));
+    const Point<float> end(panel.sx(pairs[9].x), panel.sy(pairs[9].y));
+    const auto point = Amaranth::ControlCurve::grip(start, end, cube->railBend(axis).phase);
+    int commits {};
+    bridge.setMeshEditedCallback([&](TrimeshMeshEditEvent event) {
+        REQUIRE(event.gestureComplete);
+        REQUIRE_FALSE(event.selectionOnly);
+        ++commits;
+    });
+    const auto surface = bridge.getRenderData().surface;
+    REQUIRE_FALSE(surface.empty());
+    const auto counts = bridge.getDataSource().getRenderCounters();
+    InteractionComplexityDiagnostics::reset();
+    const int button = ModifierKeys::leftButtonModifier
+            | (mode == 1 ? ModifierKeys::altModifier : mode == 2 ? ModifierKeys::commandModifier : 0);
+    host->mouseMove(panelMouseEvent(*host, point, {}, point, false));
+    host->mouseDown(panelMouseEvent(*host, point, button, point, false));
+    REQUIRE(bridge.isMeshEditGestureActive());
+    if (mode == 4) {
+        // Both endpoints remain ordered, but the lifted middle crosses the next rail.
+        const auto crossing = point.translated(-200, -80);
+        host->mouseDrag(panelMouseEvent(*host, crossing, button, point, true));
+        REQUIRE(cube->railBend(axis).straight());
+        host->mouseUp(panelMouseEvent(*host, crossing, {}, point, true));
+        REQUIRE(commits == 0);
+        REQUIRE_FALSE(bridge.isMeshEditGestureActive());
+        return;
+    }
+    host->mouseDrag(panelMouseEvent(*host, point.translated(-15, -5), button, point, true));
+    const auto first = cube->railBend(axis);
+    REQUIRE_FALSE(first.straight());
+    host->mouseDrag(panelMouseEvent(*host, point.translated(-30, -10), button, point, true));
+    const auto second = cube->railBend(axis);
+    REQUIRE_FALSE(first == second);
+    REQUIRE(second.phase.straight() == (mode == 2));
+    REQUIRE(second.amplitude.straight() == (mode == 1));
+    REQUIRE(second.phaseLift == (mode == 3));
+    if (mode == 0) {
+        REQUIRE(second.phase == second.amplitude);
+    }
+    REQUIRE(commits == 0);
+    REQUIRE(bridge.getDataSource().getRenderCounters().surfaceRebuilds == counts.surfaceRebuilds);
+    const auto work = InteractionComplexityDiagnostics::counts();
+    REQUIRE(work.graphCopies + work.meshCopies + work.modelSerializations == 0);
+    SECTION("Commit") {
+        host->mouseUp(panelMouseEvent(*host, point.translated(-30, -10), {}, point, true));
+        REQUIRE(commits == 1);
+        REQUIRE(bridge.getRenderData().surface != surface);
+    }
+    SECTION("Cancel") {
+        REQUIRE(host->keyPressed(KeyPress(KeyPress::escapeKey)));
+        REQUIRE(commits == 0);
+        REQUIRE(cube->railBend(axis).straight());
+        REQUIRE(bridge.getRenderData().surface == surface);
+    }
+    REQUIRE_FALSE(bridge.isMeshEditGestureActive());
+}
+
+TEST_CASE("Saving shallow and lifted rail bends keeps both control coordinates",
+        "[cycle-v2][trimesh][rail][serialization]") {
+    auto graph = TestSupport::authoredTrimeshGraph();
+    const auto state = std::dynamic_pointer_cast<const TrimeshNodeModelState>(graph.findNode("mesh")->model);
+    REQUIRE(state);
+    auto mesh = std::make_unique<Mesh>();
+    mesh->deepCopy(&state->mesh());
+    const Amaranth::ControlBend shallow({ 0.5, 0.500001 }, 0.12);
+    const Amaranth::ControlBend fast({ 0.25, 0.75 }, 0.6);
+    mesh->getCubes().front()->setRailBend(Vertex::Time, { shallow, fast, true, false });
+    REQUIRE(GraphNodeStateEditor().replaceNodeModel(graph, "mesh", state->revision(),
+            TrimeshNodeModelState::takeOwnership(std::move(mesh), state->revision() + 1)).succeeded());
+    const auto loaded = GraphSerializer().loadJsonString(GraphSerializer().toJsonString(graph));
+    REQUIRE(loaded.succeeded());
+    const auto copy = std::dynamic_pointer_cast<const TrimeshNodeModelState>(loaded.graph.findNode("mesh")->model);
+    const auto& bend = copy->mesh().getCubes().front()->railBend(Vertex::Time);
+    REQUIRE(bend.phaseLift);
+    REQUIRE_FALSE(bend.phase.straight());
+    REQUIRE(std::abs(bend.phase.elbow.y - shallow.elbow.y) < 1.e-12);
+    REQUIRE(std::abs(bend.amplitude.value(0.4) - fast.value(0.4)) < 1.e-12);
+}

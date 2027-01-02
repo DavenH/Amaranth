@@ -64,12 +64,12 @@ juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAsset
 set(curve_sources
     ${core}/Inter/CurveReshapeStrategy.cpp
     ${core}/Curve/Curve.cpp ${core}/Curve/HarmonicCurveTable.cpp
-    ${core}/Curve/Mesh/Mesh.cpp ${core}/Curve/Mesh/VertCube.cpp
+    ${core}/Curve/Mesh/Mesh.cpp ${core}/Curve/Mesh/VertCube.cpp ${core}/Curve/Mesh/RailBends.cpp
     ${core}/Curve/Mesh/Vertex.cpp ${core}/Curve/Mesh/MorphDimensions.cpp
     ${core}/Curve/Mesh/EnvelopeMesh.cpp ${core}/Audio/SmoothedParameter.cpp
     ${core}/Curve/Rasterization/PreparedMeshSlice.cpp ${core}/Curve/Rasterization/Sampling/WaveformSampler.cpp)
 add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp ImpulseLoadDialog.cpp
-    ${core}/Binary/Images.cpp TailEnvelope.cpp ${core}/Midi/ControlBend.cpp
+    ${core}/Binary/Images.cpp TailEnvelope.cpp ${core}/Automation/ControlBend.cpp
     ${curve_sources} ${core}/Audio/WaveshaperTransfer.cpp ${core}/Audio/CycleDsp/IrModel.cpp
     ${core}/Algo/AutoModeller.cpp ${core}/Algo/FirDecimator.cpp ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
 add_effect(Reverb AmRv Reverb TailEnvelope.cpp
@@ -78,11 +78,11 @@ add_effect(Reverb AmRv Reverb TailEnvelope.cpp
     ${curve_sources}
     ${core}/UI/SignalPreview.cpp
     ${core}/Audio/CycleDsp/ReverbKernel.cpp ${core}/Algo/FFT.cpp ${core}/Algo/ConvReverb.cpp
-    ${core}/Midi/ControlBend.cpp ${core}/Algo/StreamingStft.cpp ${core}/Algo/WaveformDensity.cpp ${core}/Algo/Resampling.cpp
+    ${core}/Automation/ControlBend.cpp ${core}/Algo/StreamingStft.cpp ${core}/Algo/WaveformDensity.cpp ${core}/Algo/Resampling.cpp
     ${core}/UI/SpectrumHistory.cpp)
 target_link_libraries(Reverb PRIVATE ReverbAssets)
 add_effect(Maximizer AmMx Dynamics MaximizerEditor.cpp ${core}/Audio/CycleDsp/LinkedCompressor.cpp
-    ${core}/Audio/CycleDsp/CompressorCurve.cpp ${core}/Midi/ControlBend.cpp
+    ${core}/Audio/CycleDsp/CompressorCurve.cpp ${core}/Automation/ControlBend.cpp
     ${core}/UI/CompressorTransfer.cpp)
 add_effect(Equalizer AmEq EQ ${core}/Audio/CycleDsp/EqualizerCore.cpp
     ${core}/Audio/Filters/Biquad.cpp ${core}/Audio/Filters/Butterworth.cpp

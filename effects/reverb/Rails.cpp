@@ -1,4 +1,5 @@
 #include <set>
+#include <Automation/RailOrdering.h>
 
 #include "SpectralMesh.h"
 
@@ -92,25 +93,15 @@ bool TailMesh::ordered(int low, int high) const {
     // A bend between two otherwise valid keys can cross the next rail.
     // Within a span each frequency is monotone. Disjoint ranges need no further tests.
     for (int band = jmax(1, low); band <= jmin(size() - 1, high + 1); ++band) {
-        const auto separated = [&](auto& self, float a, float b, int depth) -> bool {
-            const float x = at(band - 1, a).phase, y = at(band, a).phase;
-            const float u = at(band - 1, b).phase, v = at(band, b).phase;
-            if (x >= y || u >= v) {
-                return false;
-            }
-            if (depth == 0 || jmax(x, u) < jmin(y, v)) {
-                return true;
-            }
-            const float mid = (a + b) / 2;
-            return self(self, a, mid, depth - 1) && self(self, mid, b, depth - 1);
-        };
+        const auto lower = [&](float t) { return at(band - 1, t).phase; };
+        const auto upper = [&](float t) { return at(band, t).phase; };
         const auto& a = rails[band - 1];
         const auto& b = rails[band];
         size_t i = 1, j = 1;
         float t = 0;
         while (i < a.size() && j < b.size()) {
             const float next = jmin(a[i].time, b[j].time);
-            if (!separated(separated, t, next, 9)) {
+            if (!Amaranth::ControlCurve::ordered(t, next, lower, upper)) {
                 return false;
             }
             i += a[i].time == next;

@@ -269,6 +269,7 @@ void VoiceRasterizer::appendVoiceCubeIntercept(
     Vertex* vertex = &chainReduction.v;
 
     Rasterization::VoicePointPositionPolicy::Context pointContext;
+    pointContext.cube = cube;
     pointContext.voiceTime = voiceTime;
     pointContext.oscPhase = oscPhase;
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Midi/ControlBend.h"
+#include "Automation/ControlBend.h"
 
 namespace Amaranth::ControlCurve {
 
@@ -21,6 +21,30 @@ inline void append(juce::Path& path, juce::Point<float> end, const ControlBend& 
 }
 
 constexpr float gripWidth = 32.f;
+
+inline bool hasGrip(juce::Point<float> a, juce::Point<float> b) {
+    return b.x - a.x >= gripWidth && a.y != b.y;
+}
+
+inline bool resetGrip(const juce::MouseEvent& event) {
+    return event.mods.isPopupMenu() || event.getNumberOfClicks() > 1;
+}
+
+template<class DrawDot>
+void drawGrip(bool active, DrawDot&& drawDot) {
+    const float size = active ? 10.f : 7.f;
+    drawDot(size + 2.5f, false);
+    drawDot(size, true);
+    drawDot(size - 4.f, false);
+}
+
+inline void paintGrip(juce::Graphics& g, juce::Point<float> centre, juce::Colour ink,
+        juce::Colour background, bool active) {
+    drawGrip(active, [&](float diameter, bool foreground) {
+        g.setColour(foreground ? ink : background);
+        g.fillEllipse(juce::Rectangle<float>(diameter, diameter).withCentre(centre));
+    });
+}
 
 inline juce::Point<float> grip(juce::Point<float> start, juce::Point<float> end, const ControlBend& bend) {
     const auto span = end - start;
@@ -51,11 +75,20 @@ inline juce::Point<float> grip(juce::Point<float> start, juce::Point<float> end,
 
 enum class Hit { None, Curve, Grip };
 
+inline bool hitGrip(juce::Point<float> centre, juce::Point<float> position) {
+    return position.getDistanceFrom(centre) <= 10.f;
+}
+
+inline bool hitGrip(juce::Point<float> a, juce::Point<float> b, const ControlBend& bend, juce::Point<float> position) {
+    return hasGrip(a, b) && position.x >= a.x && position.x <= b.x
+            && hitGrip(grip(a, b, bend), position);
+}
+
 inline Hit hitSegment(juce::Point<float> a, juce::Point<float> b, const ControlBend& bend, juce::Point<float> position) {
     if (a.y == b.y || a.x >= b.x || position.x < a.x || position.x > b.x) {
         return Hit::None;
     }
-    if (b.x - a.x >= gripWidth && position.getDistanceFrom(grip(a, b, bend)) <= 10.f) {
+    if (hitGrip(a, b, bend, position)) {
         return Hit::Grip;
     }
     juce::Path path;
@@ -74,7 +107,7 @@ inline ControlBend dragBend(const ControlBend& original, juce::Point<double> spa
 
 inline bool dragSegment(ControlBend& bend, const ControlBend& original, juce::Point<double> span,
         juce::Point<float> delta, bool dragging) {
-    if (!dragging && delta.getDistanceSquaredFromOrigin() < 4.f) {
+    if (span.x <= 0. || span.y == 0. || (!dragging && delta.getDistanceSquaredFromOrigin() < 4.f)) {
         return false;
     }
     bend = dragBend(original, span, delta, bend.sharpness);
@@ -88,5 +121,23 @@ inline bool sharpnessWheel(const juce::MouseEvent& event, const juce::MouseWheel
 inline ControlBend scrollBend(const ControlBend& bend, float delta) {
     return bend.withSharpness(bend.sharpness + 0.4 * delta);
 }
+
+// The client owns capture and publication. Every drag uses the original
+// segment, including after wheel edits or a rejected candidate.
+struct BendGesture {
+    ControlBend original;
+    juce::Point<double> span;
+    bool dragging {};
+
+    bool move(ControlBend& candidate, juce::Point<float> delta, bool fine = false) {
+        dragging = dragSegment(candidate, original, span, fine ? delta * 0.1f : delta, dragging);
+        return dragging;
+    }
+
+    ControlBend scroll(const ControlBend& current, float delta) {
+        dragging = true;
+        return scrollBend(current, delta);
+    }
+};
 
 }

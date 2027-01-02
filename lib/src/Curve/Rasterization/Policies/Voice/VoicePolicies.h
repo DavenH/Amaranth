@@ -17,6 +17,7 @@ namespace Rasterization {
         struct Context {
             float voiceTime {};
             float oscPhase {};
+            const VertCube* cube {};
         };
 
         struct Result {
@@ -35,10 +36,16 @@ namespace Rasterization {
             }
 
             jassert(a != nullptr && b != nullptr && vertex != nullptr);
-            jassert(a->values[Vertex::Phase] >= 0.f);
+            // A lifted hidden rail can pass below zero. Keep its unwrapped
+            // phase until both endpoints have been interpolated.
+            jassert(std::isfinite(a->values[Vertex::Phase]) && std::isfinite(b->values[Vertex::Phase]));
 
             normalizeOverlapEndpoints(context.voiceTime, a, b);
-            VertCube::vertexAt(context.voiceTime, Vertex::Time, a, b, vertex);
+            if (context.cube != nullptr) {
+                context.cube->railVertexAt(context.voiceTime, Vertex::Time, a, b, vertex);
+            } else {
+                VertCube::vertexAt(context.voiceTime, Vertex::Time, a, b, vertex);
+            }
 
             return { true, wrapPhase(vertex->values[Vertex::Phase] + context.oscPhase) };
         }

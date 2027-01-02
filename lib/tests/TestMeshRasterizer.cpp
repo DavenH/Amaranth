@@ -808,3 +808,37 @@ TEST_CASE("MeshRasterizer characterizes intercept restriction spacing", "[meshra
         REQUIRE(intercepts[i].x - intercepts[i - 1].x >= Catch::Approx(0.0001f).margin(1e-6f));
     }
 }
+
+TEST_CASE("Cube rail interpolation survives axis changes and mesh snapshots", "[meshrasterizer][rail]") {
+    auto mesh = createSyntheticWaveMesh();
+    auto* cube = mesh->getCubes().front();
+    const Amaranth::ControlBend slow({ 0.75, 0.25 }, 0.5);
+    const Amaranth::ControlBend fast({ 0.25, 0.75 }, 0.5);
+    cube->setRailBend(Vertex::Time, { fast, slow });
+    cube->setRailBend(Vertex::Red, { slow, slow });
+    for (int i = 0; i < 8; ++i) {
+        auto& p = cube->getVertex(i)->values;
+        p[Vertex::Phase] += p[Vertex::Red] * 0.1f;
+        p[Vertex::Amp] += p[Vertex::Red] * 0.2f;
+    }
+    auto copy = createSyntheticWaveMesh();
+    copy->deepCopy(mesh.get());
+    REQUIRE(copy->equals(*mesh));
+    REQUIRE(copy->readJSON(mesh->writeJSON()));
+    REQUIRE(copy->equals(*mesh));
+    const MorphPosition position(0.4f, 0.6f, 0.3f);
+    for (const int axis : MorphDimensions::axes) {
+        const auto& rail = *copy->getCubes().front();
+        VertCube::ReductionData data;
+        REQUIRE(Rasterization::TrilinearMeshSlicer().slice(rail, axis, data, position));
+        rail.railVertexAt(position[axis], axis, &data.v0, &data.v1, &data.v);
+        REQUIRE(std::abs(data.v.values[Vertex::Phase] - (0.03 + 0.02 * fast.value(0.4)
+                + 0.1 * slow.value(0.6))) < 1.e-6);
+        REQUIRE(std::abs(data.v.values[Vertex::Amp] - (0.22 + 0.06 * slow.value(0.4)
+                + 0.2 * slow.value(0.6))) < 1.e-6);
+    }
+    cube->setRailBend(Vertex::Time, {});
+    cube->setRailBend(Vertex::Red, {});
+    REQUIRE_FALSE(mesh->equals(*copy));
+    REQUIRE_FALSE(mesh->writeJSON()["cubes"][0].hasProperty("railBends"));
+}

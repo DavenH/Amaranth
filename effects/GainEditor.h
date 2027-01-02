@@ -77,7 +77,7 @@ protected:
         mapping = scale(initial);
         origin = e.position;
         hot = hit(initial, mapping, origin);
-        if (e.mods.isPopupMenu()) {
+        if (e.mods.isPopupMenu() || (hot.segment == Curve::Hit::Grip && Curve::resetGrip(e))) {
             removeOrReset();
             return;
         }
@@ -85,7 +85,11 @@ protected:
             return;
         }
         active = hot;
-        sharpness = initial.points[active.index].bend.sharpness;
+        if (!active.point()) {
+            const auto& point = initial.points[active.index];
+            const auto span = mapping.position(initial, initial.points[active.index + 1]) - mapping.position(initial, point);
+            gesture = { point.bend, span.toDouble() };
+        }
         if (active.point()) {
             parameter = anchor(initial.points[active.index]);
             if (parameter) {
@@ -114,8 +118,9 @@ protected:
             }
             moveTime(next, delta.x);
         } else {
-            const auto span = mapping.position(initial, initial.points[active.index + 1]) - start;
-            p.bend = Curve::dragBend(p.bend, span.toDouble(), delta, sharpness);
+            if (!gesture.move(p.bend, e.position - origin, e.mods.isShiftDown())) {
+                return;
+            }
         }
         replace(std::move(next));
         repaint();
@@ -127,13 +132,14 @@ protected:
         auto next = shape();
         const auto target = active.index >= 0 ? active : hit(next, scale(next), e.position);
         if (target.index >= (int) next.points.size() || target.segment != Curve::Hit::Grip
-                || wheel.isInertial || e.mods.isShiftDown()
-                || std::abs(wheel.deltaY) <= std::abs(wheel.deltaX)) {
+                || !Curve::sharpnessWheel(e, wheel)) {
             return;
         }
         auto& bend = next.points[target.index].bend;
-        bend = Curve::scrollBend(bend, wheel.deltaY);
-        sharpness = bend.sharpness;
+        bend = gesture.scroll(bend, wheel.deltaY);
+        if (active.index >= 0) {
+            initial.points[active.index].bend = bend;
+        }
         commit(next);
     }
 
@@ -187,12 +193,10 @@ protected:
             Plot::intercept(g, p, highlighted ? Colours::white : Colour(0xffffaa64), pointSize() + (highlighted ? 1.f : 0.f));
             if (i + 1 < points.size()) {
                 const auto end = axes.position(current, points[i + 1]);
-                if (end.x - p.x >= Curve::gripWidth && end.y != p.y) {
+                if (Curve::hasGrip(p, end)) {
                     const auto grip = Curve::grip(p, end, points[i].bend);
-                    Plot::intercept(g, grip, Amaranth::CanvasChromePalette::text, pointSize() - (hover && !hot.point() ? 0.f : 0.5f));
-                    if (pointSize() > 5) {
-                        Plot::intercept(g, grip, Amaranth::CanvasChromePalette::canvasBackground, 3.4f);
-                    }
+                    Curve::paintGrip(g, grip, Amaranth::CanvasChromePalette::text,
+                            Amaranth::CanvasChromePalette::canvasBackground, hover && !hot.point());
                 }
             }
         }
@@ -290,7 +294,7 @@ private:
     TailEnvelope initial;
     Scale mapping {};
     Point<float> origin;
-    double sharpness {};
+    Curve::BendGesture gesture;
     Target active;
     Target hot;
     RangedAudioParameter* parameter {};

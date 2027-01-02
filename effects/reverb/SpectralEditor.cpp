@@ -236,7 +236,11 @@ public:
             return;
         }
         if (action == Bend) {
-            m.bend(focus, index, Automation::dragBend(start.bend, span.toDouble(), delta, start.bend.sharpness));
+            auto candidate = m.rails[focus][index].bend;
+            if (!gesture.move(candidate, e.position - origin, e.mods.isShiftDown())) {
+                return;
+            }
+            m.bend(focus, index, candidate);
         } else {
             if (index < 0) {
                 index = m.pin(focus, time);
@@ -275,11 +279,19 @@ public:
     }
 
     void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override {
-        if (action != Idle || !Automation::sharpnessWheel(e, wheel)) {
+        if ((action != Idle && action != Bend) || !Automation::sharpnessWheel(e, wheel)) {
             return;
         }
         const ScopedLock guard(tail.lock);
         auto& m = model();
+        if (action == Bend) {
+            if (generation == tail.recall) {
+                m.bend(focus, index, gesture.scroll(m.rails[focus][index].bend, wheel.deltaY));
+                tail.changed();
+                repaint();
+            }
+            return;
+        }
         const auto hit = hitRail(m, e.position);
         const auto [band, distance] = nearest(m, e.position);
         if (hit.grip) {
@@ -374,11 +386,12 @@ private:
         session.begin(TailSession::Edit::Mesh);
         if (hit.grip) {
             start = m.rails[focus][index];
-            span = railPoint(m.rails[focus][index + 1]) - railPoint(start);
-            if (e.mods.isPopupMenu() || e.getNumberOfClicks() > 1) {
+            const auto span = railPoint(m.rails[focus][index + 1]) - railPoint(start);
+            if (Automation::resetGrip(e)) {
                 m.bend(focus, index, {});
                 tail.changed();
             } else {
+                gesture = { start.bend, span.toDouble() };
                 action = Bend;
             }
             return;
@@ -506,11 +519,9 @@ private:
         for (size_t i = 1; i < rail.size(); ++i) {
             const auto startPoint = railPoint(rail[i - 1]);
             const auto end = railPoint(rail[i]);
-            if (end.x - startPoint.x >= Automation::gripWidth && startPoint.y != end.y) {
+            if (Automation::hasGrip(startPoint, end)) {
                 const auto grip = Automation::grip(startPoint, end, rail[i - 1].bend);
-                Plot::intercept(g, grip, ink, 8);
-                g.setColour(Colour(0xff17202b));
-                g.fillEllipse(Rectangle<float>(4, 4).withCentre(grip));
+                Automation::paintGrip(g, grip, ink, Colour(0xff17202b), action == Bend && index == (int) i - 1);
             }
         }
     }
@@ -605,9 +616,10 @@ private:
     float atTime {};
     Path line, other;
     std::vector<float> scales;
+    Automation::BendGesture gesture;
     Action action = Idle;
     int index = -1;
-    Point<float> origin, span;
+    Point<float> origin;
     TailMesh::Pole start {};
     float scale {};
 };

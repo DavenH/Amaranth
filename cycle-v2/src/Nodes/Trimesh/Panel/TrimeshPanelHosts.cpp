@@ -41,6 +41,20 @@ public:
     void paint(Graphics&) override {}
 
 private:
+    void mouseWheelMove(const MouseEvent& event, const MouseWheelDetails& wheel) override {
+        auto* editor = dynamic_cast<TrimeshInteractor3D*>(panelInteractor());
+        if (editor && editor->editingRail()) {
+            editor->mouseWheelMove(event, wheel);
+            return;
+        }
+        PanelInputHostComponent::mouseWheelMove(event, wheel);
+    }
+
+    bool cancelPointerGesture() override {
+        auto* editor = dynamic_cast<TrimeshInteractor3D*>(panelInteractor());
+        return editor && editor->cancelRail();
+    }
+
     bool deleteKeyPressed() override {
         if (auto* interactor = dynamic_cast<TrimeshInteractor3D*>(panelInteractor())) {
             interactor->deleteSelected();

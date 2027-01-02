@@ -177,7 +177,7 @@ void VertCube::getFinalIntercept(ReductionData& data, const MorphPosition& pos) 
         return;
     }
 
-    vertexAt(pos.time, arbitraryDimToUse, &data.v0, &data.v1, &data.v);
+    railVertexAt(pos.time, arbitraryDimToUse, &data.v0, &data.v1, &data.v);
 }
 
 bool VertCube::intersectsMorphRect(int dim, ReductionData& data, const MorphPosition& pos) const {
@@ -376,6 +376,7 @@ void VertCube::orphanVerts() {
 }
 
 void VertCube::setPropertiesFrom(VertCube const* other) {
+    railBends = other->railBends;
     for (int i = Vertex::Time; i <= Vertex::Curve; ++i) {
         guideCurveAt(i) = other->guideCurveAt(i);
         guideCurveGainAt(i) = other->guideCurveGainAt(i);
@@ -383,6 +384,7 @@ void VertCube::setPropertiesFrom(VertCube const* other) {
 }
 
 void VertCube::resetProperties() {
+    railBends.reset();
     for (char& guideCurveChan : guideCurveChans) {
         guideCurveChan = CommonEnums::Null;
     }
@@ -512,6 +514,26 @@ VertCube* VertCube::getAdjacentCube(int dim, bool pole) const {
     }
 
     return nullptr;
+}
+
+const RailBend& VertCube::railBend(int axis) const {
+    static const RailBend linear;
+    return railBends ? railBends->at(axis) : linear;
+}
+
+void VertCube::setRailBend(int axis, const RailBend& bend) {
+    RailBends next = railBends ? *railBends : RailBends {};
+    next.set(axis, bend);
+    // The editor and GL panel share the mutable mesh. Realtime readers
+    // receive separate immutable snapshots and never acquire this lock.
+    std::atomic_store(&railBends, next.empty() ? nullptr : std::make_shared<const RailBends>(next));
+}
+
+void VertCube::railVertexAt(float x, int axis, const Vertex* a, const Vertex* b, Vertex* result) const {
+    vertexAt(x, axis, a, b, result);
+    if (railBends) {
+        railBends->at(axis).interpolate(axis, x, *a, *b, *result);
+    }
 }
 
 void VertCube::vertexAt(float x, int axis, Vertex const* one, Vertex const* two, Vertex* vertex) {
