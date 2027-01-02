@@ -36,8 +36,8 @@ inline void paintRotaryDial(juce::Graphics& g, juce::Rectangle<float> bounds, fl
     g.setColour(highlighted ? colours.accent : colours.rim);
     g.drawEllipse(dial, scale);
     g.setColour(colours.pointer);
-    g.drawLine({ centre.getPointOnCircumference(4.f * scale, position),
-            centre.getPointOnCircumference(radius - 6.f * scale, position) }, 2.5f * scale);
+    g.drawLine({ centre.getPointOnCircumference(radius - 3.f * scale, position),
+            centre.getPointOnCircumference(radius + 3.f * scale, position) }, 2.f * scale);
 }
 
 // The marker follows the parameter mapping, including skew and custom ranges.

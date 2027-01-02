@@ -6,6 +6,7 @@
 #include "Processor.h"
 #include "Waveform.h"
 #include "UI/Properties/PropertySegmentedSelector.h"
+#include "UI/Properties/RotaryDial.h"
 #include "UI/ToolbarIcons.h"
 
 namespace {
@@ -389,6 +390,23 @@ void verifyView(const Instrument& dense) {
             "chromatic neighbours have no alternate boundary");
 }
 
+void verifyDialPointer() {
+    Amaranth::Properties::DialColours palette {};
+    palette.pointer = Colours::white;
+    for (float value : { 0.f, .5f, 1.f }) {
+        Image dial(Image::ARGB, 42, 42, true);
+        Graphics g(dial);
+        paintRotaryDial(g, dial.getBounds().toFloat(), value, .5f, palette);
+        RectangleList<int> hand;
+        dial.createSolidAreaMask(hand, .5f);
+        const auto centre = dial.getBounds().getCentre();
+        const auto tip = hand.getBounds().getCentre();
+        check(!hand.isEmpty() && tip.getDistanceFrom(centre) > 13.f, "pointer stays outside the dial face");
+        check((tip.x - centre.x) * (value - .5f) > 0 || (value == .5f && tip.y < centre.y),
+                "pointer follows the value independently of the reset tick");
+    }
+}
+
 void verifyIcons() {
     using namespace Amaranth::Toolbar;
     for (int i = 0; i < (int) Icon::Count; ++i) {
@@ -453,6 +471,7 @@ void run(int argc, char** argv) {
     const auto& preview = zone.sample->overview;
     check(preview.isValid() && preview.getFormat() == Image::SingleChannel, "cached waveform mask");
     verifyIcons();
+    verifyDialPointer();
     verifyGestures(single.result);
   #if JUCE_MAC
     auto cached = single.result;
