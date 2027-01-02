@@ -11,6 +11,8 @@ Shift-Command-Z redoes it.
 Use the wheel over keys or zones to zoom around the pointer, the scrollbar to pan,
 and **Fit** to see all 128 notes.
 
+![Inlay with a two-layer velocity map and the selected sample's waveform](figures/inlay-editor.png)
+
 Name velocity layers with a matching pitch and an upper velocity token
 such as Key_D3_v63.wav and Glass_D3_v127.wav. Auto-map fills the outer
 edges. Drag horizontal edges or use the two Velocity fields for exact
@@ -48,6 +50,8 @@ main heat palette and halo unchanged. Spell out cent and cents on both the
 detected pitch and tuning correction.
 
 ## Envelope and playback
+
+![Inlay's amp envelope in the dark and light skins](figures/inlay-envelope.png)
 
 Follow Cycle 2's linear envelope with fine subdivisions, stronger major
 lines and a cool-to-warm change at the release handle. Keep the grid
