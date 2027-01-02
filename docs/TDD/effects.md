@@ -497,6 +497,13 @@ block boundaries, state recall and editor input in the built targets.
 
 ## Unified rotary controls
 
+Use the shared Avenir Next helpers across the nine editors. Demi Bold marks
+headings, dial captions, values and selected options. Medium carries controls,
+units and scale labels. Regular carries explanatory text. Fall back to JUCE
+when a weight is unavailable. Scope the menu, tooltip and selector styling
+to the insert editor. Check inline entry, narrow headers, plots and the
+impulse dialog at normal and double scale.
+
 Implemented. Share Cycle 2's dial painter and VerticalDialDrag in lib for
 Gain, MIDI and the effects. Keep the effects' 120 px throw and 10× Shift
 precision, including changes mid-drag. Preserve host gesture boundaries,

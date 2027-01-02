@@ -46,6 +46,30 @@ static bool checkTaps(AudioProcessor& processor, Component& editor) {
     return passed;
 }
 
+static bool checkTypefaces(Component& editor) {
+    const auto styles = Font::findAllTypefaceStyles("Avenir Next");
+    if (!styles.contains("Demi Bold") || !styles.contains("Medium")) {
+        return true;
+    }
+    const auto menu = editor.getLookAndFeel().getPopupMenuFont().getTypefacePtr();
+    if (menu->getName() != "Avenir Next" || menu->getStyle() != "Medium") {
+        return false;
+    }
+    bool unit = false;
+    bool caption = false;
+    for (auto* child : editor.getChildren()) {
+        if (auto* label = dynamic_cast<Label*>(child)) {
+            const auto face = label->getFont().getTypefacePtr();
+            if (face->getName() != menu->getName()) {
+                return false;
+            }
+            unit |= label->getText() == "ms" && face->getStyle() == "Medium";
+            caption |= label->getText() == "Free time" && face->getStyle() == "Demi Bold";
+        }
+    }
+    return unit && caption;
+}
+
 static bool checkEntry(Component& editor, Slider& dial) {
     if (!dial.keyPressed(KeyPress(KeyPress::returnKey))) {
         return false;
@@ -56,7 +80,8 @@ static bool checkEntry(Component& editor, Slider& dial) {
             continue;
         }
         auto* entry = label->getCurrentTextEditor();
-        if (!entry || entry->getText() != "250" || entry->getHighlightedRegion() != Range<int>(0, 3)) {
+        if (!entry || entry->getFont() != label->getFont() || entry->getText() != "250"
+                || entry->getHighlightedRegion() != Range<int>(0, 3)) {
             return false;
         }
         entry->setText("127.3");
@@ -89,6 +114,9 @@ int main() {
     std::unique_ptr<AudioProcessorEditor> editor(processor->createEditor());
     editor->addToDesktop(0);
     editor->setVisible(true);
+    if (!checkTypefaces(*editor)) {
+        return 9;
+    }
     auto* time = processor->getParameters().getFirst();
     using Amaranth::Properties::PrecisionSlider;
     const Point<int> grab(194, 283);

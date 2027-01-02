@@ -2,6 +2,7 @@
 #include <Midi/CanvasChromePalette.h>
 #include <UI/Properties/PropertyControls.h>
 
+#include "EditorFonts.h"
 #include "TailEditor.h"
 
 namespace Effects {
@@ -26,6 +27,7 @@ public:
         sharpness.setRelativeDragDistance(dialDragPixels);
         sharpness.setDoubleClickReturnValue(true, TailMesh::defaultSharpness);
         stylePropertyLabel(label, "Sharpness");
+        label.setFont(Fonts::readout());
         label.setBounds(300, 10, 102, 24);
         label.setJustificationType(Justification::centredLeft);
         sharpness.setBounds(261, 4, 36, 36);
@@ -81,7 +83,7 @@ public:
         const auto frequency = TailMesh::firstHz * std::exp2(TailMesh::octaves * point.phase);
         const String level = formatPropertyFrequency(frequency) + "   " + String(point.db, 1) + " dB";
         g.setColour(Chrome::text);
-        g.setFont(FontOptions(12.f));
+        g.setFont(Fonts::readout());
         g.drawText(level + "   ·   " + String(slice.time * duration(), 3) + " s",
                 area.toNearestInt().reduced(8, 3).removeFromTop(17), Justification::centredRight);
         syncSharpness(mesh);

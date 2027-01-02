@@ -1,3 +1,4 @@
+#include "EditorFonts.h"
 #include "ChorusEngine.h"
 #include "Processor.h"
 
@@ -142,7 +143,7 @@ public:
             g.setColour(colour.withAlpha(0.65f + 0.35f * opacity));
             g.strokePath(curve, PathStrokeType(1.f + 0.6f * opacity));
         }
-        plot.g.setFont(FontOptions(11.f, Font::bold));
+        plot.g.setFont(Fonts::caption());
         for (int channel = 0; channel < 2; ++channel) {
             plot.g.setColour(channel == 0 ? plot.accent(0.66f) : Colour(0xff8ecac2));
             plot.g.drawText(channel == 0 ? "L" : "R", roundToInt(a.getRight()) + 3,

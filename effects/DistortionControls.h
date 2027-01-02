@@ -2,8 +2,8 @@
 
 #include <Binary/Images.h>
 #include <Midi/CanvasChromePalette.h>
-#include <UI/Properties/CanvasChromeMetrics.h>
 
+#include "EditorFonts.h"
 #include "DistortionModel.h"
 
 namespace Effects {
@@ -29,7 +29,7 @@ class DistortionControls final : public Component {
             g.drawRoundedRectangle(tile.toFloat().reduced(0.5f), 5, 1);
             g.setColour(ink);
             g.drawImageAt(bolt, tile.getX() + 1, tile.getY() + 1, true);
-            g.setFont(FontOptions(Amaranth::Properties::CanvasChromeMetrics::sectionTitleFontSize, Font::bold));
+            g.setFont(Fonts::section());
             g.setColour(on ? Amaranth::CanvasChromePalette::text : Colour(0xff9eabb9));
             g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(34), Justification::centredLeft);
         }
@@ -53,7 +53,7 @@ class DistortionControls final : public Component {
                 g.fillPath(tick, tick.getTransformToScaleToFit(box.reduced(1), true));
             }
             g.setColour(over || down || hasKeyboardFocus(false) ? Colours::white : Colour(0xffc2cbd5));
-            g.setFont(FontOptions(13.f));
+            g.setFont(Fonts::control());
             g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(20), Justification::centredLeft);
         }
     };
@@ -69,7 +69,7 @@ class DistortionControls final : public Component {
                 g.fillRoundedRectangle(bounds.toFloat(), 4);
             }
             g.setColour(Amaranth::CanvasChromePalette::text);
-            g.setFont(FontOptions(13.f));
+            g.setFont(Fonts::control());
             g.drawText(getButtonText(), bounds.withTrimmedLeft(indent), Justification::centred);
         }
 
@@ -156,6 +156,7 @@ private:
 
     void showMenu() {
         PopupMenu menu;
+        menu.setLookAndFeel(&getLookAndFeel());
         menu.addItem(1, "Reset impulse");
         const auto options = PopupMenu::Options().withTargetComponent(&more).withTargetScreenArea(more.getScreenBounds());
         menu.showMenuAsync(options, [safe = SafePointer<DistortionControls>(this)](int choice) {

@@ -2,6 +2,7 @@
 #include <Inter/CurveReshapeStrategy.h>
 #include <Midi/CanvasChromePalette.h>
 
+#include "EditorFonts.h"
 #include "DistortionControls.h"
 #include "GainEditor.h"
 #include "ImpulseLoadDialog.h"
@@ -154,7 +155,7 @@ public:
         g.setColour(Colour(0xe61c242d));
         g.fillRoundedRectangle(box.toFloat(), 4);
         g.setColour(Chrome::text);
-        g.setFont(FontOptions(12.f));
+        g.setFont(Fonts::readout());
         g.drawText(text, box.reduced(5, 0), Justification::centred);
     }
 
@@ -166,7 +167,7 @@ public:
         if (imported && !gain.isVisible()) {
             const auto name = imported->fileName.isEmpty() ? String("Embedded IR") : imported->fileName;
             const auto text = name.substring(0, 38) + String::fromUTF8(modelled ? "  ·  Modelled" : "  ·  Direct");
-            const int width = GlyphArrangement::getStringWidthInt(Font(FontOptions(12.f)), text) + 16;
+            const int width = GlyphArrangement::getStringWidthInt(Fonts::readout(), text) + 16;
             badge(g, (int) a.getX() + 5, (int) a.getBottom() - 25, width, text);
         }
     }
@@ -509,7 +510,7 @@ private:
                 text = position + "   " + String(p.y, 3) + "   Sharpness " + String(roundToInt(p.sharpness * 100)) + "%";
             }
         }
-        g.setFont(FontOptions(12.f));
+        g.setFont(Fonts::readout());
         g.setColour(filtered && (active < 0 || leftEdit) ? filteredInk : Chrome::text);
         g.drawText(text, a.toNearestInt().reduced(8, 5).removeFromTop(16),
                 left ? Justification::centredLeft : Justification::centredRight);

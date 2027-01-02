@@ -2,6 +2,7 @@
 #include <UI/Properties/PropertySegmentedSelector.h>
 #include <UI/Properties/PropertyControls.h>
 
+#include "EditorFonts.h"
 #include "ActionIcon.h"
 #include "GainEditor.h"
 #include "TailEditor.h"
@@ -48,6 +49,7 @@ public:
         ,   tail(model)
         ,   mesh(createTailMeshEditor(effect, tail, editor)) {
         addChildComponent(*mesh);
+        Fonts::styleSelector(tool);
         editor.addAndMakeVisible(tool);
         tool.onChange = [this](const String& value) {
             const bool editing = value == "mesh";
@@ -59,6 +61,7 @@ public:
             repaint();
         };
         editor.addAndMakeVisible(view);
+        Fonts::styleSelector(mode);
         editor.addAndMakeVisible(mode);
         editor.addAndMakeVisible(play);
         play.setComponentID("ping");

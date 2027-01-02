@@ -3,6 +3,7 @@
 #include <UI/CompressorTransfer.h>
 #include <UI/Properties/PropertyControls.h>
 
+#include "EditorFonts.h"
 #include "MaximizerBand.h"
 
 namespace Effects {
@@ -120,17 +121,17 @@ public:
             mark(curve.knee(), Band::Threshold, accent);
         }
 
-        g.setFont(FontOptions(16.f, Font::bold));
+        g.setFont(Fonts::section());
         g.setColour(Chrome::text);
         g.drawText(band.name, cell.reduced(10, 8), Justification::topLeft);
         const float reduction = band.reduction.load() * 0.1f;
         g.setColour(plot.accent(0.9f));
-        g.setFont(FontOptions(13.f));
+        g.setFont(Fonts::control());
         g.drawText(String(0.f - reduction, 1) + " dB", cell.reduced(10, 8).withTrimmedTop(20),
                 Justification::topLeft);
         g.fillRect(area.withX(area.getRight() + 3).withWidth(4).withHeight(area.getHeight() * jmin(1.f, reduction / 30)));
         if (target == Band::BendX) {
-            g.setFont(FontOptions(11.f));
+            g.setFont(Fonts::legend());
             g.setColour(Chrome::text);
             const auto text = "Sharpness " + String(roundToInt(100 * band.value(Band::Sharpness))) + "%";
             g.drawText(text, geometry.sharpnessLabel, Justification::centredRight);
@@ -314,7 +315,7 @@ public:
             g.fillPath(tint);
         }
         const auto row = lastRow.translated(0, globalInset);
-        g.setFont(FontOptions(16.f, Font::bold));
+        g.setFont(Fonts::section());
         g.setColour(Chrome::text);
         g.drawText("Global", row.withWidth(titleWidth), Justification::centred);
         g.setColour(Chrome::border);

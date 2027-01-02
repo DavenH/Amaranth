@@ -1,5 +1,6 @@
 #include <Midi/CanvasChromePalette.h>
 
+#include "EditorFonts.h"
 #include "ImpulseLoadDialog.h"
 
 namespace Effects {
@@ -29,7 +30,7 @@ void ImpulseLoadDialog::Choice::paintButton(Graphics& g, bool over, bool down) {
     if (selected) {
         g.fillEllipse(18, 19, 6, 6);
     }
-    g.setFont(FontOptions(15.f, Font::bold));
+    g.setFont(Fonts::section());
     g.setColour(isEnabled() ? Chrome::text : Chrome::mutedText);
     g.drawText(getButtonText(), 36, 9, getWidth() - 46, 26, Justification::centredLeft);
     const auto area = bounds.reduced(14, 0).withY(41).withHeight(99);
@@ -51,7 +52,7 @@ void ImpulseLoadDialog::Choice::paintButton(Graphics& g, bool over, bool down) {
     }
     g.setColour(Colour(0xff35404b));
     g.drawRoundedRectangle(area, 3, 1);
-    g.setFont(FontOptions(14.f));
+    g.setFont(Fonts::body());
     g.setColour(Colour(0xffb3c0d0));
     const String description = !fitted ? "Keep the recorded waveform. You can still edit its gain envelope."
             : owner.candidate.imported && !isEnabled() ? "No curve could be fitted in this interval."
@@ -99,7 +100,7 @@ void ImpulseLoadDialog::paint(Graphics& g) {
     g.drawHorizontalLine(box.getBottom() - 58, (float) box.getX(), (float) box.getRight());
     auto title = box.reduced(21, 16);
     g.setColour(Chrome::text);
-    g.setFont(FontOptions(19.f, Font::bold));
+    g.setFont(Fonts::title());
     g.drawText("Load impulse response", title.removeFromTop(30), Justification::centredLeft);
     auto info = title.removeFromTop(27);
     String details = "Reading audio and fitting curve...";
@@ -112,12 +113,12 @@ void ImpulseLoadDialog::paint(Graphics& g) {
     } else if (!loading.valid()) {
         details = "Choose a non-silent audio file.";
     }
-    g.setFont(FontOptions(15.f, Font::bold));
+    g.setFont(Fonts::section());
     const auto name = source.getFileName();
     const int width = jmin(190, GlyphArrangement::getStringWidthInt(g.getCurrentFont(), name) + 12);
     g.drawText(name, info.removeFromLeft(width).withTrimmedRight(8), Justification::centredLeft);
     g.setColour(Chrome::mutedText);
-    g.setFont(FontOptions(14.f));
+    g.setFont(Fonts::body());
     g.drawText(details, info, Justification::centredLeft);
 }
 

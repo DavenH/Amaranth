@@ -1,8 +1,8 @@
 #pragma once
 
 #include <Midi/CanvasChromePalette.h>
-#include <UI/Properties/CanvasChromeMetrics.h>
 
+#include "EditorFonts.h"
 #include "DistortionModel.h"
 
 namespace Effects {
@@ -25,7 +25,7 @@ public:
     void paint(Graphics& g) override {
         auto bounds = getLocalBounds();
         g.setColour(Colour(0xffa3afbc));
-        g.setFont(FontOptions(12.f));
+        g.setFont(Fonts::readout());
         g.drawText("Input peaks", bounds.withTrimmedRight(146), Justification::centredRight);
         const auto bar = bounds.removeFromRight(120).withHeight(5).withY(getHeight() / 2 - 8);
         drawPeak(g, bar, positive, "+", Colour(0xffffc385));

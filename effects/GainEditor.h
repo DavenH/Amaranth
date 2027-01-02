@@ -2,6 +2,7 @@
 
 #include <Midi/CanvasChromePalette.h>
 
+#include "EditorFonts.h"
 #include "Processor.h"
 #include "TailEnvelope.h"
 
@@ -48,7 +49,7 @@ protected:
     void drawGain(Graphics& g, const TailEnvelope& current, const Scale& axes) const {
         drawScales({ g, axes.area, axes.area }, current, axes);
         const auto label = axes.area.toNearestInt().reduced(8, 5).removeFromTop(18);
-        g.setFont(FontOptions(12.f));
+        g.setFont(Fonts::readout());
         g.setColour(Amaranth::CanvasChromePalette::canvasBackground);
         g.drawText(readout(current), label.translated(0, 1), Justification::centredRight);
         g.setColour(Amaranth::CanvasChromePalette::text);

@@ -1,10 +1,10 @@
 #include <UI/GrainWash.h>
-#include <UI/HeadingFont.h>
 #include <Midi/CanvasChromePalette.h>
 #include <UI/Properties/PropertyControls.h>
 #include <UI/Properties/PropertySegmentedSelector.h>
 #include <UI/Properties/CanvasChromeMetrics.h>
 
+#include "EditorFonts.h"
 #include "Processor.h"
 
 namespace Effects {
@@ -111,7 +111,7 @@ void Plot::trace(Path line, float baseline, int textureOffset) const {
 
 void Plot::label(String text, float x, float y) const {
     g.setColour(Chrome::mutedText);
-    g.setFont(FontOptions(CanvasChromeMetrics::legendFontSize));
+    g.setFont(Fonts::legend());
     g.drawText(text, roundToInt(x) - 48, roundToInt(y) - 7, 96, 14, Justification::centred);
 }
 
@@ -128,15 +128,15 @@ public:
         slider.setSliderStyle(Slider::RotaryVerticalDrag);
         slider.setMouseCursor(MouseCursor::UpDownResizeCursor);
         slider.setRelativeDragDistance(dialDragPixels);
-        label.setFont(Amaranth::headingFont(13.f));
+        label.setFont(Fonts::caption());
         label.setColour(Label::textColourId, Chrome::text);
         label.setBorderSize({});
         label.setMouseCursor(MouseCursor::IBeamCursor);
         label.setTooltip(c.help);
         label.addMouseListener(this, false);
-        value.setFont(Amaranth::headingFont(15.f));
+        value.setFont(Fonts::value());
         value.setMinimumHorizontalScale(0.55f);
-        unit.setFont(FontOptions(11.f));
+        unit.setFont(Fonts::unit());
         unit.setColour(Label::textColourId, Chrome::navigationAccent);
         if (c.caption.isNotEmpty()) {
             label.setText(c.caption, dontSendNotification);
@@ -259,7 +259,7 @@ public:
     }
 
     void paint(Graphics& g) override {
-        const Font font(FontOptions(CanvasChromeMetrics::sectionTitleFontSize, Font::bold));
+        const auto font = Fonts::section();
         g.setFont(font);
         for (const auto& section : sections) {
             const auto& name = section.group.name;
@@ -319,7 +319,7 @@ class PresetName final : public TextButton {
 public:
     void paintButton(Graphics& g, bool hover, bool down) override {
         g.setColour(hover || down || hasKeyboardFocus(false) ? copper : Chrome::text);
-        g.setFont(FontOptions(12.f));
+        g.setFont(Fonts::control());
         g.drawFittedText(getButtonText(), getLocalBounds().reduced(6, 0).withTrimmedRight(12),
                 Justification::centredLeft, 1);
         g.fillPath(triangle());
@@ -345,6 +345,7 @@ public:
         name.setTitle("Preset menu");
         name.setComponentID("Preset menu");
         name.setMouseCursor(MouseCursor::PointingHandCursor);
+        Fonts::styleSelector(side);
         addAndMakeVisible(side);
         refresh();
         previous.onClick = [this] { step(-1); };
@@ -387,6 +388,7 @@ private:
 
     void menu() {
         PopupMenu menu;
+        menu.setLookAndFeel(&getLookAndFeel());
         for (int i = 0; i < effect.getNumPrograms(); ++i) {
             menu.addItem(i + 1, effect.getProgramName(i), true, effect.presetTitle() == effect.getProgramName(i));
         }
@@ -422,7 +424,8 @@ private:
                             : safe->effect.loadPreset(file);
                     if (!ok) {
                         AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon, "Preset",
-                                save ? "Could not write the preset." : "Choose a preset for " + safe->effect.getName());
+                                save ? "Could not write the preset." : "Choose a preset for " + safe->effect.getName(),
+                                {}, safe.getComponent());
                     }
                 });
     }
@@ -447,12 +450,13 @@ public:
                 selector.setSelectedValue(control.choices[roundToInt(index)]);
                 editor.repaint();
             }) {
+        Fonts::styleSelector(selector);
         editor.addAndMakeVisible(selector);
         selector.setSize(38 * control.choices.size(), 24);
         editor.addChildComponent(label);
         label.setText(control.name, dontSendNotification);
         label.setColour(Label::textColourId, Chrome::mutedText);
-        label.setFont(FontOptions(CanvasChromeMetrics::labelFontSize));
+        label.setFont(Fonts::readout());
         label.setJustificationType(Justification::centredRight);
         selector.onChange = [this](const String&) {
             attachment.setValueAsCompleteGesture((float) selector.selectedIndex());
@@ -506,7 +510,7 @@ public:
         const int x = stacked ? bounds.getCentreX() - 36 : 0;
         if (stacked) {
             g.setColour(Chrome::text);
-            g.setFont(Amaranth::headingFont(13.f));
+            g.setFont(Fonts::caption());
             g.drawText("Output", bounds.withHeight(16), Justification::centred);
         }
         const int segments = barsOnly ? 25 : 18;
@@ -517,7 +521,7 @@ public:
         if (barsOnly) {
             return;
         }
-        g.setFont(FontOptions(CanvasChromeMetrics::labelFontSize));
+        g.setFont(Fonts::readout());
         g.setColour(level > 0 ? copper : Chrome::text);
         g.drawText(level <= -60 ? "-inf dB" : String(level, 1) + " dB",
                 stacked ? bounds.withHeight(16).withY(bounds.getCentreY() + 7) : bounds.withTrimmedLeft(73),
@@ -528,6 +532,40 @@ private:
     float level = -60;
 };
 
+class EffectLookAndFeel final : public LookAndFeel_V4 {
+public:
+    Font getPopupMenuFont() override { return Amaranth::mediumFont(16.f); }
+    Font getTextButtonFont(TextButton&, int) override { return Amaranth::headingFont(16.f); }
+    Font getAlertWindowTitleFont() override { return Fonts::title(); }
+    Font getAlertWindowMessageFont() override { return Fonts::body(); }
+    Font getAlertWindowFont() override { return Fonts::body(); }
+
+    Rectangle<int> getTooltipBounds(const String& text, Point<int> point, Rectangle<int> parent) override {
+        const auto layout = tooltip(text, (float) parent.getWidth());
+        const int width = (int) std::ceil(layout.getWidth()) + 16;
+        const int height = (int) std::ceil(layout.getHeight()) + 8;
+        const int x = point.x + width + 16 <= parent.getRight() ? point.x + 16 : point.x - width - 12;
+        const int y = point.y + height + 18 <= parent.getBottom() ? point.y + 18 : point.y - height - 8;
+        return Rectangle<int>(x, y, width, height).constrainedWithin(parent);
+    }
+
+    void drawTooltip(Graphics& g, const String& text, int width, int height) override {
+        const Rectangle<float> bounds((float) width, (float) height);
+        g.setColour(findColour(TooltipWindow::backgroundColourId));
+        g.fillRoundedRectangle(bounds, 4.f);
+        tooltip(text, bounds.getWidth()).draw(g, bounds.reduced(8, 4));
+    }
+
+private:
+    TextLayout tooltip(const String& text, float width) const {
+        AttributedString message;
+        message.append(text, Fonts::control(), findColour(TooltipWindow::textColourId));
+        TextLayout layout;
+        layout.createLayout(message, jmin(360.f, width - 16));
+        return layout;
+    }
+};
+
 class Editor final : public AudioProcessorEditor, private Timer {
 public:
     explicit Editor(Processor& owner) :
@@ -535,6 +573,7 @@ public:
         ,   effect(owner)
         ,   overlay(effect.createOverlay(*this))
         ,   presets(owner) {
+        setLookAndFeel(&style);
         addAndMakeVisible(presets);
         addAndMakeVisible(meter);
         if (overlay) {
@@ -561,6 +600,8 @@ public:
         setSize(effect.editorWidth(), controlsTop() + rows * dialRowStride + 6);
         startTimerHz(24);
     }
+
+    ~Editor() override { setLookAndFeel(nullptr); }
 
     void resized() override {
         if (compact()) {
@@ -593,7 +634,7 @@ public:
             g.fillRect(0, 0, getWidth(), 44);
         }
         g.setColour(Chrome::text);
-        g.setFont(FontOptions(CanvasChromeMetrics::editorTitleFontSize, Font::bold));
+        g.setFont(Fonts::title());
         g.drawText(effect.getName(), 18, 0, 136, 44,
                 Justification::centredLeft);
         if (compact() || !g.clipRegionIntersects(plotBounds())) {
@@ -690,6 +731,7 @@ private:
     }
 
     Processor& effect;
+    EffectLookAndFeel style;
     std::unique_ptr<Component> overlay;
     OwnedArray<Dial> dials;
     std::unique_ptr<DialHeadings> headings = effect.dialGroups.empty() ? nullptr : std::make_unique<DialHeadings>(effect.dialGroups);

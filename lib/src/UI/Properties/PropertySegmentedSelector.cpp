@@ -65,7 +65,7 @@ public:
             icon->drawWithin(graphics, bounds.reduced(4.5f), RectanglePlacement::centred, opacity);
         } else {
             graphics.setColour(kText.withAlpha(opacity));
-            graphics.setFont(FontOptions(10.f).withStyle(getToggleState() ? "Bold" : "Regular"));
+            graphics.setFont(getToggleState() ? owner.selectedFont : owner.normalFont);
             graphics.drawText(label, getLocalBounds().withTrimmedBottom(ticks.empty() ? 0 : 4), Justification::centred);
         }
         const float start = (getWidth() - (float) ticks.size() * 9.f + 3.f) * 0.5f;
@@ -131,6 +131,12 @@ PropertySegmentedSelector::PropertySegmentedSelector(
 }
 
 PropertySegmentedSelector::~PropertySegmentedSelector() = default;
+
+void PropertySegmentedSelector::setFonts(Font normal, Font selected) {
+    normalFont = std::move(normal);
+    selectedFont = std::move(selected);
+    repaint();
+}
 
 void PropertySegmentedSelector::setHoverMessageProvider(
         std::function<String(const String&)> provider) {
