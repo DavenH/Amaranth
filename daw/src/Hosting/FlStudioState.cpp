@@ -2,6 +2,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 
 #include "Hosting/FlStudioState.h"
+#include "Import/Flp.h"
 
 namespace Daw {
 
@@ -9,22 +10,60 @@ using namespace juce;
 
 // FL's AU keeps the FLP at the end of a single FPCh VST program inside an
 // Apple property list. Keep the installed version's program and port settings.
-static bool replaceProject(CFMutableDictionaryRef dictionary, const MemoryBlock& project) {
+static CFDataRef programData(CFDictionaryRef dictionary) {
     const auto value = CFDictionaryGetValue(dictionary, CFSTR("vstdata"));
     if (!value || CFGetTypeID(value) != CFDataGetTypeID()) {
-        return false;
+        return nullptr;
     }
-    auto data = static_cast<CFDataRef>(value);
+    return static_cast<CFDataRef>(value);
+}
+
+static Span<const uint8> embeddedProject(CFDataRef data) {
+    if (!data) {
+        return {};
+    }
     const auto* start = CFDataGetBytePtr(data);
     const auto* end = start + CFDataGetLength(data);
     if (end - start < 60 || memcmp(start, "CcnK", 4) || memcmp(start + 8, "FPCh", 4)) {
-        return false;
+        return {};
     }
     constexpr char marker[] = "FLhd";
     const auto* header = std::search(start + 60, end, marker, marker + 4);
     if (end - header < 22 || ByteOrder::littleEndianInt(header + 18) != end - header - 22) {
+        return {};
+    }
+    return { header, (size_t) (end - header) };
+}
+
+ExpressionChannels flStudioChannels(const MemoryBlock* state) {
+    if (!state || !state->getSize()) {
+        return {};
+    }
+    const auto* start = static_cast<const UInt8*>(state->getData());
+    if (state->getSize() >= 4 && !memcmp(start, "FLhd", 4)) {
+        return Flp::sytrusChannels({ start, state->getSize() });
+    }
+    auto bytes = CFDataCreateWithBytesNoCopy(nullptr, start, (CFIndex) state->getSize(), kCFAllocatorNull);
+    auto plist = CFPropertyListCreateWithData(nullptr, bytes, kCFPropertyListImmutable, nullptr, nullptr);
+    CFRelease(bytes);
+    if (!plist) {
+        return { true };
+    }
+    const ScopeGuard release { [plist] { CFRelease(plist); } };
+    if (CFGetTypeID(plist) != CFDictionaryGetTypeID()) {
+        return { true };
+    }
+    return Flp::sytrusChannels(embeddedProject(programData((CFDictionaryRef) plist)));
+}
+
+static bool replaceProject(CFMutableDictionaryRef dictionary, const MemoryBlock& project) {
+    auto data = programData(dictionary);
+    const auto original = embeddedProject(data);
+    if (original.empty()) {
         return false;
     }
+    const auto* start = CFDataGetBytePtr(data);
+    const auto* header = original.data();
     MemoryOutputStream program;
     program.write(start, 4);
     const auto size = (int) (header - start + project.getSize());

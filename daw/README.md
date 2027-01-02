@@ -123,9 +123,16 @@ Slide notes become editable **Pitch** curves (press **B**) on held notes
 of the same colour. The highest matching note sets the chord's pitch change.
 Strata retains the slide timing and holds the new pitch until another slide
 or the note ends. Check the reported wheel range when assigning an instrument.
-For Sytrus, the importer sets up the wheel links and copies the patch inside
-the same FL Studio helper for each simultaneous bent voice (up to 15). If
-you add more overlapping bends later, the FL rack may need more voices.
+
+For Sytrus, Strata copies the patch inside the same FL Studio helper for
+each simultaneous bent voice and reserves one extra for editing (up to 15).
+Strata reads the rack and wheel ranges when loading the instrument. Each
+bent note uses a separate Sytrus instance for its whole duration, so an
+arpeggiator only sees notes sent to its own instance. Flat pitch curves
+stay on the main channel. When all linked voices are busy, additional
+notes play at base pitch on the main channel and keep their editable curves.
+Bends stop at the receiving voice's wheel range. Older projects keep their
+saved rack size.
 
 An active Fruity Peak Controller linked to Fruity Balance volume by
 `1-Input` or `0.8*(1-Input)` can become a native Ducker. The trigger must

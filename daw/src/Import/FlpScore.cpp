@@ -211,6 +211,11 @@ void placeClips(Tree track, Song& song, Lane lane, std::vector<Region>& parts) {
     auto& channel = song.rack.at(lane.first);
     if (lane.second == -1) {
         preparePitch(channel, parts, song.warnings, track["name"].toString());
+        // Leave room for a later pitch edit, including on tracks that
+        // had no slide markers when the rack was built.
+        if (channel.sytrusWrapper.getSize() && channel.pitchVoices < 15) {
+            ++channel.pitchVoices;
+        }
     }
     mergeOverlaps(parts);
     std::map<std::pair<int, int64>, Tree> originals;

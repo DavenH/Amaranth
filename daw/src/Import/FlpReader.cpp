@@ -49,30 +49,44 @@ private:
     Bytes data;
 };
 
+template <typename Visitor>
+void visitProject(Bytes data, bool extended, Visitor&& visit) {
+    Stream stream(data);
+    auto header = stream.take(22);
+    if (memcmp(header.data(), "FLhd", 4) || number(header, 4) != 6 || word(header, 8) != 0
+            || memcmp(header.data() + 14, "FLdt", 4) || number(header, 18) != data.size() - 22) {
+        throw String("Invalid FL Studio project header");
+    }
+    int remaining = 1000000;
+    while (!stream.empty()) {
+        if (--remaining < 0) {
+            throw String("Too many FL Studio events");
+        }
+        const int id = stream.take(1)[0];
+        int kind = id >> 6;
+        if (id == 172) {
+            if (!extended) {
+                throw String("Extended FL Studio events are unsupported");
+            }
+            kind = (int) (number(stream.take(4)) >> 30);
+        }
+        auto value = stream.take(kind == 3 ? stream.length() : size_t(1) << kind);
+        if (id != 172 && !visit(id, value)) {
+            break;
+        }
+    }
+}
+
 class Reader {
 public:
     Song decode(Bytes data) {
-        Stream stream(data);
-        auto header = stream.take(22);
-        if (memcmp(header.data(), "FLhd", 4) || number(header, 4) != 6 || word(header, 8) != 0
-                || memcmp(header.data() + 14, "FLdt", 4) || number(header, 18) != data.size() - 22) {
-            throw String("Invalid FL Studio project header");
-        }
-        song.ppq = word(header, 12);
+        visitProject(data, false, [this](int id, Bytes value) {
+            event(id, value);
+            return true;
+        });
+        song.ppq = word(data, 12);
         if (!song.ppq) {
             throw String("Invalid FL Studio timing");
-        }
-        int remaining = 1000000;
-        while (!stream.empty()) {
-            if (--remaining < 0) {
-                throw String("Too many FL Studio events");
-            }
-            const auto id = stream.take(1)[0];
-            if (id == 172) {
-                throw String("Extended FL Studio events are unsupported");
-            }
-            auto value = stream.take(id >= 192 ? stream.length() : size_t(1) << (id / 64));
-            event(id, value);
         }
         return std::move(song);
     }
@@ -296,6 +310,50 @@ private:
     String effect;
 };
 
+}
+
+ExpressionChannels sytrusChannels(Bytes project) {
+    // Saved AU programs use the installed FL version, which can include
+    // extended events. Read only rack identities, wheel links and ranges.
+    std::array<bool, 16> sytrus {}, linked {};
+    std::array<int, 16> ranges;
+    ranges.fill(2);
+    int index = -1;
+    try {
+        visitProject(project, true, [&](int id, Bytes data) {
+            if (id == 236) {
+                return false;
+            }
+            if (id == 226 && data.size() == 20 && word(data) == 255 && word(data, 8) == 4) {
+                const int member = word(data, 2);
+                if (member < 16 && word(data, 10) == member) {
+                    linked[member] = true;
+                }
+            } else if (id == 64) {
+                index = word(data);
+            } else if (isPositiveAndBelow(index, 16)) {
+                if (id == 201) {
+                    sytrus[index] = (data.size() == 7 && !memcmp(data.data(), "Sytrus", 7))
+                            || (data.size() == 14 && !memcmp(data.data(), u"Sytrus", 14));
+                } else if (id == 215 && data.size() >= 116) {
+                    ranges[index] = (int) number(data, 112);
+                }
+            }
+            return true;
+        });
+    } catch (const String&) {
+        return { true };
+    }
+    if (!sytrus[0]) {
+        return {};
+    }
+    ExpressionChannels result { true };
+    for (int i = 1; i < 16; ++i) {
+        if (sytrus[i] && linked[i] && ranges[i] > 0 && ranges[i] <= 48) {
+            result.ranges[i] = ranges[i];
+        }
+    }
+    return result;
 }
 
 Song read(const File& file) {

@@ -34,6 +34,7 @@ add_executable(AmaranthDaw_tests
     ../src/Hosting/Catalog.cpp
     ../src/Hosting/BridgeTransport.cpp
     ../src/Hosting/PluginHosting.cpp
+    ../src/Hosting/FlStudioState.cpp
     ../src/Hosting/PluginLoader.cpp
     ../src/Hosting/VoiceTargets.cpp
     ../src/Hosting/EditorWindow.cpp

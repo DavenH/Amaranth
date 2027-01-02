@@ -90,3 +90,28 @@ the wheel via event 226, with the matching range in event 215 at byte 112.
 Both copies of the patch matched the prior audition after AU recall.
 The isolated render confirmed the upper voice moved while the other held.
 The four-track audition reopened and rendered with no clipped samples.
+
+## Pitch editing after import
+
+The isolated FL AU maps MIDI channels to separate rack entries. Verify
+Sytrus destinations and their wheel ranges when building the playback graph,
+using the raw FLP or the AU's saved program. Reuse the bounded event reader
+without importing a second score. Keep this work off the audio thread and
+out of the note edit path. SequenceNode owns member allocation, wheel
+sampling, channel chase and ordinary note merging. Keep independent bends
+on available members. Send overflow through the ordinary gate path and
+retain the original curves. Each Sytrus instance sees only its own notes,
+so a patch's internal arpeggiator cannot see notes sent to other members.
+
+Test repeated edits, two overlapping curves against a one-member rack,
+range conversion, shared-pitch releases, recovered AU state and playback
+through the installed bridge. Replace the assumption of 15 available
+members for imported Sytrus. Leave other instrument routing intact.
+
+New imports reserve one spare wheel per Sytrus track within the 15-member
+limit. Existing projects retain the saved rack. A flat, unmodulated pitch
+curve leaves a note on the main channel. Playback scales nonzero bends to
+the linked wheel's range, clamping at that range. A saved two-entry rack
+reproduced the missing attack before the fix and restored it after. A
+fresh import retained its extra voices, wheel links, patch content, clips
+and gains across save and reopen. The full render completed without clipping.

@@ -620,3 +620,12 @@ removing the request copy. TrilinearMeshSlicer copied the dimensions vector
 once per cube before checking whether depth projection was enabled. Disabled
 projection now skips setup. Both ordinary and chained renders borrow the
 request and scope the instrumentation pointer to the bake.
+
+## Fixed: imported Sytrus drops notes on unpopulated MIDI channels
+
+A two-entry Bells rack with one linked wheel played a staggered pair when
+only the first note had pitch expression. Adding expression to the second
+note sent its entire gate to empty channel 3. A solo FL AU render lost
+the second attack and its 357 Hz component even before the bend started.
+The same render restored that attack when overflow returned to the
+ordinary track channel. See `strata-flp.md` for the routing policy.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Hosting/VoiceTargets.h"
 #include "Project/Project.h"
 
 namespace Daw {
@@ -63,6 +64,7 @@ struct Song {
     juce::StringArray warnings;
 };
 
+ExpressionChannels sytrusChannels(juce::Span<const juce::uint8> project);
 void resolveSlides(Song& song);
 juce::MemoryBlock sytrusProject(const Song& song, const Channel& channel);
 Song read(const juce::File& file);

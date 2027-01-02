@@ -404,4 +404,57 @@ TEST_CASE("Imported Sytrus racks reserve one identical patch per overlapping whe
     }
 }
 
+TEST_CASE("Edited Sytrus notes use linked wheels and overflow through ordinary gates", "[daw][flp][expression]") {
+    Flp::Song song;
+    song.ppq = 96;
+    song.versionText = MemoryBlock("21.0", 5);
+    song.unicode = true;
+    Flp::Channel channel;
+    channel.state = MemoryBlock("Patch", 5);
+    channel.sytrusWrapper = MemoryBlock("Wrapper", 7);
+    channel.pitchRange = 12;
+    Tree track("track", { { "channel", 1 } });
+    Tree clip("clip", { { "id", "phrase" }, { "startBeat", 0. }, { "lengthBeats", 4. } });
+    track.appendChild(clip, nullptr);
+    Phrase phrase;
+    phrase.notes = { { 50, 80, 0., 2. }, { 64, 90, 0., 1. }, { 67, 95, .25, .5 }, { 72, 70, 1., .5 } };
+    phrase.notes[0].expression.points = { { 0.f, 0.f }, { 1.f, 0.f } };
+    for (int i : { 1, 2, 3 }) {
+        phrase.notes[i].expression.points = { { 0.f, 1.f }, { 1.f, 1.f } };
+    }
+    SequenceNode::ClipCache cache;
+    auto prepare = [&](int members) {
+        channel.pitchVoices = members;
+        const auto data = Flp::sytrusProject(song, channel);
+        const auto routing = Flp::sytrusChannels({ static_cast<const uint8*>(data.getData()), data.getSize() });
+        clip.setProperty("notes", events(phrase)["notes"], nullptr);
+        return SequenceNode::Schedule(SequenceNode::prepare(track, 120., 48000., &cache, false, routing));
+    };
+    size_t index = 0;
+    const auto plain = prepare(0).before(24000, index);
+    REQUIRE(plain.notes[64] == 90);
+    REQUIRE(plain.notes[67] == 95);
+
+    const auto edited = prepare(1);
+    const auto overlap = edited.before(24000, index);
+    REQUIRE(overlap.notes[50] == 80);
+    REQUIRE(overlap.voices[1].pitch == 64);
+    REQUIRE(overlap.voices[1].wheel == 8875);
+    REQUIRE(overlap.notes[67] == 95);
+    REQUIRE(overlap.voices[2].velocity == 0);
+    REQUIRE(edited.before(48001, index).voices[1].pitch == 72);
+    REQUIRE(edited.before(73000, index).voices[1].wheel == 8192);
+    REQUIRE(readExpression(clip["notes"][2]["expression"]) == phrase.notes[2].expression);
+
+    const auto independent = prepare(2).before(24000, index);
+    REQUIRE(independent.voices[2].pitch == 67);
+    REQUIRE(independent.voices[2].wheel == 8875);
+    REQUIRE(independent.notes[67] == 0);
+
+    phrase.notes[2].pitch = 50;
+    const auto sameKey = prepare(1);
+    REQUIRE(sameKey.before(40000, index).notes[50] > 0);
+    REQUIRE(sameKey.before(96001, index).notes[50] == 0);
+}
+
 }
