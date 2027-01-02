@@ -1,5 +1,141 @@
 # Audio Bug Notes
 
+## Cycle 2 spectral oscillator images on Basic Lead
+
+At `4e5f9f13`, open factory `pwm-2` or `res-lead`, expand
+`factory-basic-lead` with `exportPatternSchedule` and pass its events to
+`captureAudio` for 4000 ms (native rate, block 256, voiceDurationSeconds 0,
+randomSeed 34). At 48 kHz each preset produced identical WAV bytes with
+Voice oversampling set to 1x, 2x and 8x. GraphCompiler read the setting,
+but the spectral playback path ignored it.
+
+To isolate G4, disable delay and pitchEnvelope1 and set PWM unison order
+to 1. Measure the left channel from 1.10 to 1.38 s with a coherent-gain
+corrected Blackman-Harris window. The following peaks move with sample
+rate while their source harmonics stay put.
+
+| Preset | Source | Image at 44.1 kHz | Image at 48 kHz | Level at 48 kHz |
+| --- | ---: | ---: | ---: | ---: |
+| pwm-2 | H42, 16464 Hz | 10388 Hz | 14288 Hz | −56.5 dBFS |
+| res-lead | H27, 10584 Hz | 4508 Hz | 8408 Hz | −60.1 dBFS |
+
+SpectralOscillatorRegionRuntime used 128 samples per G4 frame at both
+rates. FixedTimeCyclicFrameCompositor (PWM) and Resampling::resample
+(Res Lead) both used six-point Hermite interpolation. Its first image
+folds to `abs(sampleRate - (128 - h) * f0)`. Predicted image levels
+relative to H42 and H27 are −18.9 and −37.8 dB. Both match within 0.2 dB.
+At 96 kHz the frame doubles to 256 samples and the old 48 kHz peaks
+fall to −85 and −111 dBFS at those frequencies. These measurements
+isolate the mechanism. Audibility in the full mix is unverified.
+
+### Cycle 2 fix and retest
+
+At Voice 2× the new 256-sample G4 reconstruction and 16-tap periodic sinc
+reader reduced the measured 48 kHz peaks at 14,288 Hz to −89.0 dBFS
+(PWM-2) and at 8,408 Hz to −110.3 dBFS (Res Lead). The source harmonics
+changed by less than 1 dB. These numbers describe individual frequencies
+in the isolated render. The preceding D♯4 release also has a harmonic near
+8,400 Hz until about 1.16 s. Playback at 1×, 2× and 8× now produces distinct
+files for each factory preset. At unity output gain PWM-2 peaks at 1.002
+at 8× on this pattern. Leave headroom for fixed-point listening captures.
+
+### Remaining C5 brightness and PWM sidebands at b898e631
+
+Render both presets with Voice 4× using the same block size, seed and
+voice duration as above. Set output gain to 0.65. Play notes 60, 67, 72
+and 79 at velocity 110 for 940 ms each, with 1,300 ms between onsets.
+Compare 48 kHz with a 192 kHz render low-pass filtered and decimated to
+48 kHz (SciPy resample_poly, Kaiser β 12). Keep effects on. Measure the
+fraction of stereo STFT power above 8 kHz during C5 (2.60–3.54 s,
+50 ms Blackman-Harris windows, 5 ms hop, omit 40 ms at each end).
+
+| Preset | 48 kHz | 192 kHz downsampled | 48 kHz, magnitude range 0.70 → 0.55 |
+| --- | ---: | ---: | ---: |
+| pwm-2 | 20.4% | 20.3% | 5.8% |
+| res-lead | 33.8% | 33.7% | 6.3% |
+
+A single C5 capture near 300 ms shows the filter multiplying PWM H30
+by 10.74 (frame 225) and Res Lead H21 by 14.97 (frame 157). The boost
+already exists before the inverse FFT. Changing range alters the patch.
+These percentages measure brightness and cannot identify aliasing alone.
+
+For a separate PWM check disable delay and pitchEnvelope1, set unison
+order to one and play C5 alone. Sum stereo STFT power below 19 kHz more
+than 115 Hz from the nearest multiple of 523.251 Hz, relative to all
+power. Use 4,096-sample Blackman-Harris windows at 48 kHz, 8,192-point
+FFT, 240-sample hop and omit 12 frames at each end of the held note.
+
+| Voice | 64-sample updates | 16-sample updates |
+| --- | ---: | ---: |
+| 4× | −36.1 dB | −39.2 dB |
+| 8× | −37.4 dB | −45.4 dB |
+
+Matching the time raster length and updates per second at 192 kHz
+(quarter the Voice factor and four times the update interval in samples)
+reproduced all four results within 0.2 dB. With scratchEnvelope1 also
+disabled, the 48 kHz 4× / 64-sample result falls below −85 dB. Moving
+PWM creates real sidebands too. Further work should separate motion
+from control-rate images before changing the playback filter or defaults.
+
+### PWM-2 sidebands below the fundamental
+
+Using the four-note sequence above, keep Voice at 4× and disable only
+the delay. At 48 kHz the factory 64-sample interval gives 750 updates/s.
+Measure the left channel from 100 to 840 ms after note-on using the
+coherent-gain-corrected Blackman-Harris window and 1 Hz FFT spacing.
+The peak near 298 Hz on C5 measures −91.7 dBFS. G5 has a peak near
+31 Hz at −103.2 dBFS. Audibility at original levels remains unverified.
+
+Disable pitchEnvelope1 and set Unison order to one to track the tones.
+At 44,100, 46,080, 48,000 and 49,280 Hz the C5 peaks are 357, 326,
+296 and 276 Hz. G5 gives 95, 64, 34 and 14 Hz. All agree within 1 Hz
+with the difference between sampleRate / 64 and C5 H2 or G5 H1.
+
+Two isolated builds kept the original modulation and changed one variable
+at a time. Refreshing the time source every spectral update reduced the
+peak within 286–306 Hz on C5 by 15.8 dB. Replacing the raised cosine
+with a linear fade reduced it by 1.4 dB. G5 already refreshes every
+64 samples. Its 24–44 Hz peak dropped by 12.4 dB with the linear fade.
+These results concern individual bands. Any refresh policy change needs
+to preserve the first-cycle behavior documented in
+[pitch-independent spectral control](pitch-independent-spectral-frame-control.md).
+
+### PWM-2 frame blend comparison
+
+Use the same dry four-note sequence with the factory pitch envelope and
+Unison. At the 64-sample interval, measure RMS from 30 through 400 Hz in
+the left channel. Average power over 100 ms Blackman-Harris windows centered
+100–840 ms after note-on, with a 5 ms hop and 9,600-point FFT at 48 kHz.
+
+| Frame blend | C5 | G5 |
+| --- | ---: | ---: |
+| Raised cosine | −86.7 dBFS | −97.0 dBFS |
+| Catmull-Rom | −85.8 dBFS | −102.7 dBFS |
+| Cubic B-spline | −89.6 dBFS | −111.7 dBFS |
+
+All four raised-cosine interval renders match the original WAV bytes.
+B-spline reduced energy most on G5. The C5 peak within 286–306 Hz fell
+only 3.9 dB. The blend leaves the time-source refresh clock unchanged.
+These measurements include all signal in the band and cannot establish
+how much of it is audible or caused by aliasing.
+
+### Existing runtime test failures
+
+The `[voice-context][scratch]` selection fails the same six of eleven
+cases on the pre-existing December 31 test binary and with frame blending
+enabled. Four GraphCompiler cases fail scratch inheritance or attachment
+checks, GraphEditor fails inherited scratch lookup and NodeCanvasQueryModel
+fails the inherited hover text check.
+
+
+At f35a7da0, CycleV2_tests with
+`[runtime],[oscillator-region],[spectral-frame],[oversampling],[offline-audio]`
+and seed 1681161874 had 14 failing cases (17 assertions) across
+TestGraphRuntime, TestGraphAudioExecutor, TestGraphPreviewExecutor and
+TestNodePreviewProcessor. Examples include a final trace node of
+`globalOutput` versus `out`, silent traversal grids and preview pixels.
+These failures predate the oscillator playback changes.
+
 ## Strata VST3 reopen fixture compared the wrong capture (fixed)
 
 On 2026-12-29 the standalone `[plugin-host]` test with a debug CycleV2

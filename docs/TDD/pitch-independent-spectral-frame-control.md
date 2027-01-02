@@ -2,19 +2,53 @@
 
 ## Status
 
-In progress. The experimental Cycle V2 path is implemented behind the
-`pitchIndependentSpectralControl` Voice Context flag. The legacy path remains
-the default. Cycle 1 integration and the full shipping-quality interval and
-polyphony measurement matrix remain open, so this TDD is not complete.
+New Cycle 2 Voice Contexts use pitch-independent spectral control at 64
+samples with cubic B-spline blending. The clock and blend are causal.
+Explicit settings win on load. Presets without a blend inherit B-spline.
+Graphs saved before the clock switch existed retain pitch-clocked playback.
+Cycle 1 integration and the full interval and polyphony measurements remain open.
+
+## Voice Context frame interpolation
+
+The fixed-time path offers raised cosine, Catmull-Rom and uniform cubic
+B-spline. At control frontier n the cubic modes read
+frames n-3 through n at one continuous lane phase. They trace the segment
+from n-2 to n-1, adding one interval of timbre delay relative to cosine.
+Catmull-Rom passes through each snapshot and can overshoot. B-spline
+smooths the snapshots without prefiltering. Repeat the initial snapshot
+to seed history, so note-on starts immediately. Pitch and envelope clocks
+continue unchanged.
+
+The shared compositor owns the kernels. Prepare weights and two or four
+stereo frame slots per independent source before playback. Rotate slots
+without copying sample data. Keep the original harmonic grid, periodic sinc
+reader and source refresh cadence. The graph definition and compiler only
+declare and decode the choice. Voice Context dispatches the edit through
+the existing parameter command. Pitch-clocked regions ignore it.
+
+The shared DSP tests check impulse weights, stereo history and reset.
+The Cycle 2 test reloads the choice and compares 127- and 512-sample blocks.
+The [dry PWM-2 comparison](audio-bugs.md#pwm-2-frame-blend-comparison)
+covers all four intervals. `NodeDefinition` owns the creation defaults.
+`GraphSerializer` keeps clock compatibility alongside existing field migrations.
+`GraphCompiler` decodes the saved choices into the existing voice plan.
+The runtime still uses the same scheduler and interpolation kernels.
+
+In a release microbenchmark on Apple M3 Pro, the compositor took 1.13 µs
+per interval for raised cosine, 1.85 µs for Catmull-Rom and 1.84 µs for
+B-spline. These are median thread CPU times over 31 interleaved runs of
+4,096 intervals, 64 samples each, with two detuned C5 lanes reading shared
+256-sample mono frames. The benchmark includes frame advancement and periodic
+sinc reads. It excludes FFT work, mesh rendering and downstream effects.
 
 ## Fixed-time Unison optimization
 
 The compositor calculates one wrapped lookup position per lane sample. It
 compares the active left and right samples whenever the runtime writes a
-frame. If both the previous and target frames have bit-identical channels,
+frame. If all active frames have bit-identical channels,
 it interpolates once before applying the lane pans. Stereo transitions use
-independent channel values throughout the fade. Both paths keep the existing
-six-point Hermite polynomial and crossfade order.
+independent channel values throughout the fade. Both paths use the shared 16-tap
+periodic sinc reader and keep the existing crossfade order.
 
 The runtime recalculates phase increments at block start, on changes to MIDI
 offsets or external pitch envelopes, and at each spectral frontier when the
@@ -51,15 +85,15 @@ deallocations, locks, or waits.
 Implemented 2026-09-16:
 
 - `FixedTimeFrameClock` owns the pitch-independent absolute voice-sample
-  frontiers, and `FixedTimeCyclicFrameCompositor` owns periodic Hermite lookup,
-  phase-aligned two-frame composition, and complementary raised-cosine weights
+  frontiers, and `FixedTimeCyclicFrameCompositor` owns periodic sinc lookup,
+  phase-aligned composition, and the transition weights
   in the shared Cycle DSP library.
 - `SpectralOscillatorRegionRuntime` selects the fixed-time path only when the
   compiled Voice Context flag is true. It invokes the existing
   `SpectralOscillatorFrameRenderer` once per spectral frontier, retaining its
   mature FFT, layer, harmonic-cutoff, and IFFT order. Time-source morph and
   rasterization refresh on the neutral chained-cycle clock.
-- Each prepared runtime retains two frames and a precomputed transition table.
+- Each prepared runtime retains two or four frames and a precomputed weight table.
   Lane phase is continuous and lane-local; rendered frames remain shared across
   Unison lanes. The realtime path allocates and locks zero times after prepare.
 - The fixed-time tests use `acoustic-2.cyclegraph` with the flag enabled and
@@ -87,7 +121,7 @@ shipping quality mode; no V2-only spectral renderer was introduced.
   `3e-7` L2 over 96 samples. The first few samples still differ because the
   legacy resampler begins with zero-filled history while periodic lookup wraps.
 - A full first-cycle time-domain waveform and immediate fixed-time updating
-  compete for the same frame pair. The current contract renders at `H`, then
+  compete for the same frame pair. The raised-cosine mode renders at `H`, then
   completes the transition away from the note-on frame by `2H`, even when the
   first oscillator period is much longer. Bass 2 exposes this perceptually:
   its authored first-cycle shape can be replaced before that cycle finishes.
@@ -384,10 +418,10 @@ while silently delaying or clamping others.
 
 - An IFFT frame is indexed modulo its fixed power-of-two frame size.
 - Rendering a new frame does not restart oscillator phase.
-- Both transition frames are sampled at the same lane phase before weighting.
+- All transition frames are sampled at the same lane phase before weighting.
 - Pitch envelope, detune, initial phase, resampling spillover, and interpolation
   history remain lane-local.
-- The rendered frame pair, control frontier, mesh rasterization, and guide
+- The rendered frame history, control frontier, mesh rasterization, and guide
   randomness are shared across compatible unison lanes.
 - Oversampling uses the periodic frame's own wrapped continuation. It does not
   consume an acyclic tail from a preceding frame.
@@ -434,8 +468,8 @@ For frame size `N`, control interval `H`, harmonic count `K`, and unison order
 - one shared control frontier may perform one existing frame rasterization and
   spectral render, with its existing `O(N log N)` transform component;
 - frame-generation count is independent of `U`;
-- output work is `O(U)` per channel per sample with at most two periodic frame
-  lookups and one complementary blend per lane;
+- output work is `O(U)` per channel per sample with two periodic lookups for
+  raised cosine or four for cubic and one blend per lane;
 - advancing one output sample or one control frontier must not copy a complete
   frame;
 - no work may scale with unrelated graph nodes or resources;
@@ -444,13 +478,13 @@ For frame size `N`, control interval `H`, harmonic count `K`, and unison order
   serialization, or graph traversal.
 
 Sub-cycle rendering deliberately increases frame-generation work for low
-notes. Before selecting a default interval, measure frame rasterization and FFT
+notes. Before shipping the 64-sample default, measure frame rasterization and FFT
 cost per active voice at the largest supported frame size. The quality setting
 must express an interval in samples or time, not a misleading rate value, and
 must have a bounded worst-case realtime cost.
 
 Repeatedly retaining complete historical versions of every spectral frame or
-IR is not allowed. The cyclic compositor requires only the adjacent frame pair.
+IR is not allowed. The cyclic compositor uses two or four adjacent frames.
 
 ## Phase And Interpolation Policy
 
@@ -518,7 +552,7 @@ layers, harmonic cutoff, and IFFT.
 
 ### 6. Integrate unison and lifecycle
 
-Share each rendered frame pair across compatible lanes while retaining
+Share each rendered frame across compatible lanes while retaining
 lane-local phase, detune, pan, pitch, and output history. Cover repeated notes,
 note stealing, configuration publication, channel layout, and lifecycle-seeded
 guide randomness.
@@ -527,7 +561,7 @@ guide randomness.
 
 Measure representative static and evolving presets at MIDI 21, 36, 48, 60,
 and 84 with maximum supported polyphony and unison. Compare at least the
-existing 16, 64, 256, and 1024-sample interval choices. Choose defaults only
+existing 16, 64, 256, and 1024-sample interval choices. Ship defaults only
 after recording worst-case frame-generation counts, callback cost, and audible
 transition behavior.
 
@@ -612,19 +646,14 @@ normalize, time-warp, or loosen thresholds to hide a scheduling difference.
 
 ## Open Design Questions
 
-1. Should the first shipping mode use a raised-cosine transition over exactly
-   `H` samples, or a shorter transition followed by a target-only hold?
-2. Should the existing half-frame seam fade remain outside the new compositor,
+1. Should the existing half-frame seam fade remain outside the new compositor,
    be subsumed by it, or apply only to legacy whole-cycle mode?
-3. What maximum FFT/rasterization work per voice is acceptable, and which
+2. What maximum FFT/rasterization work per voice is acceptable, and which
    control intervals satisfy that bound on supported systems?
-4. Should Cycle retain an explicit legacy whole-cycle quality mode for preset
-   compatibility?
-5. When a new target arrives before a prior transition completes under a future
+3. When a new target arrives before a prior transition completes under a future
    variable-hop policy, should the compositor snapshot the audible mixture or
-   retain more than two source frames? The fixed-hop initial implementation
-   should avoid this case by making transition duration no greater than `H`.
-6. Can the existing frame-size and resampling policy remain fixed for the
+   retain unevenly spaced source frames?
+4. Can the existing frame-size and resampling policy remain fixed for the
    lifetime of every note under all supported pitch-envelope ranges?
 
 ## Completion Criteria

@@ -294,7 +294,7 @@ TEST_CASE("Offline spectral capture records equivalent harmonic boundaries",
     REQUIRE(postLayer != nullptr);
     REQUIRE(reconstructed != nullptr);
     REQUIRE(pitchClocked != nullptr);
-    REQUIRE(time->primary.size() == reconstructed->primary.size());
+    REQUIRE(2 * time->primary.size() == reconstructed->primary.size());
     REQUIRE(forward->primary.size()
             == LogRegionMapping(
                     48 + LogRegionMapping::legacyMidiNoteBias).regionSize());
@@ -633,4 +633,48 @@ TEST_CASE("Large individual Unison presets compile every voice and render stereo
         }
     }
   #endif
+}
+
+TEST_CASE("Voice oversampling changes time sources without moving spectral controls",
+        "[cycle-v2][runtime][offline-audio][oversampling]") {
+    for (const auto* name : { "saw", "filter-saw", "spectral-reference" }) {
+        auto plan = audioPresetPlan(name);
+        const bool pureSpectrum = String(name) == "spectral-reference";
+        std::vector<float> previous;
+        for (int factor : { 1, 2, 4, 8 }) {
+            CAPTURE(name, factor);
+            plan.voiceContexts.front().oversampling = factor;
+            auto request = renderRequest(256, 67);
+            request.hasRandomSeed = true;
+            request.randomSeed = 72;
+            CycleDsp::SpectralStageCaptureRecorder stages;
+            REQUIRE(stages.prepare(2048, 0));
+            request.spectralStageCapture = &stages;
+            auto result = OfflineGraphAudioRenderer::render(plan, 1, request);
+            REQUIRE(result.succeeded);
+            if (String(name) == "filter-saw") {
+                const auto* time = stages.record(CycleDsp::SpectralStage::TimeFrame, 0);
+                const auto* raster = stages.record(CycleDsp::SpectralStage::MagnitudeRaster, 0);
+                const auto* frame = stages.record(CycleDsp::SpectralStage::ReconstructedFrame, 0);
+                REQUIRE(time != nullptr);
+                REQUIRE(raster != nullptr);
+                REQUIRE(frame != nullptr);
+                REQUIRE(time->primary.size() == factor * 128);
+                REQUIRE(raster->primary.size() == 57);
+                REQUIRE(frame->primary.size() == 256);
+            }
+            auto& samples = result.channels[0];
+            REQUIRE(Buffer<float>(samples.data(), (int) samples.size()).normL2() > 0.01f);
+            if (!previous.empty()) {
+                REQUIRE((previous == samples) == pureSpectrum);
+            }
+            previous = samples;
+            request.blockSize = 173;
+            request.spectralStageCapture = nullptr;
+            auto split = OfflineGraphAudioRenderer::render(plan, 1, request);
+            REQUIRE(split.succeeded);
+            REQUIRE(Buffer<float>(samples.data(), (int) samples.size()).normDiffL2(
+                    { split.channels[0].data(), (int) samples.size() }) < 1.e-4f);
+        }
+    }
 }

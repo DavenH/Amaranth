@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Algo/FirDecimator.h>
 #include <Audio/CycleDsp/OscillatorLaneCore.h>
 #include <Audio/CycleDsp/UnisonCore.h>
 #include <Array/RingBuffer.h>
@@ -8,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <vector>
+#include <memory>
 
 namespace CycleV2 {
 
@@ -48,7 +50,8 @@ public:
             size_t maximumFrameCountToUse,
             int maximumCycleSamples,
             double sampleRate,
-            const CycleDsp::UnisonVoiceLayout& layout);
+            const CycleDsp::UnisonVoiceLayout& layout,
+            int oversampling = 1);
     void reset();
     void setVoiceLayout(const CycleDsp::UnisonVoiceLayout& next) {
         if (layout.order == next.order) {
@@ -79,11 +82,14 @@ private:
 
     size_t maximumFrameCount {};
     int maximumCycleSamples {};
+    int oversampling { 1 };
     double sampleRate { 44100.0 };
     CycleDsp::UnisonVoiceLayout layout;
     std::vector<LaneState> lanes;
     ScopedAlloc<float> laneBufferMemory;
     ScopedAlloc<float> scratchMemory;
+    std::array<ScopedAlloc<float>, 2> mix;
+    std::array<std::unique_ptr<FirDecimator>, 2> decimators;
 };
 
 }

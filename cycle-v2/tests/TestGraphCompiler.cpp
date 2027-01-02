@@ -466,18 +466,20 @@ TEST_CASE("Voice Context compiles pitch-independent spectral control",
     GraphNodeFactory factory;
     NodeGraph graph;
     graph.addNode(factory.createNode(NodeKind::VoiceContext, "voice", {}));
-    REQUIRE(GraphNodeStateEditor().setNodeParameter(
-            graph,
-            "voice",
-            "pitchIndependentSpectralControl",
-            "Pitch-independent spectral control",
-            "1").succeeded());
-
     const auto compiled = GraphCompiler().compile(graph);
-
     REQUIRE(compiled.succeeded());
     REQUIRE(compiled.plan.voiceContexts.size() == 1);
-    REQUIRE(compiled.plan.voiceContexts.front().pitchIndependentSpectralControl);
+    const auto& context = compiled.plan.voiceContexts.front();
+    REQUIRE(context.pitchIndependentSpectralControl);
+    REQUIRE(context.controlIntervalSamples == 64);
+    REQUIRE(context.frameInterpolation == CycleDsp::FrameInterpolation::CubicBSpline);
+
+    REQUIRE(GraphNodeStateEditor().setNodeParameter(
+            graph, "voice", "pitchIndependentSpectralControl", "Pitch-independent spectral control",
+            "0").succeeded());
+    const auto legacy = GraphCompiler().compile(graph);
+    REQUIRE(legacy.succeeded());
+    REQUIRE_FALSE(legacy.plan.voiceContexts.front().pitchIndependentSpectralControl);
 }
 
 TEST_CASE("Voice Context defaults reach volume and scratch Envelope sidechains",

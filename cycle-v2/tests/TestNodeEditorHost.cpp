@@ -1394,7 +1394,7 @@ TEST_CASE("Voice Context hosts semantic controls for every visible property",
     NodeEditorHost host(parent, commands, presentation, resources);
     Node voice = GraphNodeFactory().createNode(NodeKind::VoiceContext, "voice", {});
 
-    REQUIRE(host.bind(&voice, { 0, 0, 520, 488 }));
+    REQUIRE(host.bind(&voice, { 0, 0, 520, 524 }));
     DynamicObject automation;
     host.appendAutomationState(automation);
     const var state = automation.getProperty("voiceContext");
@@ -1420,13 +1420,14 @@ TEST_CASE("Voice Context hosts semantic controls for every visible property",
     REQUIRE(state.getProperty("octave", {}).getProperty("display", {}).toString() == "0");
     REQUIRE(state.getProperty("voiceLength", {}).getProperty("display", {}).toString() == "1 s");
     REQUIRE(state.getProperty("pitch", {}).getProperty("display", {}).toString() == "0 semis");
-    REQUIRE(state.getProperty("controlInterval", {}).toString() == "16");
+    REQUIRE(state.getProperty("frameInterpolation", {}).toString() == "cubicBSpline");
+    REQUIRE(state.getProperty("controlInterval", {}).toString() == "64");
     REQUIRE(state.getProperty("noteMode", {}).toString() == "polyphonic");
     REQUIRE(state.getProperty("envelopeModulation", {}).toString() == "latched");
     REQUIRE(state.getProperty("portamentoSeconds", {}).getProperty("display", {}).toString() == "0.06 s");
     REQUIRE_FALSE((bool) state.getProperty("portamentoEnabled", {}));
     REQUIRE_FALSE((bool) state.getProperty("glideTimeEnabled", {}));
-    REQUIRE(!(bool) state.getProperty("pitchIndependentSpectralControl", {}));
+    REQUIRE((bool) state.getProperty("pitchIndependentSpectralControl", {}));
     REQUIRE((int) state.getProperty("octave", {}).getProperty("usableTrackWidth", {}) >= 140);
     REQUIRE((int) state.getProperty("voiceLength", {}).getProperty("usableTrackWidth", {}) >= 140);
     REQUIRE((int) state.getProperty("pitch", {}).getProperty("usableTrackWidth", {}) >= 140);
@@ -1503,8 +1504,26 @@ TEST_CASE("Voice Context hosts semantic controls for every visible property",
     REQUIRE(pitchIndependentSpectralControl != nullptr);
     REQUIRE(pitchIndependentSpectralControl->getBottom()
             <= host.component()->getHeight() - 4);
+    auto* blend = host.component()->findChildWithID("voiceContextEditor.frameInterpolation");
+    REQUIRE(blend != nullptr);
+    REQUIRE(blend->isEnabled());
+    REQUIRE(blend->getY() >= pitchIndependentSpectralControl->getBottom());
+    REQUIRE(blend->getBottom() <= host.component()->getHeight() - 4);
+    pitchIndependentSpectralControl->setToggleState(false, dontSendNotification);
+    pitchIndependentSpectralControl->onClick();
+    REQUIRE_FALSE(blend->isEnabled());
+    REQUIRE(commands.immediateValue == Catch::Approx(0.f));
     pitchIndependentSpectralControl->setToggleState(true, dontSendNotification);
     pitchIndependentSpectralControl->onClick();
+    REQUIRE(blend->isEnabled());
+    for (const String mode : { "catmullRom", "cubicBSpline", "raisedCosine" }) {
+        auto* option = dynamic_cast<TextButton*>(blend->findChildWithID(
+                "voiceContextEditor.frameInterpolation." + mode));
+        REQUIRE(option != nullptr);
+        option->onClick();
+        REQUIRE(commands.textParameterId == "frameInterpolation");
+        REQUIRE(commands.textValue == mode);
+    }
     REQUIRE(commands.immediateParameterId == "pitchIndependentSpectralControl");
     REQUIRE(commands.immediateValue == Catch::Approx(1.f));
 
@@ -1569,7 +1588,7 @@ TEST_CASE("Voice Context articulation controls commit semantic policies and one 
     NullResources resources;
     NodeEditorCommandService commands(owner, document, dispatcher, presentation, resources);
     NodeEditorHost host(owner, commands, presentation, resources);
-    REQUIRE(host.bind(document.graph().findNode("voice"), { 0, 0, 520, 488 }));
+    REQUIRE(host.bind(document.graph().findNode("voice"), { 0, 0, 520, 524 }));
 
     const auto select = [&](const String& selectorId, const String& optionId) {
         auto* selector = host.component()->findChildWithID(selectorId);
@@ -1610,7 +1629,7 @@ TEST_CASE("Voice Context articulation controls commit semantic policies and one 
     REQUIRE(presentation.recordedMovements == 2);
     REQUIRE(presentation.gestureCommits == 1);
 
-    REQUIRE(host.bind(document.graph().findNode("voice"), { 0, 0, 520, 488 }));
+    REQUIRE(host.bind(document.graph().findNode("voice"), { 0, 0, 520, 524 }));
     select("voiceContextEditor.noteMode", "voiceContextEditor.noteMode.polyphonic");
     REQUIRE_FALSE(portamento->isEnabled());
     REQUIRE_FALSE(glideTime->isEnabled());
