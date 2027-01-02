@@ -203,19 +203,21 @@ and highlighted filtered waveform must represent the same kernel as audio.
 Keep the original knots editable over the full impulse interval. Importing respects the selected length. Shorter settings trim the
 working copy, leaving all embedded samples available for later extension.
 
-Keep the 1020 px window and split the plots equally. Use two 46 px rows
-below, with pre-gain above offset and balance under the waveshaper, length
-and high-pass under the impulse and wet mix above output on the far right.
-Keep the shared 150 px drag and 10x fine adjustment. Length has seven
-intervals, around 21 px each, and supports sample entry and arrows.
+Keep the 1020 px window and split the plots equally. Reserve 36 px
+above the 368 px plots for stage switches, input peaks and local IR tools.
+Use the shared segmented selectors for routing, auto gain, stage bypass
+and IR editing. Replace the icon strip and ambiguous reset arrow with
+named actions. Keep the preset group and dials stationary across states.
 
-Use 30 × 28 toolbar targets around a 22 px canvas with 4 px horizontal and
-3 px vertical margins. Use the 48-unit Cycle 2 symbols for the S curve and
-decaying impulse. Show processing order spatially around opposing arrows.
-Use a level gauge with a spark for automatic trim, a folder for import and
-a return arrow for reset. Keep ink within about 4–44 units, with a warm
-active underline. Use mirrored 6 × 10 chevrons centered on adjoining
-26 × 24 targets. Keep the preset name flat and A/B as a two-way selector.
+Follow Cycle's IR editor with sample landmarks, a spectral backdrop,
+filtered trace and editable points. Derive the backdrop from the same
+processed response as the separate frequency plot. Keep the paired
+plots cached independently. In the shaper, take peak magnitudes for each
+polarity across both channels immediately before table lookup. Use Buffer
+reductions only while metering, publish without locks and draw the two
+readings on the mirrored curve's shared magnitude axis. Bypass hides the
+reading and leaves the stored graph editable. Verify routing, automation,
+silence, sample scale, import, modelling and reset through the editor.
 
 Cycle's AutoModeller fits just the active sample window on explicit request.
 Bound candidate points before nonlinear fitting. Separate the legacy

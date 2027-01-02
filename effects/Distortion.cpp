@@ -44,7 +44,7 @@ public:
     }
 
     int editorWidth() const override { return 1020; }
-    int plotHeight() const override { return 368; }
+    int plotHeight() const override { return stageHeaderHeight + 368; }
     int revision() const override { return curves.edits.load(); }
 
     std::unique_ptr<Component> createOverlay(Component& editor) override {
@@ -87,6 +87,7 @@ public:
 
     void reset() override {
         Processor::reset();
+        curves.input.clear();
         convolution.reset();
         for (auto& channel : oversampling) {
             channel.resetDelayLine();
@@ -190,6 +191,7 @@ private:
                 samples.addProduct(magnitude, asymmetry);
             }
             samples.mul(drive).add(bias);
+            curves.input.measure(samples);
             table.process(samples, 1, 1);
             samples.add(-centre).mul(gain);
             oversampling[ch].stopOversamplingBlock();

@@ -55,9 +55,6 @@ function(add_effect target code category)
     endif()
 endfunction()
 
-juce_add_binary_data(DriveIcons NAMESPACE DriveIcons HEADER_NAME DriveIcons.h SOURCES
-    ../cycle-v2/resources/node-icons/waveshaper.svg ../cycle-v2/resources/node-icons/impulseResponse.svg
-    icons/gainEnvelope.svg icons/autoGain.svg icons/route.svg icons/loadIR.svg icons/resetIR.svg icons/fitIR.svg)
 add_effect(Balance AmBa Tools)
 add_effect(RingModulator AmRm Modulation MixedInsert.cpp DISPLAY_NAME "Ring Modulator")
 add_effect(Bitcrusher AmBc Distortion MixedInsert.cpp)
@@ -76,7 +73,6 @@ set(curve_sources
 add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp TailEnvelope.cpp ${core}/Midi/ControlBend.cpp
     ${curve_sources} ${core}/Audio/WaveshaperTransfer.cpp ${core}/Audio/CycleDsp/IrModel.cpp
     ${core}/Algo/AutoModeller.cpp ${core}/Algo/FirDecimator.cpp ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
-target_link_libraries(Distortion PRIVATE DriveIcons)
 add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp TailMesh.cpp TailMeshEditor.cpp
     ${curve_sources}
     ${core}/UI/SignalPreview.cpp

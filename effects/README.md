@@ -28,7 +28,7 @@ restore the marked default.
 - **Chorus** adds two to eight detuned voices per side. Start with Subtle Double
   for a close blend or Pure Width to preserve the dry mono sum.
 - **Distortion** pairs an 8× oversampled waveshaper with an editable short
-  impulse. Use IR first to change which frequencies drive the distortion.
+  impulse. Select IR first to change which frequencies drive the distortion.
 - **Reverb** synthesizes a stereo noise impulse from a repeatable seed.
   Density and Spectrogram show the same generated impulse. Length, Room size,
   Damping and Low cut shape the noise. The curve sets gain before convolution
@@ -111,35 +111,58 @@ Wet level adds the chorus voices to the original signal, so leave headroom.
 
 ![Guitar Cabinet waveshaper and impulse response](images/distortion.png)
 
-- The S curve and impulse icons toggle the two stages. An amber underline
-  means active. Swap their order with the arrows between them. The gauge
-  enables automatic gain compensation at a −12 dB reference level.
-- Under **Waveshaper**, Pre-gain drives the curve and Bias shifts the
-  signal along it. Positive Asymmetry drives the positive half harder and
-  the negative half less. Negative settings reverse that relationship.
-  Hosts list Bias and Asymmetry as Input offset and Half-cycle balance.
-- Under **Output**, Wet mix blends the latency-aligned input with the
-  full processed chain. Gain adjusts the level of the blend.
-- Click to add a point and drag to move it. Shift gives fine movement.
-  Scroll over a point or Option-drag vertically to change sharpness.
-  Right-click to delete an interior point.
-- Under **Impulse**, High-pass removes bass from the impulse response.
-  Set it to zero to bypass the filter. Length selects 128 to 16,384
-  samples in powers of two. Drawn impulses use 48 kHz. Open a file with
-  the folder button or drop it onto the editor.
-  The plugin embeds up to 16,384 mono samples at the file rate. Length
-  selects the first N samples and pads a shorter recording with silence.
-- The three-point curve icon models that interval with Cycle's fitter.
-  Edit the fitted curve or choose a different length and fit again. Changing
-  length alone stretches the existing model. The reset arrow restores the
-  original sample first, then the default drawn impulse on a second click.
-- The falling curve opens the gain overlay. Drag its endpoints, add points
+For waveshaping alone, set **IR modeller** to **Off**. Each stage has
+its own switch. Bypassing a stage dims its graph and preserves the edits.
+With both stages on, **Order** selects which one processes the input first.
+**Auto gain** compensates for waveshaper gain at a −12 dB reference level.
+
+### Waveshaper
+
+Pre-gain drives the curve. **Bias** shifts the signal along the curve.
+At +10%, both halves move up by 0.10. **Asymmetry** changes the drive on
+each half separately. At +20%, the positive half gets 1.2× drive and the
+negative half gets 0.8×. Bias is added after that. Hosts list these knobs
+as Input offset and Half-cycle balance.
+
+**Input peaks** measures the signal just before the curve, across both
+channels. The solid line shows the positive peak and the dashed line
+shows the magnitude of the negative peak. Both use the same horizontal
+axis because the curve mirrors across zero. Values beyond 1 use the end
+of the curve. The readouts still show how far the signal went.
+
+Click to add a point and drag to move it on either editable curve. Shift
+gives fine movement. Scroll over a point or Option-drag vertically to
+change sharpness. Right-click to delete an interior point.
+
+### IR modeller
+
+- **Waveform** shows the impulse in samples. Drag the points to shape
+  the light curve. The pink trace shows the processed impulse when
+  filtering or gain changes it. The coloured background shows the
+  frequency response from low to high vertically. The graph below
+  plots that response in dB against frequency.
+- High-pass removes bass from the impulse. Set it to zero to bypass the
+  filter. Length selects 128 to 16,384 samples in powers of two. Drawn
+  impulses use 48 kHz.
+- **Load** or drop an audio file onto the editor. The plugin embeds up
+  to 16,384 mono samples at the file rate. Length selects the first N
+  samples and pads a shorter recording with silence.
+- **Fit curve** turns that interval into editable points using Cycle's
+  fitter. Changing Length stretches the fitted curve. Choose Fit curve
+  again to fit the new interval. **Use file** returns to the recording
+  with its gain edits. **Reset IR** restores the default drawn impulse
+  and clears the recording and gain edits.
+- **Gain** edits the envelope after filtering. Drag endpoints, add points
   or bend a segment as in Reverb. Straight segments apply exponential gain.
-  This stage follows high-pass filtering and starts flat at 0 dB. The cyan
-  trace shows the processed impulse relative to its peak before gain.
-  The lower plot shows the resulting frequency response on a log scale.
-- Strata's low-latency monitoring skips inserts with reported latency.
-  Turn it off to hear Distortion and Maximizer during live playback.
+  The envelope starts flat at 0 dB.
+
+### Output
+
+Wet mix blends the latency-aligned input with the full processed chain.
+Gain adjusts the level of the blend.
+
+Strata's low-latency monitoring skips inserts with reported latency.
+Turn it off to hear Distortion and Maximizer during live playback.
 
 ## Editing the maximizer
 
