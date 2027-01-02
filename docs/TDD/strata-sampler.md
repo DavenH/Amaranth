@@ -51,8 +51,8 @@ unpitched sources show a single waveform.
 
 ## Build and verify
 
-On macOS choose **inlay-debug** in Conductor's Run menu. The action builds
-Inlay and Strata and runs `python3 scripts/run_inlay.py`. The launcher opens
+On macOS choose **inlay-release** in Conductor's Run menu. The action builds
+Inlay and Strata in Release mode and runs `python3 scripts/run_inlay.py`. The launcher opens
 a new Strata project with one instrument track and the native Inlay editor.
 It uses the new process's session and a temporary plug-in catalog. The
 workspace VST3 stays in the build directory. Press **B** in Strata to browse

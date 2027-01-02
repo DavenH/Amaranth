@@ -8,8 +8,8 @@ from cycle_automation_support.lifecycle import strata_sessions
 from cycle_automation_support.profiles import ROOT
 from cycle_automation_support.session import Session
 
-BUILD = ROOT / "build/plugin-debug"
-HOST = BUILD / "daw/AmaranthDaw_artefacts/Debug/Strata.app/Contents/MacOS/Strata"
+BUILD = ROOT / "build/plugin-release"
+HOST = BUILD / "daw/AmaranthDaw_artefacts/Release/Strata.app/Contents/MacOS/Strata"
 INLAY = BUILD / "inlay/Inlay.vst3"
 
 
@@ -56,7 +56,7 @@ def open_inlay(session):
 
 def main():
     if not HOST.is_file() or not INLAY.is_dir():
-        raise SystemExit("Build the plugin-debug Inlay and AmaranthDaw targets first.")
+        raise SystemExit("Build the plugin-release Inlay and AmaranthDaw targets first.")
     child = subprocess.Popen([HOST, "--temporary-catalog"], cwd=ROOT)
 
     def discover():
