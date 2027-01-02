@@ -389,9 +389,9 @@ void verifyShortSample(const File& dir, Instrument existing) {
     auto& view = control<Viewport>(*editor);
     auto& keys = dynamic_cast<KeyMap&>(*view.getViewedComponent());
     keys.select(result.selection);
-    auto& mode = control<Amaranth::Properties::PropertySegmentedSelector>(*editor, "Playback");
+    auto& mode = control<ToggleButton>(*editor, "Timestretch");
     auto& fade = control<Slider>(*editor, "Crossfade");
-    check(mode.selectedValue() == "resample" && !fade.isEnabled() && synth.cycles->get(),
+    check(!mode.getToggleState() && !fade.isEnabled() && synth.cycles->get(),
             "fallback reflects the selected source without changing global playback");
     control<TextButton>(*editor, "Accept C3").onClick();
     String error;
@@ -409,10 +409,19 @@ void verifyShortSample(const File& dir, Instrument existing) {
     auto& range = control<ComboBox>(*editor, "Low");
     check(!range.isItemEnabled(1) && range.isItemEnabled(61), "impossible split disabled");
     check(editor->keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0))
-            && control<TextButton>(*editor, "Accept C3").isVisible() && mode.selectedValue() == "resample",
+            && control<TextButton>(*editor, "Accept C3").isVisible() && !mode.getToggleState(),
             "undo restores the reviewed zone and its warning");
     keys.select(0);
-    check(mode.selectedValue() == "cycles" && fade.isEnabled(), "tonal selection restores cycle controls");
+    check(mode.getToggleState() && fade.isEnabled(), "tonal selection restores timestretch");
+    mode.setToggleState(false, sendNotificationSync);
+    check(!synth.cycles->get() && !fade.isVisible(), "turn off timestretch and hide crossfade");
+    MemoryBlock state;
+    synth.getStateInformation(state);
+    check(!(bool) ValueTree::readFromData(state.getData(), state.getSize()).getProperty("Cycles", true),
+            "retain the original patch key");
+    *synth.cycles = true;
+    synth.setStateInformation(state.getData(), (int) state.getSize());
+    check(!mode.getToggleState() && !synth.cycles->get(), "restore earlier timestretch setting");
 }
 
 void verifyRetrigger(const Instrument& instrument) {
@@ -535,7 +544,7 @@ void verifyCrossfade() {
         Processor synth;
         synth.setLight(light);
         std::unique_ptr<AudioProcessorEditor> editor(synth.createEditor());
-        auto& mode = control<Amaranth::Properties::PropertySegmentedSelector>(*editor, "Playback");
+        auto& mode = control<ToggleButton>(*editor, "Timestretch");
         auto& cross = control<Slider>(*editor, "Crossfade");
         const auto area = mode.getBounds().withRight(cross.getRight()).withLeft(mode.getRight());
         const Amaranth::InstrumentTheme theme(light);
@@ -647,7 +656,7 @@ void verifyPlots(const Instrument& single) {
     check(overlayInk() == baseline, "changing ADSR leaves the main waveform unobstructed");
     auto& curve = control<EnvelopeEditor>(*editor);
     const float width = curve.getWidth();
-    const float peak = 42.f + ((width - 44.f) / 3.f - 32.f) * (float) attack.valueToProportionOfLength(140.);
+    const float peak = 10.f + (width - 44.f) / 3.f * (float) attack.valueToProportionOfLength(140.);
     auto drag = [&](juce::Point<float> start, juce::Point<float> delta) {
         auto event = [&](juce::Point<float> point) {
             return MouseEvent(Desktop::getInstance().getMainMouseSource(), point, ModifierKeys::leftButtonModifier,
@@ -667,6 +676,11 @@ void verifyPlots(const Instrument& single) {
     Processor restored;
     restored.setStateInformation(state.getData(), (int) state.getSize());
     check(restored.curves[0].get() == bend, "persist envelope bends");
+    attack.setValue(0., sendNotificationSync);
+    drag({ 10.f, 10.f }, { 12.f, 0.f });
+    check(synth.attack->get() > 0.f, "zero attack handle is draggable from the left edge");
+    drag({ 22.f, 10.f }, { -12.f, 0.f });
+    check(synth.attack->get() == 0.f && attack.getValue() == 0., "return attack to the time origin");
 }
 
 void verifyCurvedGain(const Instrument& instrument) {
@@ -691,6 +705,13 @@ void verifyCurvedGain(const Instrument& instrument) {
     synth.processBlock(audio, midi);
     const double release = 1. - synth.curves[2].get().value(221. / 441.);
     check(std::abs(gain(441) - attack * release) < .001, "release from instantaneous curved level");
+    synth.prepareToPlay(44100, 221);
+    *synth.attack = 0;
+    *synth.sustain = 100;
+    midi.addEvent(MidiMessage::noteOn(1, 69, 1.f), 0);
+    synth.processBlock(audio, midi);
+    check(std::abs(audio.getSample(0, 4) - instrument.zones[0].sample->audio.getSample(0, 4)
+            * Decibels::decibelsToGain(synth.gain->get())) < .001f, "zero attack skips the bent attack stage");
 }
 
 void verifyDrop(const File& file) {

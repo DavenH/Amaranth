@@ -52,7 +52,8 @@ detected pitch and tuning correction.
 Show a single editable amp envelope in the side panel. Filled points set
 stage times and sustain. Drag a segment or its hollow grip to bend it, use
 the wheel to adjust sharpness and double-click to straighten. Segment widths
-follow the dial scales with enough room to grab very short stages. Release
+follow the dial scales down to zero width. A zero attack is vertical and
+starts at full gain. A seek into a sample still gets a brief fade. Release
 begins at the actual note-off level. Keyboard and waveform auditions leave
 the edit selection alone. Repeated waveform clicks can overlap.
 
@@ -62,14 +63,15 @@ Stretch the cached density, halo and pitch line through a window resize.
 After 120 ms without a new size and with the mouse released, prepare a
 replacement on the waveform worker. A new source clears the old image.
 
-### Cycles crossfade
+### Timestretch
 
-The compact preview beside the playback selector spans one cycle. Teal shows the outgoing gain and copper
+Timestretch holds duration across pitches. Keep the original cycles host ID
+and Cycles patch key. The preview beside the switch spans one cycle. Teal shows the outgoing gain and copper
 shows the incoming gain. Both curves use the playback mix function.
 At 0% the reads switch halfway through the cycle. At 25% and 50% the
 guides enclose one quarter and one half of the cycle, respectively.
-Check the curves during a slider drag in both themes. Resample and
-unpitched sources hide the crossfade setting and its preview.
+Check the curves during a slider drag in both themes. Turning off
+Timestretch or picking an unpitched source hides the crossfade controls.
 
 ## Build and verify
 

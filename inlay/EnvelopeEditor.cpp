@@ -28,15 +28,15 @@ EnvelopeEditor::~EnvelopeEditor() {
     finish();
 }
 
-// Time follows the skew of the corresponding dial. Leave room to grab
-// even a zero-time leg and keep the two sustain handles apart.
+// Each timed stage starts at zero width. Reserve only the margins and
+// the minimum distance between the two sustain handles.
 float EnvelopeEditor::travel() const {
-    return jmax(1.f, (getWidth() - 44.f) / 3.f - Curve::gripWidth);
+    return jmax(1.f, (getWidth() - 44.f) / 3.f);
 }
 
 std::array<EnvelopeEditor::Leg, 3> EnvelopeEditor::legs() const {
     const auto plot = getLocalBounds().toFloat().reduced(10.f);
-    const auto width = [&](AudioProcessorParameter* p) { return Curve::gripWidth + travel() * p->getValue(); };
+    const auto width = [&](AudioProcessorParameter* p) { return travel() * p->getValue(); };
     const float level = plot.getBottom() - plot.getHeight() * synth.sustain->get() * .01f;
     const Point peak(plot.getX() + width(synth.attack), plot.getY());
     const Point hold(peak.x + width(synth.decay), level);
@@ -44,6 +44,10 @@ std::array<EnvelopeEditor::Leg, 3> EnvelopeEditor::legs() const {
     return { Leg { plot.getBottomLeft(), peak, synth.curves[0].get() },
              Leg { peak, hold, synth.curves[1].get() },
              Leg { release, plot.getBottomRight(), synth.curves[2].get() } };
+}
+
+bool EnvelopeEditor::Leg::hasGrip() const {
+    return start.x < end.x && start.y != end.y && start.getDistanceFrom(end) >= 24.f;
 }
 
 void EnvelopeEditor::paint(Graphics& g) {
@@ -81,7 +85,7 @@ void EnvelopeEditor::paint(Graphics& g) {
             g.drawEllipse(box, 1.6f);
         };
         marker(i == 2 ? leg.start : leg.end, true);
-        if (leg.start.y != leg.end.y) {
+        if (leg.hasGrip()) {
             marker(Curve::grip(leg.start, leg.end, leg.bend), false);
         }
     }
@@ -97,7 +101,10 @@ EnvelopeEditor::Target EnvelopeEditor::hit(Point p) const {
     }
     for (int i = 0; i < 3; ++i) {
         const auto& leg = segments[i];
-        if (Curve::hitSegment(leg.start, leg.end, leg.bend, p) != Curve::Hit::None) {
+        // Steep short attacks can have a usable grip even when the
+        // horizontal span is smaller than Strata's normal grip width.
+        if ((leg.hasGrip() && p.getDistanceFrom(Curve::grip(leg.start, leg.end, leg.bend)) <= 8.f)
+                || Curve::hitSegment(leg.start, leg.end, leg.bend, p) != Curve::Hit::None) {
             return { i, false };
         }
     }

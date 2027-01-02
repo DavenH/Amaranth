@@ -24,6 +24,7 @@ private:
     struct Leg {
         Point start, end;
         Amaranth::ControlBend bend;
+        bool hasGrip() const;
     };
 
     struct Target {

@@ -64,6 +64,7 @@ private:
         bool cycles {};
         bool released {};
         float fadeStep {};
+        float startGain {};
         float stopGain {};
         float endFade {};
         juce::ADSR envelope;

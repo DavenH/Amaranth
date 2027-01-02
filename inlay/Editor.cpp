@@ -55,7 +55,6 @@ public:
         ,   map(processor, current, style.theme)
         ,   wave(style.theme)
         ,   curve(processor, style.theme)
-        ,   mode({ { "Cycles", "cycles" }, { "Resample", "resample" } })
         ,   skin({ { "Light", "light" }, { "Dark", "dark" } })
         ,   playback(*synth.cycles, [this](float) { updatePlayback(); }) {
         style.apply(synth.light);
@@ -74,10 +73,10 @@ public:
         addAndMakeVisible(tune);
         addAndMakeVisible(skin);
         skin.setName("Appearance");
-        mode.setName("Playback");
+        mode.setMouseClickGrabsKeyboardFocus(false);
         skin.setSelectedValue(synth.light ? "light" : "dark");
         skin.onChange = [this](const String& value) { setSkin(value == "light"); };
-        mode.onChange = [this](const String& value) { playback.setValueAsCompleteGesture(value == "cycles" ? 1.f : 0.f); };
+        mode.onClick = [this] { playback.setValueAsCompleteGesture(mode.getToggleState() ? 1.f : 0.f); };
         setupParameters();
         playback.sendInitialUpdate();
         setupEditing();
@@ -291,7 +290,7 @@ private:
         const bool available = !z || !z->sample->periods.empty();
         const bool cycles = available && synth.cycles->get();
         mode.setEnabled(available);
-        mode.setSelectedValue(cycles ? "cycles" : "resample");
+        mode.setToggleState(cycles, dontSendNotification);
         cross.setVisible(cycles);
         cross.setEnabled(cycles);
         repaint(side);
@@ -346,7 +345,7 @@ private:
         }
         g.setColour(theme.text);
         g.setFont(FontOptions(14.f));
-        const String description = mode.isEnabled() ? "Duration follows pitch" : "No cycles detected";
+        const String description = mode.isEnabled() ? "Duration follows pitch" : "No stable pitch detected";
         g.drawText(cross.isVisible() ? String("Crossfade") : description,
                 cross.getBounds().translated(-78, 0).withWidth(cross.isVisible() ? 78 : 215), Justification::centredLeft);
     }
@@ -736,11 +735,12 @@ private:
         updatePlayback();
         play.setColour(TextButton::textColourOffId, style.theme.master);
         apply.setColour(TextButton::buttonColourId, style.theme.areaSelection);
-        for (auto* selector : { &mode, &skin }) {
-            selector->setColour(PropertySegmentedSelector::trackColourId, style.theme.insetBackground);
-            selector->setColour(PropertySegmentedSelector::selectionColourId, style.theme.areaSelection);
-            selector->setColour(PropertySegmentedSelector::labelColourId, style.theme.text);
-        }
+        mode.setColour(ToggleButton::textColourId, style.theme.text);
+        mode.setColour(ToggleButton::tickColourId, style.theme.master);
+        mode.setColour(ToggleButton::tickDisabledColourId, style.theme.mutedText);
+        skin.setColour(PropertySegmentedSelector::trackColourId, style.theme.insetBackground);
+        skin.setColour(PropertySegmentedSelector::selectionColourId, style.theme.areaSelection);
+        skin.setColour(PropertySegmentedSelector::labelColourId, style.theme.text);
         map.update(selection, reveal);
         wave.setZone(zone);
         showVelocities();
@@ -831,7 +831,8 @@ private:
     ComboBox root { "Root" }, low { "Low" }, high { "High" };
     ComboBox minimum { "Minimum velocity" }, maximum { "Maximum velocity" };
     Slider envelope[4], output, cross, tune, sampleGain;
-    PropertySegmentedSelector mode, skin;
+    ToggleButton mode { "Timestretch" };
+    PropertySegmentedSelector skin;
     ParameterAttachment playback;
     std::vector<std::unique_ptr<SliderParameterAttachment>> attachments;
     std::unique_ptr<FileChooser> chooser;

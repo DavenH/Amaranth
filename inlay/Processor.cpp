@@ -19,7 +19,7 @@ Processor::Processor() :
     release = parameter("Release", 0, 8000, 680, "ms", .4f);
     gain = parameter("Output", -60, 12, -6, "dB");
     overlap = parameter("Crossfade", 0, 50, 25, "%");
-    cycles = new AudioParameterBool(ParameterID("cycles", 1), "Cycles", true);
+    cycles = new AudioParameterBool(ParameterID("cycles", 1), "Timestretch", true);
     addParameter(cycles);
     // Append to preserve the parameter order of existing Strata sessions.
     const auto bend = [this](const String& stage) {
@@ -107,11 +107,16 @@ void Processor::processBlock(AudioBuffer<float>& output, MidiBuffer& midi) {
     midi.clear();
 }
 
+// The original patch key predates the user-facing Timestretch name.
+static String stateKey(const AudioProcessorParameter& parameter, const AudioParameterBool* cycles) {
+    return &parameter == cycles ? String("Cycles") : parameter.getName(32);
+}
+
 void Processor::getStateInformation(MemoryBlock& data) {
     const ScopedLock guard(lock);
     auto state = committed.save();
     for (auto* control : getParameters()) {
-        state.setProperty(control->getName(32), control->getValue(), nullptr);
+        state.setProperty(stateKey(*control, cycles), control->getValue(), nullptr);
     }
     MemoryOutputStream stream(data, false);
     state.writeToStream(stream);
@@ -128,7 +133,7 @@ void Processor::setStateInformation(const void* data, int size) {
     String error;
     auto instrument = Instrument::restore(state, error);
     for (auto* control : getParameters()) {
-        const float value = state.getProperty(control->getName(32), control->getDefaultValue());
+        const float value = state.getProperty(stateKey(*control, cycles), control->getDefaultValue());
         if (value >= 0 && value <= 1) {
             control->setValueNotifyingHost(value);
         }

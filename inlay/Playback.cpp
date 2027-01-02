@@ -100,14 +100,16 @@ void Playback::trigger(const Instrument& instrument, const Settings& settings, i
     voice.overlap = settings.overlap;
     voice.envelope.reset();
     voice.bends = settings.bends;
-    voice.attacking = true;
+    voice.attacking = settings.envelope.attack > 0.f;
     voice.linear = voice.shaped = 0.f;
     voice.released = false;
     voice.fadeStep = (float) (1. / (.001 * rate));
     voice.stopGain = 1.f;
     voice.endFade = voice.fadeStep / (float) (voice.cycles ? voice.speed : voice.speed * voice.shift);
     auto shape = settings.envelope;
-    shape.attack = jmax(.001f, shape.attack);
+    // An instantaneous attack must skip the attack curve. Protect cuts
+    // into an already sounding sample separately from the ADSR.
+    voice.startGain = !voice.attacking && voice.time > 0. ? 0.f : 1.f;
     shape.release = jmax(.001f, shape.release);
     voice.envelope.setParameters(shape);
     voice.envelope.noteOn();
@@ -222,7 +224,8 @@ void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
         if (stopGain < 1.f) {
             stopGain = jmax(0.f, stopGain - fadeStep);
         }
-        const float edge = jmin(stopGain, (float) (zone->end - time) * endFade);
+        startGain = jmin(1.f, startGain + fadeStep);
+        const float edge = jmin(startGain, stopGain, (float) (zone->end - time) * endFade);
         const float gain = nextGain() * volume * edge;
         time += step;
         if (!window.audio) {
