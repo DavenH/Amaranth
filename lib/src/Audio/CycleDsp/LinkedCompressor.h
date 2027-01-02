@@ -13,6 +13,9 @@ public:
     float process(float* left, float* right, int frames);
 
 private:
+    float attackMs = -1;
+    float releaseMs = -1;
+    float makeupDecibels {};
     float makeup { 1.f };
     juce::dsp::BallisticsFilter<float> detector;
     CompressorCurve curve;

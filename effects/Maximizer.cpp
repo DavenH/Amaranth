@@ -183,10 +183,15 @@ public:
 
 private:
     void split(const AudioBuffer<float>& audio) {
-        crossovers[0].setCutoffFrequency(value(12));
+        const float lower = value(12);
         const float upper = jmin(value(13), (float) getSampleRate() * 0.45f);
-        crossovers[1].setCutoffFrequency(upper);
-        crossovers[2].setCutoffFrequency(upper);
+        if (lower != crossovers[0].getCutoffFrequency()) {
+            crossovers[0].setCutoffFrequency(lower);
+        }
+        if (upper != crossovers[1].getCutoffFrequency()) {
+            crossovers[1].setCutoffFrequency(upper);
+            crossovers[2].setCutoffFrequency(upper);
+        }
         for (int c = 0; c < 2; ++c) {
             auto* input = audio.getReadPointer(c);
             auto* low = bands[0].getWritePointer(c);
