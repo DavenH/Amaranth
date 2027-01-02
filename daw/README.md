@@ -553,6 +553,14 @@ or another MIDI controller. Each controller gets a compact lane beneath the
 track. Select an automation clip to edit its curve directly. A curve can
 span several MIDI clips or play on its own.
 
+To extend automation, drag the right edge of its clip in the arrangement,
+or scroll horizontally in the curve editor (Shift-wheel also works). Place
+or drag a point past the end to extend the clip through that bar. Growth
+stops at the next clip on the same lane. Scrolling leaves the clip unchanged.
+Undo reverses the point edit and the extension together.
+
+![Automation curve against bar and value guides with aligned add buttons](images/automation-preview.png)
+
 Select a MIDI clip to edit just the section of each overlapping curve that
 falls inside its time range. Drag a point to change it or right-click to
 remove it. Shift-drag to box select points, then press Delete or Backspace.

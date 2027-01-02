@@ -235,7 +235,7 @@ void PresetMidiEditor::timerCallback() {
 
 void PresetMidiEditor::setPlaybackPosition(double seconds) {
     const double previous = cursorSeconds;
-    cursorSeconds = jlimit(0.0, sequence.durationSeconds, seconds);
+    cursorSeconds = jlimit(0.0, timelineDuration(), seconds);
     if (!fixedClip) {
         if (!draggingPlayback) {
             revealPlaybackCursor(cursorSeconds);
@@ -253,14 +253,14 @@ void PresetMidiEditor::setPlaybackPosition(double seconds) {
 
 double PresetMidiEditor::cursorPosition() const {
     const auto position = playbackTime ? playbackTime() : std::optional<double> {};
-    return jlimit(0.0, sequence.durationSeconds, position.value_or(cursorSeconds));
+    return jlimit(0.0, timelineDuration(), position.value_or(cursorSeconds));
 }
 
 void PresetMidiEditor::revealPlaybackCursor(double seconds) {
     if (seconds < timeOffset() || seconds >= timeOffset() + visibleDuration()) {
         controlLayer = {};
         if (fixedClip) {
-            const auto limit = jmax(0., sequence.durationSeconds - visibleDuration());
+            const auto limit = jmax(0., timelineDuration() - visibleDuration());
             timeOffsetSteps = jlimit(0., limit, seconds - visibleDuration() * 0.5) / gridStep();
         } else {
             timeOffsetSteps = jlimit(0, timeOffsetLimit(sequence.durationSeconds),
@@ -363,7 +363,7 @@ void PresetMidiEditor::scrubPlayback(Point<float> point) {
 }
 
 void PresetMidiEditor::seekPlayback(double seconds, bool reveal) {
-    cursorSeconds = jlimit(0.0, sequence.durationSeconds, seconds);
+    cursorSeconds = jlimit(0.0, timelineDuration(), seconds);
     if (onSeek) {
         onSeek(cursorSeconds);
     }
@@ -903,7 +903,7 @@ void PresetMidiEditor::restoreView(ViewState state) {
     pitchCentre = state.centre;
     pitchRowHeight = state.rowHeight;
     updatePitchRange();
-    timeOffsetSteps = jlimit(0., jmax(0., sequence.durationSeconds - visibleDuration()) / gridStep(), state.offsetSteps);
+    timeOffsetSteps = jlimit(0., jmax(0., timelineDuration() - visibleDuration()) / gridStep(), state.offsetSteps);
     controlLayer = {};
     viewChanged();
 }
@@ -925,7 +925,7 @@ void PresetMidiEditor::viewChanged() {
 
 void PresetMidiEditor::panTo(double startSeconds, int firstPitch) {
     if (fixedClip) {
-        const double end = jmax(0., sequence.durationSeconds - visibleDuration());
+        const double end = jmax(0., timelineDuration() - visibleDuration());
         panToSteps(jlimit(0., end, startSeconds) / gridStep(), jlimit(0, 128 - visiblePitches, firstPitch));
     }
 }
@@ -947,7 +947,7 @@ void PresetMidiEditor::zoom(double factor, double anchor) {
     if (!fixedClip || factor <= 0.) {
         return;
     }
-    const double steps = sequence.durationSeconds / gridStep();
+    const double steps = timelineDuration() / gridStep();
     const double previous = visibleDuration() / gridStep();
     viewSteps = jlimit(jmin(4., steps), jmin(256., steps), previous / factor);
     timeOffsetSteps = jlimit(0., jmax(0., steps - viewSteps),
@@ -1030,7 +1030,7 @@ void PresetMidiEditor::mouseWheelMove(
     const int verticalRows = (int) verticalWheelRemainder;
     horizontalWheelRemainder -= horizontalSteps;
     verticalWheelRemainder -= verticalRows;
-    const double limit = fixedClip ? jmax(0., (sequence.durationSeconds - visibleDuration()) / gridStep())
+    const double limit = fixedClip ? jmax(0., (timelineDuration() - visibleDuration()) / gridStep())
             : maximumTimeOffsetSteps();
     const double nextTime = jlimit(0., limit, timeOffsetSteps + (fixedClip
             ? -dx * visibleDuration() / gridStep() : horizontalSteps));
