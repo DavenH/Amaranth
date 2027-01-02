@@ -2,9 +2,9 @@
 
 #include <JuceHeader.h>
 
-namespace Daw {
+#include "UI/Palette.h"
 
-struct Theme;
+namespace Daw {
 
 void paintClipLink(juce::Graphics&, juce::Point<float> centre);
 void paintComparisonMark(juce::Graphics&, const Theme&, juce::Point<int> centre, int view, int width);

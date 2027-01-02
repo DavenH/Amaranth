@@ -2,9 +2,9 @@
 
 #include <JuceHeader.h>
 
-namespace Daw {
+#include "UI/Palette.h"
 
-struct Theme;
+namespace Daw {
 
 class ParameterControl final : public juce::Component {
 public:

@@ -1,12 +1,8 @@
 # Semantic Code Map
 
-Use this map to choose the first directory or interface to inspect. It is a
-curated routing index, not a file manifest: this repository has thousands of
-tracked files, and an exhaustive inline inventory would consume context while
-hiding the important ownership boundaries.
+Use this index to choose the first directory or interface to inspect.
 
-Each mapped description states purpose and useful reuse in at most 120
-characters. Run `python3 scripts/check_code_map.py` after editing this file.
+Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Maintenance Contract
 
@@ -40,7 +36,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp`, `daw/src/UI/Versions.cpp`, `daw/src/UI/NoteReview.cpp`, `daw/src/UI/MidiTransferView.cpp`, `daw/src/UI/HistoryTimeline.cpp`, `daw/src/UI/EditHistory.cpp`, `daw/src/UI/HistoryTree.cpp`, `daw/src/UI/HistoryChange.cpp` — Arrangement, automation, channel signals, edit history sidebar, score comparisons and MIDI retrieval.
 - `daw/src/UI/TrackHeader.cpp`, `daw/src/UI/Mixer.cpp`, `daw/src/UI/ConnectionMenu.cpp`, `daw/src/UI/ConnectionPanel.cpp` — Channel layout, gain, meters, inserts, routing editors and playhead CC values.
-- `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.
+- `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp`, `lib/src/UI/InstrumentTheme.h` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.
 - `daw/AGENTS.md`, `daw/README.md`, `scripts/daw_happy_arp.py` — Composition, mixing, scripting, builds, tests and a linked MIDI pattern demo.
 - `daw/src/Commands/`, `daw/src/Commands/Recovery.cpp`, `daw/src/Commands/HistoryAudition.cpp`, `daw/src/Commands/MidiTransfer.cpp`, `daw/src/Project/`, `daw/src/Project/Connection.h`, `daw/src/Project/RevisionStore.cpp`, `daw/src/Project/History.cpp`, `daw/src/Project/NoteComparison.cpp`, `daw/src/Project/MidiMerge.cpp`, `daw/src/Project/MidiLineage.cpp` — Commands, routing validation, archives, recovery, version history, isolated audition and MIDI comparison and merge.
 - `daw/src/Commands/PluginEdits.cpp`, `daw/src/Project/EditJournal.h`, `daw/src/Project/EditJournal.cpp`, `daw/src/Project/JournalFile.cpp`, `daw/src/Project/HistoryFile.cpp`, `daw/src/Project/HistoryExport.cpp` — Hosted edit capture, per-variation undo, verified local history and export.
@@ -154,7 +150,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/UI/NodePalette.h`, `cycle-v2/src/UI/PresetStepper.h`, `cycle-v2/src/UI/GuideCurveShelf.h`, `cycle-v2/src/UI/PresetBrowserPage.h` — Node menus, curve strip, tagged preset menu and modal Presets and Samples tabs in app and plug-in.
 - `scripts/test_cycle_v2_console_sidebar.py`, `scripts/test_cycle_v2_curve_transport_polish.py`, `scripts/test_cycle_v2_pattern_loop.py` — Native menu switching, repaint isolation, node placement, curve strip, browser and audition checks.
 - `cycle-v2/src/UI/ReferenceAssetBrowser.h`, `cycle-v2/src/UI/LibraryThumbnailCache.h`, `cycle-v2/src/UI/SidebarMediaRow.h`, `scripts/test_cycle_v2_asset_previews.py` — Sample folders, shared card layout and visible waveform preview requests.
-- `lib/src/Algo/WaveformDensity.h`, `cycle-v2/src/UI/ReferenceWaveformPreview.h`, `cycle-v2/src/UI/ReferenceWaveformView.h` — Paired waveform density shared with Strata, exact trace masks and cached previews.
+- `lib/src/Algo/WaveformDensity.h`, `lib/src/UI/WaveformImage.h`, `cycle-v2/src/UI/ReferenceWaveformPreview.h`, `cycle-v2/src/UI/ReferenceWaveformView.h` — Paired waveform density, live colour mapping, soft backing, exact trace masks and cached previews.
 - `scripts/fixtures/cycle-v2-agent-spy-waveform-reuse.json` — Checks unchanged tray analysis and presentation invalidation.
 - `cycle-v2/src/UI/WaveformHeatRenderer.h`, `scripts/fixtures/cycle-v2-agent-waveform-zoom-performance.json` — GPU waveform coverage/heat composition and zoom performance workload.
 - `cycle-v2/src/UI/NodePortGeometry.h`, `cycle-v2/src/UI/OutputMeterPresentation.h`, `cycle-v2/src/UI/VerticalDialDrag.h` — Side port offsets, gain dial, mono peak arc and relative drag sensitivity for Gain and MIDI.

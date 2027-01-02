@@ -64,8 +64,10 @@ public:
         if (icon) {
             icon->drawWithin(graphics, bounds.reduced(4.5f), RectanglePlacement::centred, opacity);
         } else {
-            graphics.setColour(kText.withAlpha(opacity));
-            graphics.setFont(FontOptions(10.f).withStyle(getToggleState() ? "Bold" : "Regular"));
+            const bool themed = owner.isColourSpecified(labelColourId);
+            const auto ink = themed ? owner.findColour(labelColourId) : kText;
+            graphics.setColour(ink.withAlpha(opacity));
+            graphics.setFont(FontOptions(themed ? 14.f : 10.f).withStyle(getToggleState() ? "Bold" : "Regular"));
             graphics.drawText(label, getLocalBounds().withTrimmedBottom(ticks.empty() ? 0 : 4), Justification::centred);
         }
         const float start = (getWidth() - (float) ticks.size() * 9.f + 3.f) * 0.5f;
@@ -164,6 +166,15 @@ Rectangle<float> PropertySegmentedSelector::optionBounds(int index) const {
 }
 
 void PropertySegmentedSelector::paint(Graphics& graphics) {
+    if (isColourSpecified(trackColourId)) {
+        const auto area = getLocalBounds().toFloat();
+        graphics.setColour(findColour(trackColourId));
+        graphics.fillRoundedRectangle(area, area.getHeight() * .5f);
+        const auto thumb = optionBounds(selectedIndex()).reduced(3.f);
+        graphics.setColour(findColour(selectionColourId));
+        graphics.fillRoundedRectangle(thumb, thumb.getHeight() * .5f);
+        return;
+    }
     paintPropertySegmentedControl(
             graphics,
             getLocalBounds().toFloat().reduced(0.75f),
