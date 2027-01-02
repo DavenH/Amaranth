@@ -103,6 +103,7 @@ private:
     void refreshLanes(Tree root);
     void refreshAutomation(bool force);
     void editControl(int index, const Amaranth::PresetMidiControl* point);
+    void pasteControls(size_t index, juce::Range<double>, const std::vector<Amaranth::PresetMidiControl>&);
     void removeControls(const std::set<int>& indices);
     void bendControl(size_t source, int index, const Amaranth::ControlBend& bend);
     juce::AlertWindow* prompt(const juce::String& title, const juce::String& body);
@@ -246,7 +247,7 @@ private:
     juce::File activeFile;
     juce::RecentlyOpenedFilesList recent;
     const juce::File recentFile;
-    Phrase copiedNotes;
+    inline static Phrase copiedNotes;
     Tree copiedClip;
     Mode mode = Mode::Dock;
     juce::Point<int> connectionPoint;
@@ -305,7 +306,7 @@ private:
         }
     };
     std::vector<Source> automation;
-    bool showAutomation = true;
+    bool showAutomation = false;
     bool editEmptyModulation = false;
     std::vector<std::pair<size_t, int>> owners;
     Area masterLane;
@@ -418,7 +419,7 @@ private:
     static constexpr int masterHeight = 60;
     static constexpr int minExpandedWidth = 620;
     static constexpr double defaultSplit = 0.41;
-    static constexpr int splitHeight = 8;
+    static constexpr int splitHeight = Theme::dividerHeight;
     static constexpr int minTracks = 218;
     static constexpr int minRoll = 268;
     static constexpr double newClipLength = 16.;

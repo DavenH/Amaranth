@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "Midi/PresetMidiEditor.h"
+#include "Midi/NoteTools.h"
 #include "Midi/CanvasChromePalette.h"
 #include "Midi/MidiPatternMiniMap.h"
 #include "Midi/PlaybackCursor.h"
@@ -12,6 +13,18 @@
 namespace Amaranth {
 
 using namespace juce;
+
+void MidiEditorPalette::paintDivider(Graphics& g, Rectangle<int> strip, int centreX, DividerStyle style, bool active) const {
+    const bool lane = style == DividerStyle::Lane;
+    if (lane) {
+        g.setColour(active ? raisedSurface.interpolatedWith(divider, .25f) : raisedSurface);
+        g.fillRect(strip);
+    }
+    g.setColour(divider);
+    g.fillRect(lane ? strip.withHeight(1) : strip);
+    g.setColour(active ? text : dividerGrip);
+    g.fillRoundedRectangle(Rectangle<int>(44, 2).withCentre({ centreX, strip.getCentreY() }).toFloat(), 1.f);
+}
 
 void PresetMidiEditor::SnapToggle::paintButton(Graphics& graphics, bool highlighted, bool down) {
     const bool enabled = getToggleState();
@@ -28,7 +41,7 @@ void PresetMidiEditor::SnapToggle::paintButton(Graphics& graphics, bool highligh
 
 Rectangle<float> PresetMidiEditor::miniMap() const {
     const float width = (float) getWidth() - PianoRollGrid::keyboardWidth - 16.f;
-    return { PianoRollGrid::keyboardWidth, fixedClip ? 0.f : 44.f, width, fixedClip ? 0.f : 32.f };
+    return { PianoRollGrid::keyboardWidth, tools ? (float) tools->height() : 44.f, width, fixedClip ? 0.f : 32.f };
 }
 
 Rectangle<float> PresetMidiEditor::playbackRuler() const {
@@ -45,6 +58,9 @@ Rectangle<float> PresetMidiEditor::noteGrid() const {
     const auto grid = ruler.withY(ruler.getBottom());
     if (automationOnly) {
         return grid.withHeight(0.f);
+    }
+    if (tools && tools->expressionMode()) {
+        return grid.withHeight(tools->lane.noteHeight(getHeight() - grid.getY()));
     }
     const float velocitySpace = showVelocity ? velocityHeight() + laneGap : 0;
     const float available = (float) getHeight() - grid.getY() - velocitySpace - laneGap;
@@ -69,13 +85,16 @@ Rectangle<float> PianoRollGrid::pitchRow(int pitch) const {
 
 Rectangle<float> PresetMidiEditor::velocityGrid() const {
     const auto grid = noteGrid();
-    if (!showVelocity && !automationOnly) {
+    if ((!showVelocity || (tools && tools->expressionMode())) && !automationOnly) {
         return { grid.getX(), grid.getBottom(), grid.getWidth(), 0.f };
     }
     return { grid.getX(), grid.getBottom() + laneGap, grid.getWidth(), automationOnly ? 0.f : (float) velocityHeight() };
 }
 
 Rectangle<float> PresetMidiEditor::automationBounds() const {
+    if (!automationOnly && tools && tools->expressionMode()) {
+        return tools->lane.focusedController() >= 0 ? tools->lane.plot() : Rectangle<float>();
+    }
     if (!showControllers && !automationOnly) {
         return velocityGrid().withTop(velocityGrid().getBottom());
     }
@@ -89,6 +108,9 @@ Rectangle<float> PresetMidiEditor::controlGrid() const {
 }
 
 Rectangle<float> PresetMidiEditor::controlGrid(int controller) const {
+    if (!automationOnly && tools && tools->expressionMode()) {
+        return controller == tools->lane.focusedController() ? automationBounds() : Rectangle<float>();
+    }
     const auto lane = std::find(controllers.begin(), controllers.end(), controller);
     if (lane == controllers.end() || (!showControllers && !automationOnly)) {
         return {};
@@ -215,16 +237,19 @@ void PresetMidiEditor::paint(Graphics& graphics) {
     }
     paintNoteGrid(graphics);
     paintNotes(graphics);
+    if (tools) {
+        tools->paint(graphics);
+    }
     if (selectionBox.has_value()) {
         graphics.setColour(palette.focus.withAlpha(0.15f));
         graphics.fillRect(*selectionBox);
         graphics.setColour(palette.focus);
         graphics.drawRect(*selectionBox, 1.f);
     }
-    if (showVelocity) {
+    if (showVelocity && !(tools && tools->expressionMode())) {
         paintVelocity(graphics);
     }
-    if (showControllers) {
+    if (tools && tools->expressionMode() ? tools->lane.focusedController() >= 0 : showControllers) {
         paintModulation(graphics);
     }
     if (isEnabled()) {
@@ -357,15 +382,26 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
     // Draw edges after every fill so a later, longer note cannot hide a shorter one.
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
         const auto& note = sequence.notes[index];
+        if (!note.expression.empty()) {
+            continue;
+        }
         const PianoRollNote bar { noteBounds(note).reduced(0.f, inset) };
         if (graphics.clipRegionIntersects(bar.bounds.getSmallestIntegerContainer())) {
-            bar.fill(graphics, noteTint(note.pitch).withAlpha(isNoteSelected((int) index) ? 1.f : fixedClip ? 0.9f : 0.77f));
+            const bool focus = tools && tools->expressionMode() && selectedNote == (int) index;
+            const auto tint = focus ? palette.patternAutomation : noteTint(note.pitch);
+            const bool selected = isNoteSelected((int) index);
+            const float alpha = tools && tools->expressionMode() && !focus
+                    ? (selected ? .75f : .36f) : selected ? 1.f : fixedClip ? .9f : .77f;
+            bar.fill(graphics, tint.withAlpha(alpha));
             if (palette.pitches) {
                 bar.paintPitchLabel(graphics, note.pitch, palette.canvasBackground.withAlpha(0.73f));
             }
         }
     }
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
+        if (!sequence.notes[index].expression.empty()) {
+            continue;
+        }
         const PianoRollNote bar { noteBounds(sequence.notes[index]).reduced(0.f, inset) };
         if (!graphics.clipRegionIntersects(bar.bounds.expanded(1.f).getSmallestIntegerContainer())) {
             continue;
@@ -375,7 +411,7 @@ void PresetMidiEditor::paintNotes(Graphics& graphics) const {
         const float y = bar.bounds.getY() - inset;
         bar.paintEdge(graphics, palette);
         if (isNoteSelected((int) index)) {
-            bar.outline(graphics, palette.grid.withAlpha(0.9f), 1.f);
+            bar.outline(graphics, tools ? palette.grid : palette.grid.withAlpha(.9f), tools ? 2.f : 1.f);
             if (right - x >= 8.f && right >= grid.getX() && right <= grid.getRight()) {
                 graphics.setColour(palette.canvasBackground.withAlpha(0.9f));
                 graphics.drawVerticalLine(roundToInt(right - 5.f),
@@ -399,7 +435,7 @@ void PresetMidiEditor::paintVelocity(Graphics& graphics) const {
     graphics.reduceClipRegion(grid.getSmallestIntegerContainer());
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
         const auto& note = sequence.notes[index];
-        const float x = xForTime(note.startSeconds);
+        const float x = tools ? tools->velocityX(index) : xForTime(note.startSeconds);
         const float height = grid.getHeight() * note.velocity / 127.f;
         graphics.setColour(noteTint(note.pitch).withAlpha(
                 isNoteSelected((int) index) ? 0.96f : 0.54f));
@@ -458,11 +494,7 @@ void PresetMidiEditor::paintLaneLabel(Graphics& graphics, Rectangle<float> grid,
 
 namespace {
 
-Image controlMarker(float scale, bool selected, const MidiEditorPalette& palette) {
-    const int size = roundToInt(10.f * scale);
-    Image image(Image::ARGB, size, size, true);
-    Graphics g(image);
-    g.addTransform(AffineTransform::scale(scale));
+void paintPoint(Graphics& g, const MidiEditorPalette& palette, bool selected) {
     if (selected) {
         g.setColour(palette.focus);
         g.fillEllipse(0.5f, 0.5f, 9.f, 9.f);
@@ -471,6 +503,14 @@ Image controlMarker(float scale, bool selected, const MidiEditorPalette& palette
     g.fillEllipse(2.5f, 2.5f, 5.f, 5.f);
     g.setColour(palette.dockSurface);
     g.drawEllipse(2.5f, 2.5f, 5.f, 5.f, 0.75f);
+}
+
+Image controlMarker(float scale, bool selected, const MidiEditorPalette& palette) {
+    const int size = roundToInt(10.f * scale);
+    Image image(Image::ARGB, size, size, true);
+    Graphics g(image);
+    g.addTransform(AffineTransform::scale(scale));
+    paintPoint(g, palette, selected);
     return image;
 }
 
@@ -564,6 +604,21 @@ void PresetMidiEditor::paintModulation(Graphics& graphics) {
     }
 }
 
+void PresetMidiEditor::paintCurvePoint(Graphics& g, Point<float> p, bool selected) const {
+    Graphics::ScopedSaveState save(g);
+    g.addTransform(AffineTransform::translation(p.x - 5.f, p.y - 5.f));
+    paintPoint(g, palette, selected);
+}
+
+void PresetMidiEditor::paintCurveGrip(Graphics& graphics, Point<float> p, bool active) const {
+    const float radius = active ? 5.f : 3.5f;
+    const auto dot = Rectangle<float>(radius * 2.f, radius * 2.f).withCentre(p);
+    graphics.setColour(palette.dockSurface);
+    graphics.fillEllipse(dot.expanded(1.25f));
+    graphics.setColour(palette.bendGrip);
+    graphics.fillEllipse(dot);
+}
+
 void PresetMidiEditor::paintBendGrips(Graphics& graphics, const std::vector<Vertex>& vertices,
         size_t regionIndex) const {
     const auto clip = graphics.getClipBounds().expanded(10).toFloat();
@@ -582,12 +637,7 @@ void PresetMidiEditor::paintBendGrips(Graphics& graphics, const std::vector<Vert
         if (!clip.contains(p)) {
             continue;
         }
-        const float radius = active ? 5.f : 3.5f;
-        const auto dot = Rectangle<float>(radius * 2.f, radius * 2.f).withCentre(p);
-        graphics.setColour(palette.dockSurface);
-        graphics.fillEllipse(dot.expanded(1.25f));
-        graphics.setColour(palette.bendGrip);
-        graphics.fillEllipse(dot);
+        paintCurveGrip(graphics, p, active);
     }
 }
 
@@ -701,7 +751,13 @@ void PresetMidiEditor::paintPlaybackCursor(Graphics& graphics) const {
     if (x >= noteGrid().getX() && x <= noteGrid().getRight()) {
         graphics.setColour(palette.navigationAccent.withAlpha(0.92f));
         const float height = fixedClip ? 10.f : 5.f;
-        PlaybackCursor::paint(graphics, x + 0.5f, noteGrid().getY() - height, automationBounds().getBottom(), height);
+        Graphics::ScopedSaveState save(graphics);
+        const bool expression = tools && tools->expressionMode();
+        if (expression) {
+            graphics.excludeClipRegion(tools->lane.bar().toNearestInt());
+        }
+        PlaybackCursor::paint(graphics, x + 0.5f, noteGrid().getY() - height,
+                expression ? getHeight() : automationBounds().getBottom(), height);
     }
     if (fixedClip) {
         return;

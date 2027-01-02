@@ -38,6 +38,7 @@ struct ModulationSourceConfiguration final : public INodeDspConfiguration {
     ModulationSourceMode mode { ModulationSourceMode::ModWheel };
     int controller { 1 };
     float constant { 0.5f };
+    int utilitySlot { -1 };
 
     AudioModuleRole role() const override { return AudioModuleRole::ModulationSource; }
 };

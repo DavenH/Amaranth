@@ -71,9 +71,7 @@ RealtimeGraphRenderer::prepareGraph(
             prepared->portamentoSeconds = found->portamento ? found->portamentoSeconds : 0.f;
         }
     }
-    if (prepared->monophonicLegato) {
-        prepared->pitchRamps.resize((int) (voiceCount * spec.maximumFrameCount));
-    }
+    prepared->pitchRamps.resize((int) (voiceCount * spec.maximumFrameCount));
     for (size_t voiceIndex = 0; voiceIndex < voiceCount; ++voiceIndex) {
         prepared->executor.prepareRealtimeVoiceExecution(
                 prepared->plan,
@@ -254,6 +252,7 @@ void RealtimeGraphRenderer::resetVoices(bool resetControls) {
     pendingStolenNoteOffs = {};
     if (resetControls) {
         midiControls.reset();
+        pitchBends.fill(0.f);
     }
     activeVoices.store(0, std::memory_order_relaxed);
 }
@@ -264,15 +263,11 @@ void RealtimeGraphRenderer::beginBlock() {
         voice.context.events.clear();
         voice.context.controlEvents.clear();
         voice.context.noteRetargets.clear();
-        voice.context.oscillatorPitchOffsets.nullify();
         voice.blockStartNote = voice.noteNumber;
         voice.pitchRenderedThrough = 0;
-        if (preparedGraph->monophonicLegato) {
-            const auto index = (size_t) (&voice - voices.data());
-            voice.context.oscillatorPitchOffsets = preparedGraph->pitchRamps.section(
-                    (int) (index * preparedGraph->spec.maximumFrameCount),
-                    (int) preparedGraph->spec.maximumFrameCount);
-        }
+        const auto index = (size_t) (&voice - voices.data());
+        const int frames = (int) preparedGraph->spec.maximumFrameCount;
+        voice.context.oscillatorPitchOffsets = preparedGraph->pitchRamps.section((int) index * frames, frames);
     }
 }
 
@@ -443,6 +438,21 @@ void RealtimeGraphRenderer::applyEvent(
             return;
         }
 
+        case RealtimeMidiEvent::Kind::PitchWheel: {
+            for (auto& voice : voices) {
+                if (voice.active && voice.midiChannel == event.channel) {
+                    renderPitchThrough(voice, sampleOffset);
+                }
+            }
+            const int delta = event.toMidiMessage().getPitchWheelValue() - 8192;
+            pitchBends[event.channel - 1] = 2.f * delta / (delta < 0 ? 8192.f : 8191.f);
+            return;
+        }
+
+        case RealtimeMidiEvent::Kind::Utility:
+            midiControls.offsetUtility(event.channel, event.data1, event.data2, sampleOffset);
+            return;
+
         case RealtimeMidiEvent::Kind::Controller:
         case RealtimeMidiEvent::Kind::ChannelPressure:
             midiControls.ingest(event.toMidiMessage(), sampleOffset);
@@ -587,8 +597,13 @@ void RealtimeGraphRenderer::renderPitchThrough(Voice& voice, size_t sampleOffset
     auto section = values.section(
             (int) voice.pitchRenderedThrough,
             (int) (end - voice.pitchRenderedThrough));
-    voice.notes.renderPitch(section);
-    section.add(-(float) voice.oscillatorNoteNumber);
+    const float bend = pitchBends[voice.midiChannel - 1];
+    if (preparedGraph->monophonicLegato) {
+        voice.notes.renderPitch(section);
+        section.add(bend - (float) voice.oscillatorNoteNumber);
+    } else {
+        section.set(bend);
+    }
     voice.pitchRenderedThrough = end;
 }
 
@@ -647,9 +662,12 @@ void RealtimeGraphRenderer::renderVoices(
             voice.context.controls.keyScaleNote = keyScaleNoteOverride;
             voice.context.oscillatorNoteNumber = preparedGraph->monophonicLegato
                     ? voice.oscillatorNoteNumber : voice.noteNumber;
-            if (preparedGraph->monophonicLegato) {
+            auto& offsets = voice.context.oscillatorPitchOffsets;
+            if (preparedGraph->monophonicLegato || voice.pitchRenderedThrough || pitchBends[voice.midiChannel - 1] != 0.f) {
                 renderPitchThrough(voice, (size_t) frameCount);
-                voice.context.oscillatorPitchOffsets = voice.context.oscillatorPitchOffsets.withSize(frameCount);
+                offsets = offsets.withSize(frameCount);
+            } else {
+                offsets.nullify();
             }
             voice.context.controls.velocity = voice.velocity;
             voice.context.controls.normalizedVoiceTime = voice.normalizedTime;

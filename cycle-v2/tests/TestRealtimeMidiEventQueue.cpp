@@ -2,9 +2,26 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include "Runtime/RealtimeMidiEventQueue.h"
+#include "Midi/VoiceModulation.h"
 
 using namespace CycleV2;
 using namespace juce;
+
+TEST_CASE("Utility offsets require a negotiated instrument bus", "[cycle-v2][midi][realtime][expression]") {
+    RealtimeMidiEventQueue queue;
+    const auto packet = Amaranth::VoiceModulation::packet(16, 19, 93);
+    REQUIRE_FALSE(queue.enqueue(packet, MidiEventSource::Hardware, 1.));
+    REQUIRE_FALSE(queue.enqueue(MidiMessage::aftertouchChange(16, 60, 93), MidiEventSource::Hardware, 1., true));
+    REQUIRE(queue.enqueue(packet, MidiEventSource::Hardware, 1., true));
+    RealtimeMidiEvent event;
+    REQUIRE(queue.dequeue(event));
+    REQUIRE(event.kind == RealtimeMidiEvent::Kind::Utility);
+    REQUIRE(event.channel == 16);
+    REQUIRE(event.data1 == 19);
+    REQUIRE(event.data2 == 93);
+    REQUIRE(event.toMidiMessage().getAfterTouchValue() == 93);
+    REQUIRE_FALSE(queue.dequeue(event));
+}
 
 TEST_CASE("Realtime MIDI queue preserves supported event data and source",
         "[cycle-v2][midi][realtime]") {

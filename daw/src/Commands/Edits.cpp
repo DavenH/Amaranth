@@ -164,6 +164,11 @@ static var mergeVisible(Tree clip, const Identifier& key, var input) {
             if (match != last) {
                 shifted.getDynamicObject()->setProperty("beat", match->second["beat"]);
                 shifted.getDynamicObject()->setProperty("duration", match->second["duration"]);
+                if (auto* shape = shifted["expression"].getDynamicObject()) {
+                    const auto& original = match->second["expression"];
+                    shape->setProperty("start", original.getProperty("start", 0.));
+                    shape->setProperty("end", original.getProperty("end", 1.));
+                }
                 crossing.erase(match);
             }
         }

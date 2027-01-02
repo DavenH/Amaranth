@@ -2,10 +2,10 @@
   "commands": [
     {
       "command": "openGraph",
-      "path": "../../cycle-v2/resources/default.cyclegraph"
+      "path": "../../cycle-v2/tests/fixtures/editor-interactions.cyclegraph"
     },
     { "command": "assertState", "path": "documentDirty", "equals": false },
-    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - default" },
+    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - editor-interactions" },
     {
       "command": "pointer",
       "event": "down",
@@ -36,10 +36,10 @@
       "idleDelayMs": 150
     },
     { "command": "assertState", "path": "documentDirty", "equals": true },
-    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - default*" },
+    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - editor-interactions*" },
     { "command": "undo" },
     { "command": "assertState", "path": "documentDirty", "equals": false },
-    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - default" }
+    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - editor-interactions" }
   ],
   "quit": true
 }

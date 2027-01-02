@@ -51,7 +51,7 @@ PATTERN_FAMILIES = {
 }
 
 OVERRIDES = {
-    "24-h": "Keys",
+    "24-h": "House",
     "bass-guitar": "Bass",
     "buddha": "Texture",
     "high-synth-2": "Lead",

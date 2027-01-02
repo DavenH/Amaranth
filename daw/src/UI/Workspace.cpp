@@ -1,4 +1,5 @@
 #include "UI/Workspace.h"
+#include "Hosting/VoiceTargets.h"
 #include "UI/ConnectionPanel.h"
 #include "UI/NoteReview.h"
 #include "UserSettings.h"
@@ -283,6 +284,8 @@ void Workspace::handleAsyncUpdate() {
         refreshAutomation(false);
     }
     if (roll) {
+        const auto slot = instrumentSlot(boundClip.getParent());
+        roll->setVoiceTargets(voiceTargets(session.audio().plugin(slot["id"])).names);
         roll->setSnapEnabled(snap.getToggleState());
     }
     updateProjectTitle();
@@ -309,7 +312,8 @@ void Workspace::bindRoll(Tree clip) {
             lastPitchHeight = view.rowHeight;
         }
     }
-    roll.reset();
+    auto prior = std::move(roll);
+    const bool sameClip = prior && boundId == clip["id"].toString();
     if (clip != boundClip) {
         editEmptyModulation = false;
     }
@@ -353,10 +357,14 @@ void Workspace::bindRoll(Tree clip) {
     roll = std::make_unique<Amaranth::PresetMidiEditor>(std::move(sequence), commit,
             [this] { togglePlay(); }, audition, Amaranth::PresetMidiEditor::PlaybackTimeCallback {},
             std::vector<int> { 1 }, seek, cursor, true);
+    roll->noteClipboard = &copiedNotes;
     roll->setPalette(palette);
     roll->setOpaque(true);
     roll->controlLabel = [owner = clip.getParent()](int lane) { return controllerLabel(lane, true, owner); };
     roll->onControlEdit = [this](int index, const Amaranth::PresetMidiControl* point) { editControl(index, point); };
+    roll->onPasteControls = [this](size_t index, Range<double> range, const auto& points) {
+        pasteControls(index, range, points);
+    };
     roll->onRemoveControls = [this](const std::set<int>& indices) { removeControls(indices); };
     roll->onCurveEdit = [this](size_t source, int index, const Amaranth::ControlBend& bend) {
         bendControl(source, index, bend);
@@ -366,6 +374,9 @@ void Workspace::bindRoll(Tree clip) {
         roll->recordingPreview = [this]() -> const auto& { return recorder.preview(); };
     }
     refreshAutomation(true);
+    if (sameClip) {
+        roll->restoreNoteTools(*prior);
+    }
     roll->isVerticalPinch = [this] { return pinchAxis.vertical(); };
     if (preview.rollView) {
         roll->restoreView(*preview.rollView);
@@ -622,14 +633,13 @@ void Workspace::paint(Graphics& g) {
     if (g.clipRegionIntersects(masterLane)) {
         paintMaster(g);
     }
-    g.setColour(palette.divider);
     if (!rail.isEmpty()) {
+        g.setColour(palette.divider);
         g.fillRect(rail.getX(), rail.getY(), 1, rail.getHeight());
     }
     if (!divider.isEmpty()) {
-        g.fillRect(divider);
-        g.setColour(gesture == Gesture::Split || controlHover == divider ? palette.text : palette.strongBorder);
-        g.fillRoundedRectangle(divider.withSizeKeepingCentre(44, 2).toFloat(), 1.f);
+        palette.paintDivider(g, divider, detail.getCentreX(), Theme::DividerStyle::Panel,
+                gesture == Gesture::Split || controlHover == divider);
     }
     if (!mixer.isEmpty()) {
         g.setColour(palette.border);

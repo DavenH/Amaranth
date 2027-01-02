@@ -613,6 +613,132 @@ TEST_CASE_METHOD(Fixture, "Channel edits dim queued audio until replay without a
     REQUIRE(opacity(second, 0) == fresh);
 }
 
+TEST_CASE_METHOD(Fixture, "Modulation alone survives JSON, trims and chases independent channels", "[daw][expression]") {
+    auto lane = track("a", {});
+    auto clip = lane.getChildWithName("clip");
+    Phrase source;
+    source.notes = { { 60, 90, 0., 1. }, { 64, 80, 0., 1. } };
+    auto& curve = source.notes[0].expression.modulation[128];
+    curve.points = { { 0, -1 }, { .5f, .5f, { { .7, .2 }, .4 } }, { 1, 0 } };
+    source.notes[1].expression.modulation[17].points = { { 0, -.5f }, { 1, -.5f } };
+    clip.setProperty("notes", JSON::parse(JSON::toString(events(source)["notes"])), nullptr);
+    REQUIRE(validate(project).wasOk());
+    REQUIRE(phrase(clip, 120.).notes[0].expression == source.notes[0].expression);
+    REQUIRE(phrase(clip, 120.).notes[1].expression == source.notes[1].expression);
+    const auto offline = SequenceNode::prepare(lane, 120., 48000., nullptr, false);
+    REQUIRE(std::none_of(offline.begin(), offline.end(), [](const auto& event) {
+        return event.message.isAftertouch();
+    }));
+    REQUIRE(std::any_of(offline.begin(), offline.end(), [](const auto& event) {
+        return event.message.isNoteOn() && event.message.getNoteNumber() == 60 && !event.expressive;
+    }));
+    SequenceNode::Schedule schedule(SequenceNode::prepare(lane, 120., 48000.));
+    size_t index = 0;
+    const auto middle = schedule.before(24001, index);
+    REQUIRE(middle.voices[1].values[128] == 96);
+    REQUIRE(middle.voices[1].values[17] == -1);
+    REQUIRE(middle.voices[2].values[17] == 32);
+    REQUIRE(middle.voices[2].values[128] == -1);
+    const auto end = schedule.before(48001, index);
+    REQUIRE(end.voices[1].velocity == 0);
+    REQUIRE(end.voices[1].values[128] == 64);
+    clip.setProperty("offset", 1., nullptr);
+    const auto trimmed = phrase(clip, 120.).notes[0].expression;
+    REQUIRE(trimmed.modulation.at(128).pitchAt(trimmed.source(0.f)) == .5f);
+    const auto invalid = events(source)["notes"];
+    invalid[0]["expression"]["modulation"][0].getDynamicObject()->setProperty("target", 120);
+    clip.setProperty("notes", invalid, nullptr);
+    REQUIRE(validate(project).failed());
+}
+
+TEST_CASE_METHOD(Fixture, "PWM lead bends inherit track modulation unless the note overrides it", "[daw][expression]") {
+    auto lane = track("a", {});
+    auto clip = lane.getChildWithName("clip");
+    Phrase source;
+    source.tempoBpm = 130.;
+    const double beat = 60. / source.tempoBpm;
+    source.notes = { { 53, 101, 0., .75 * beat }, { 36, 83, .25 * beat, .75 * beat },
+            { 29, 83, .5 * beat, beat } };
+    source.notes[0].expression.points = { { 0, 0 }, { .36827725f, -2 }, { 1, .2147143f } };
+    source.notes[2].expression.modulation[1].points = { { 0, -1 }, { 1, -1 } };
+    clip.setProperty("notes", events(source)["notes"], nullptr);
+    auto prepared = SequenceNode::prepare(lane, 130., 48000.);
+    prepared.insert(prepared.begin(), { 0, MidiMessage::controllerEvent(1, 1, 127) });
+    const auto next = std::lower_bound(prepared.begin(), prepared.end(), 13000,
+            [](const auto& e, int sample) { return e.at < sample; });
+    prepared.insert(next, { 13000, MidiMessage::controllerEvent(1, 1, 92) });
+    SequenceNode::Schedule schedule(std::move(prepared));
+    Timeline clock { GENERATE(0, 12000), 15000, true, false };
+    clock.pitchOffset = 3;
+    SequenceNode node(clock, 1);
+    node.replace(schedule, false);
+    AudioBuffer<float> block(2, clock.frames);
+    MidiBuffer midi;
+    node.processBlock(block, midi);
+    std::array<int, 4> wheel { -1, -1, -1, -1 };
+    bool bent = false;
+    int attacks = 0;
+    for (const auto e : midi) {
+        const auto m = e.getMessage();
+        const int ch = m.getChannel();
+        REQUIRE(ch <= 3);
+        if (m.isControllerOfType(1)) {
+            wheel[ch] = m.getControllerValue();
+            if (ch == 3) {
+                REQUIRE(wheel[ch] == 0);
+            }
+        } else if (m.isNoteOn()) {
+            REQUIRE(wheel[ch] == (ch == 3 ? 0 : 127));
+            if (ch == 2) {
+                REQUIRE(m.getNoteNumber() == 56);
+            }
+            ++attacks;
+        } else if (m.isPitchWheel() && m.getPitchWheelValue() < 8192) {
+            REQUIRE(ch == 2);
+            bent = true;
+        }
+    }
+    REQUIRE(attacks == 3);
+    REQUIRE(bent);
+    REQUIRE(wheel[1] == 92);
+    REQUIRE(wheel[2] == 92);
+    REQUIRE(wheel[3] == 0);
+}
+
+TEST_CASE_METHOD(Fixture, "Note expression survives edits and isolates held pitches across seeks", "[daw][expression]") {
+    auto lane = track("a", {});
+    lane.setProperty("channel", 3, nullptr);
+    auto clip = lane.getChildWithName("clip");
+    Phrase source;
+    source.notes = { { 60, 90, 0., 1. }, { 64, 80, 0., 1. }, { 67, 70, 0., 1. } };
+    source.notes[0].expression.points = { { 0.f, 0.f }, { .5f, 0.f }, { .9f, 2.f }, { 1.f, 2.f } };
+    source.notes[1].expression.points = { { 0.f, 0.f, { { .6, .1 }, .4 } }, { .5f, -1.f }, { 1.f, 0.f } };
+    clip.setProperty("notes", events(source)["notes"], nullptr);
+    REQUIRE(validate(project).wasOk());
+    const auto restored = phrase(clip, 120.);
+    REQUIRE(restored.notes[0].expression == source.notes[0].expression);
+    REQUIRE(restored.notes[1].expression == source.notes[1].expression);
+
+    SequenceNode::Schedule schedule(SequenceNode::prepare(lane, 120., 48000.));
+    size_t index = 0;
+    const auto early = schedule.before(9601, index);
+    const auto expected = source.notes[1].expression.pitchAt(.2f);
+    REQUIRE(early.voices[1].wheel == 8192 + roundToInt(expected * 4096.f));
+    REQUIRE(early.voices[1].wheel > 8192 - roundToInt(.4f * 4096.f));
+    const auto middle = schedule.before(24001, index);
+    REQUIRE(middle.notes[67] == 70);
+    REQUIRE(middle.voices[0].velocity == 90);
+    REQUIRE(middle.voices[1].wheel == 4096);
+    REQUIRE(schedule.before(47000, index).voices[0].wheel == 16383);
+    const auto end = schedule.before(48001, index);
+    REQUIRE(end.voices[0].velocity == 0);
+    REQUIRE(end.voices[0].wheel == 8192);
+    REQUIRE(end.voices[1].wheel == 8192);
+    clip.setProperty("offset", 1., nullptr);
+    const auto trimmed = phrase(clip, 120.).notes[1].expression;
+    REQUIRE(trimmed.pitchAt(trimmed.source(0.f)) == -1.f);
+}
+
 TEST_CASE_METHOD(Fixture, "Touching and overlapping notes retrigger at each distinct onset", "[daw][retrigger]") {
     auto second = note(5.75, .5);
     second.getDynamicObject()->setProperty("velocity", 73);
@@ -2444,6 +2570,31 @@ TEST_CASE("Dense automation chases up to but excluding the seek sample", "[daw]"
         REQUIRE(state.notes[54] == (sample == 0 || sample > 100000 ? 0 : 91));
         REQUIRE(state.controls[1] == (sample == 0 ? -1 : jmin(sample - 1, 99999) % 128));
     }
+}
+
+TEST_CASE("Sustained expression notes receive pedal up after their note-off", "[daw][expression]") {
+    Timeline clock { 0, 10, true, false };
+    SequenceNode node(clock, 1);
+    SequenceNode::Schedule schedule({
+        { 0, MidiMessage::controllerEvent(1, 64, 127) },
+        { 1, MidiMessage::noteOn(2, 56, (uint8) 101), true },
+        { 5, MidiMessage::noteOff(2, 56), true },
+        { 14, MidiMessage::controllerEvent(1, 64, 0) }
+    });
+    node.replace(schedule, false);
+    AudioBuffer<float> block(2, 10);
+    MidiBuffer midi;
+    std::vector<int> pedal;
+    for (clock.sample = 0; clock.sample < 20; clock.sample += 10) {
+        node.processBlock(block, midi);
+        for (const auto e : midi) {
+            const auto m = e.getMessage();
+            if (m.getChannel() == 2 && m.isControllerOfType(64)) {
+                pedal.push_back(m.getControllerValue());
+            }
+        }
+    }
+    REQUIRE(pedal == std::vector<int> { 127, 0 });
 }
 
 TEST_CASE("Touch overrides one controller without interrupting notes or other controllers", "[daw]") {

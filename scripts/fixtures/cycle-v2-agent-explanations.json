@@ -1,6 +1,6 @@
 {
   "commands": [
-    { "command": "openGraph", "path": "../../cycle-v2/resources/default.cyclegraph" },
+    { "command": "openGraph", "path": "../../cycle-v2/tests/fixtures/editor-interactions.cyclegraph" },
     { "command": "setExplanation", "scope": "node", "nodeId": "waveMesh", "text": "Body waveform\nThe rounded shape supplies a restrained harmonic foundation, while the early brightness keeps the attack clear." },
     { "command": "setExplanation", "scope": "preset", "text": "A warm, expressive key sound.\nKeep the body simple and let the attack carry its brightness." },
     { "command": "inspectExplanation", "scope": "node", "nodeId": "waveMesh" },

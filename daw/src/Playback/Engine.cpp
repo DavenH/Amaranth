@@ -1,4 +1,5 @@
 #include "Hosting/Automation.h"
+#include "Hosting/VoiceTargets.h"
 #include "Playback/AudioClips.h"
 #include "Playback/Engine.h"
 #include "Playback/ChannelLink.h"
@@ -382,6 +383,7 @@ void Engine::connect(Tree root) {
             continue;
         }
         auto source = std::make_unique<SequenceNode>(clock, track.getProperty("channel", 1));
+        source->acceptsUtilities = voiceTargets(plugin(slot["id"])).supported;
         sources[track["id"]] = source.get();
         auto& owner = graphFor(slot);
         auto input = owner.addNode(std::move(source), {}, Update::none);
@@ -661,7 +663,8 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
             if (!change.sequence) {
                 return;
             }
-            SequenceNode::Schedule prepared(SequenceNode::prepare(track, tempo, rate, offline ? nullptr : &source.clips));
+            SequenceNode::Schedule prepared(SequenceNode::prepare(track, tempo, rate,
+                    offline ? nullptr : &source.clips, source.acceptsUtilities));
             const SpinLock::ScopedLockType guard(lock);
             source.replace(prepared, change.controllersOnly);
         }

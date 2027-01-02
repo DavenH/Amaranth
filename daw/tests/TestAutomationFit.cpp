@@ -162,6 +162,11 @@ TEST_CASE("Simplify previews the visible source only and publishes once to linke
     const int revision = session.revision();
     auto* button = findChild<IconButton>(window, "Simplify automation");
     REQUIRE(button != nullptr);
+    REQUIRE_FALSE(button->isVisible());
+    auto* controllers = findChild<IconButton>(window, "Show modulation and controllers");
+    REQUIRE(controllers != nullptr);
+    controllers->triggerClick();
+    MessageManager::getInstance()->runDispatchLoopUntil(90);
     REQUIRE(button->isVisible());
     auto preview = [&] {
         button->onClick();

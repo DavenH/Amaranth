@@ -5,7 +5,8 @@ FileChooserDialog::FileChooserDialog(const String& name,
                                      std::unique_ptr<FileBrowserComponent> chooserComponent,
                                      const bool warnAboutOverwritingExistingFiles_,
                                      const Colour& backgroundColour,
-                                     const DocumentDetails& details)
+                                     const DocumentDetails& details,
+                                     const CycleGraphicsUtils& graphics)
     : ResizableWindow(name, backgroundColour, true),
       browserComponent(std::move(chooserComponent)),
       warnAboutOverwritingExistingFiles(warnAboutOverwritingExistingFiles_) {
@@ -22,7 +23,7 @@ FileChooserDialog::FileChooserDialog(const String& name,
     browserComponent->setColour(DirectoryContentsDisplayComponent::textColourId, textColour);
     browserComponent->setColour(DirectoryContentsDisplayComponent::highlightedTextColourId, Colour::greyLevel(0.86f));
 
-    content = new ContentComponent(name, instructions, *browserComponent);
+    content = new ContentComponent(name, instructions, *browserComponent, graphics);
 
     setAlwaysOnTop(true);
     setContentOwned(content, false);

@@ -88,7 +88,8 @@ public:
                 const auto item = *event++;
                 if (item.numBytes <= 3) {
                     const double offset = (item.samplePosition - start) / rate;
-                    enqueueHardwareMidi(item.getMessage(), time, offset);
+                    midiEvents.enqueue(item.getMessage(), MidiEventSource::Hardware, time + offset,
+                            parameters.utilityBus.load(std::memory_order_relaxed));
                 }
             }
             float* channels[] { buffer.getWritePointer(0, start), buffer.getWritePointer(1, start) };
@@ -235,6 +236,7 @@ private:
             } else {
                 parameters.applyEdits(*targets);
             }
+            parameters.publishVoiceScope(*targets);
             controls.swap(targets);
             graph.swap(prepared);
             renderer.setPreparedGraph(graph.get());

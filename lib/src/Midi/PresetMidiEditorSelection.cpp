@@ -1,4 +1,5 @@
 #include "Midi/PresetMidiEditor.h"
+#include "Midi/NoteTools.h"
 
 namespace Amaranth {
 
@@ -74,6 +75,9 @@ bool PresetMidiEditor::isNoteSelected(int index) const {
 }
 
 void PresetMidiEditor::selectNote(int index) {
+    if (tools) {
+        tools->resetGroup();
+    }
     selectedNotes.clear();
     selectedNote = index;
     if (index >= 0) {
@@ -82,6 +86,9 @@ void PresetMidiEditor::selectNote(int index) {
 }
 
 void PresetMidiEditor::selectAllNotes() {
+    if (tools) {
+        tools->resetGroup();
+    }
     releaseAudition();
     invalidateHandle(selectedControl);
     selectedNotes.clear();
@@ -105,7 +112,8 @@ void PresetMidiEditor::updateBoxSelection(juce::Point<float> position) {
     selectionBox = juce::Rectangle<float>(gestureStart, position).getIntersection(noteGrid());
     selectedNotes = selectionBeforeBox;
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
-        if (selectionBox->intersects(noteBounds(sequence.notes[index]))) {
+        const auto& note = sequence.notes[index];
+        if (selectionBox->intersects(NoteTools::extent(note.expression, noteBounds(note)))) {
             selectedNotes.insert((int) index);
         }
     }
@@ -125,9 +133,10 @@ PresetMidiSequence PresetMidiEditor::copyNotes() const {
     return result;
 }
 
-bool PresetMidiEditor::pasteNotes(const PresetMidiSequence& copied, double startSeconds) {
+std::optional<juce::Point<double>> PresetMidiEditor::pasteTiming(
+        const PresetMidiSequence& copied, double startSeconds) const {
     if (automationOnly || copied.notes.empty() || startSeconds < 0.) {
-        return false;
+        return std::nullopt;
     }
     const double ratio = copied.tempoBpm / sequence.tempoBpm;
     double first = copied.durationSeconds;
@@ -135,6 +144,14 @@ bool PresetMidiEditor::pasteNotes(const PresetMidiSequence& copied, double start
         first = juce::jmin(first, note.startSeconds);
     }
     if (startSeconds + (copied.durationSeconds - first) * ratio > durationLimit() + 1.e-9) {
+        return std::nullopt;
+    }
+    return juce::Point<double>(startSeconds - first * ratio, ratio);
+}
+
+bool PresetMidiEditor::pasteNotes(const PresetMidiSequence& copied, double startSeconds) {
+    const auto timing = pasteTiming(copied, startSeconds);
+    if (!timing) {
         return false;
     }
     selectNote(-1);
@@ -143,8 +160,8 @@ bool PresetMidiEditor::pasteNotes(const PresetMidiSequence& copied, double start
     velocitySelected = false;
     for (auto note : copied.notes) {
         note.eventId = fixedClip ? juce::Uuid().toString() : juce::String();
-        note.startSeconds = startSeconds + (note.startSeconds - first) * ratio;
-        note.durationSeconds *= ratio;
+        note.startSeconds = timing->x + note.startSeconds * timing->y;
+        note.durationSeconds *= timing->y;
         selectedNotes.insert((int) sequence.notes.size());
         sequence.notes.push_back(note);
     }

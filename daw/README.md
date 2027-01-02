@@ -508,10 +508,13 @@ its history. Display choices are local to the window.
 
 Drag the divider above the piano roll to resize it. Double-click the divider
 to reset the split. The two bottom buttons on the roll’s right edge toggle
-velocity and controller lanes independently. When no automation overlaps
-the selected MIDI clip on its track, the controller lane collapses to give
-velocity and notes more room. Use the controller button to draw the first
-modulation point. Selecting an automation clip always shows its curve.
+velocity and controller lanes independently. MIDI clips start with the
+controller lane hidden. Press **E** for Expression to edit per-note curves
+and overlapping track controllers. The controller button also opens the
+track lanes directly, including an empty lane for drawing the first point.
+Selecting an automation clip always shows its curve.
+
+![Expression with the selected note’s brightness curve highlighted alongside other notes and track CC 17](images/piano-roll-expression.png)
 
 Click the rising line beside the signal icon to choose **Track Volume** or **Track Pan**.
 Strata applies these after the inserts on audio and instrument tracks, including
@@ -611,11 +614,56 @@ On the right of the roll, the magnet toggles snap and the eraser clears
 events. New notes start in the clicked cell. Drag a note's right edge to
 resize in quarter-cell increments.
 
+The toolbar hides below 240 px tall or 550 px wide. The active tool then
+appears above the keys. With the roll focused or expanded, press **D** for
+Draw, **V** for Select, **B** for Pitch, **R** for Brush or **E** for Expression.
+**Escape** cancels a tool drag or returns to Draw.
+
+![Pitch with the active bend point outlined and its offset shown in the toolbar](images/piano-roll-pitch.png)
+
+- **Draw** inserts on click and deletes on right-click. Shift-drag from
+  empty space to extend a selection. **Select** makes a fresh selection
+  when you drag from empty space. Shift-click toggles individual notes.
+- Drag **Velocity** or **Length** left or right to scale selected notes.
+  The multipliers are relative to the original selection. Length keeps
+  note starts fixed. Hold Shift for fine adjustments. Double-click either
+  control to reset its multiplier. Drag the copper handle above a group
+  or choose a fraction to scale timing and duration around the first note.
+  The phrase must fit in the clip.
+- **Brush** multiplies velocities near the pointer. Drag **Factor** below
+  100% to soften notes or above 100% to accent them. Drag **Radius** to
+  change the reach. Only the strongest contact counts in each stroke.
+- Use **Pitch** to start a bend, click a segment to insert a point or drag
+  a sloping segment to change its curvature. For a slide, click where it
+  should start and Shift-drag the last point to a semitone. Add a point at
+  the destination to hold it there.
+- In **Draw**, **Select** or **Pitch**, hover over a bent note to edit it.
+  The ring shows which point will move. In Pitch, drag the last point
+  horizontally to resize the note and vertically to change its pitch.
+  At a shared endpoint, approach from the side of the note you want. Hold
+  **Shift** to snap pitch to semitones. Right-click a point to remove it
+  or reset an endpoint. Drag a teal grip to bend the curve and scroll over
+  it or during the drag to adjust sharpness. In Draw and Select, drag the
+  bar away from handles to move it or its right edge to resize it.
+- Copy or cut notes with **Command-C** or **Command-X**. Open another pattern
+  or project in Strata, click the ruler to preview placement, then use
+  **Command-V**. Beat spacing, velocities and pitch shapes travel together.
+
+For independent pitch playback, use an instrument that accepts multiple MIDI
+channels and responds to each channel's pitch wheel separately. Set the
+instrument's wheel range to match the note's bend range. In **Pitch**,
+choose ±2 or ±12 semitones in the range selector. Existing bends keep
+their range. Hover over a point to see its pitch offset in semitones.
+Cycle 2 uses ±2 semitones. Bent notes follow the track's controllers unless
+a per-note curve overrides that controller. Strata reserves the track
+channel for ordinary notes. Up to 15 simultaneous notes can have independent
+pitch curves. Additional notes play at base pitch.
+
 | Keys | Action |
 | --- | --- |
 | Space, Enter, L | Play or pause, return to start, loop |
 | Tab, F, Escape | Switch editor focus, expand or restore, dismiss selection or return to dock |
-| M, S | Mute or solo selected track |
+| M, S in arrangement | Mute or solo selected track |
 | Left / Right, Up / Down in arrangement | Seek by bar, select adjacent track |
 | Shift Left / Right in arrangement | Move selected clip by one sixteenth |
 | Arrows on notes | Move by a sixteenth or semitone. Shift-Left/Right moves by a beat |

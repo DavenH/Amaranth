@@ -20,6 +20,7 @@
 #include "FileManager.h"
 
 #include "../Audio/SynthAudioSource.h"
+#include "../UI/CycleGraphicsUtils.h"
 #include "../UI/Dialogs/FileChooser.h"
 #include "../UI/Dialogs/PresetPage.h"
 #include "../UI/Dialogs/HelpDialog.h"
@@ -287,7 +288,7 @@ void Dialogs::showPresetSaveAsDialog() {
             absfile, fileFilter.get(), nullptr);
 
     auto* dialogBox = new FileChooserDialog("Save Preset", String(), std::move(browser),
-                                            true, Colour::greyLevel(0.08f), deets);
+                                            true, Colour::greyLevel(0.08f), deets, getObj(CycleGraphicsUtils));
 
     dialogBox->showAsync([this, dialogBox, deets, ext](bool ok) mutable {
         if (!ok) {

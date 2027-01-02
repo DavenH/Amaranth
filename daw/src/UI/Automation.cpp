@@ -306,6 +306,29 @@ void Workspace::bendControl(size_t source, int index, const Amaranth::ControlBen
     refreshAutomation(true);
 }
 
+void Workspace::pasteControls(size_t index, Range<double> range, const std::vector<Control>& points) {
+    const auto& source = automation.at(index);
+    if (source.clip["cc"].getArray() != source.events.getArray()) {
+        refreshAutomation(true);
+        return;
+    }
+    Array<var> events;
+    if (const auto* current = source.events.getArray()) {
+        for (const auto& event : *current) {
+            const double t = ((double) event["beat"] + source.origin) * 60. / boundTempo;
+            if (t < range.getStart() - 1.e-8 || t > range.getEnd() + 1.e-8) {
+                events.add(event);
+            }
+        }
+    }
+    for (const auto& point : points) {
+        events.add(controlEvent(point, jmax(0., point.timeSeconds * boundTempo / 60. - source.origin)));
+    }
+    send(object({ { "type", "setCCLane" }, { "clipId", source.clip["id"] },
+            { "cc", std::move(events) }, { "keepSelection", true } }));
+    refreshAutomation(true);
+}
+
 void Workspace::removeControls(const std::set<int>& indices) {
     // Linked placements publish to the same pattern. Remove their union once.
     struct Removal {

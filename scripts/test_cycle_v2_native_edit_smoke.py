@@ -16,6 +16,7 @@ from cycle_automation_support.registry import instance_key, lease
 
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EDITOR_GRAPH = os.path.join(REPO, "cycle-v2", "tests", "fixtures", "editor-interactions.cyclegraph")
 CLICK = "/opt/homebrew/bin/cliclick"
 SETTLE_SECONDS = 0.08
 
@@ -752,7 +753,7 @@ class NativeEditSmoke:
 
         self.command({
             "command": "openGraph",
-            "path": os.path.join(REPO, "cycle-v2", "resources", "default.cyclegraph"),
+            "path": EDITOR_GRAPH,
         })
 
         insertion_initial = self.graph_state()
@@ -800,7 +801,7 @@ class NativeEditSmoke:
 
         self.command({
             "command": "openGraph",
-            "path": os.path.join(REPO, "cycle-v2", "resources", "default.cyclegraph"),
+            "path": EDITOR_GRAPH,
         })
         reset = self.graph_state()
         assert reset["nodeCount"] == initial["nodeCount"]
@@ -1118,7 +1119,7 @@ class NativeEditSmoke:
 
     def cube_faces_sequence(self, node_ids=("env", "waveMesh")):
         self.command({"command": "openGraph",
-                "path": os.path.join(REPO, "cycle-v2", "resources", "default.cyclegraph")})
+                "path": EDITOR_GRAPH})
         names = ("yellow", "red", "blue")
         for node_id in node_ids:
             self.open_editor(node_id)
@@ -1206,7 +1207,7 @@ class NativeEditSmoke:
 
     def envelope_feedback_sequence(self):
         self.command({"command": "openGraph",
-                "path": os.path.join(REPO, "cycle-v2", "resources", "default.cyclegraph")})
+                "path": EDITOR_GRAPH})
         self.command({"command": "resizeWindow", "width": 1400, "height": 900})
         initial = self.open_editor("env")
         panel = self.target("expanded:env.panel2D")
@@ -1353,7 +1354,7 @@ class NativeEditSmoke:
 
     def envelope_scales_sequence(self):
         self.command({"command": "openGraph",
-                "path": os.path.join(REPO, "cycle-v2", "resources", "default.cyclegraph")})
+                "path": EDITOR_GRAPH})
         self.command({"command": "resizeWindow", "width": 1100, "height": 800,
                 "waitForIdle": True, "idleDelayMs": 150})
         self.open_editor("env")
@@ -1390,7 +1391,7 @@ class NativeEditSmoke:
     def envelope_markers_sequence(self):
         self.command({
             "command": "openGraph",
-            "path": os.path.join(REPO, "cycle-v2", "resources", "default.cyclegraph"),
+            "path": EDITOR_GRAPH,
         })
         initial = self.open_editor("env")
         panel = self.target("expanded:env.panel2D")
@@ -1821,7 +1822,7 @@ class NativeEditSmoke:
         self.capture("intercepts-envelope", self.target("expanded:env.panel2D"))
 
     def trimesh_hover_render_sequence(self):
-        graph_path = os.path.join(REPO, "cycle-v2", "resources", "default.cyclegraph")
+        graph_path = EDITOR_GRAPH
         with open(graph_path, encoding="utf-8") as source:
             graph = json.load(source)
         editor_cases = [
@@ -2702,7 +2703,7 @@ class NativeEditSmoke:
     def run_sequences(self, sequences):
         self.command({
             "command": "openGraph",
-            "path": os.path.join(REPO, "cycle-v2", "resources", "default.cyclegraph"),
+            "path": EDITOR_GRAPH,
         })
         expanded = self.graph_state()["expandedNodeId"]
         if expanded:

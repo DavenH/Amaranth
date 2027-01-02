@@ -44,7 +44,9 @@ Workspace::Area Workspace::Style::getTooltipBounds(const String& text, Point<int
         }
         const auto bounds = control == &owner.steps ? owner.steps.hoverTip().bounds : control->getLocalBounds();
         target = owner.getLocalArea(control, bounds);
-        if (auto* review = dynamic_cast<NoteReview*>(control)) {
+        if (auto* editor = dynamic_cast<Amaranth::PresetMidiEditor*>(control)) {
+            target = owner.getLocalArea(editor, editor->toolbarTipBounds());
+        } else if (auto* review = dynamic_cast<NoteReview*>(control)) {
             target = owner.getLocalArea(review, review->hoverBounds());
         } else if (auto* history = control->findParentComponentOfClass<EditHistory>()) {
             if (const auto mark = history->hoverBounds(); !mark.isEmpty()) {
@@ -150,6 +152,7 @@ Theme::Theme(bool light) :
     grid = text;
     areaSelection = pair(0xff435d70, 0xffdfb394);
     divider = pair(0xff090f15, 0xff907e67);
+    dividerGrip = light ? text.withAlpha(.75f) : strongBorder;
     destructive = pair(0xffff7766, 0xffb72a17);
     meterRose = pair(0xffdc8483, 0xffa54844);
     meterPlum = pair(0xff82465e, 0xffd49491);

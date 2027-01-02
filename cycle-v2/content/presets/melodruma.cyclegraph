@@ -1050,7 +1050,7 @@
             "kind": "reverb",
             "definitionVersion": 1,
             "position": { "x": 1248.0, "y": 1541.0 },
-            "parameters": { "enabled": true, "size": 0.288000003, "damp": 0.364000003, "width": 1.0, "wet": 0.292000012, "highPass": 0.204 }
+            "parameters": { "enabled": true, "size": 0.4999, "damp": 0.364000003, "width": 1.0, "wet": 0.44181, "highPass": 0.204 }
         },
         {
             "id": "output",

@@ -250,23 +250,36 @@ void ModulationSource::renderAudioBlock(
         return;
     }
 
-    const bool timedController = configuration.mode == ModulationSourceMode::ModWheel
+    const int slot = configuration.utilitySlot;
+    const bool utility = configuration.mode == ModulationSourceMode::Constant
+            && isPositiveAndBelow(slot, Amaranth::VoiceModulation::slots);
+    float delta = utility && voice.controls.utilityOffsets ? (*voice.controls.utilityOffsets)[(size_t) slot] : 0.f;
+    const auto value = [&] {
+        return utility ? jlimit(0.f, 1.f, configuration.constant + delta) : evaluate(configuration, current);
+    };
+    const bool timedController = utility || configuration.mode == ModulationSourceMode::ModWheel
             || configuration.mode == ModulationSourceMode::MidiController
             || configuration.mode == ModulationSourceMode::ChannelPressure;
     if (!timedController) {
-        values.set(evaluate(configuration, current));
+        values.set(value());
         return;
     }
 
     size_t offset = 0;
     for (const auto& event : voice.controlEvents) {
+        if (utility ? event.kind != ControlEventKind::Utility || event.controller != slot
+                    : event.kind == ControlEventKind::Utility) {
+            continue;
+        }
         const size_t eventOffset = jmin(event.sampleOffset, (size_t) values.size());
         if (eventOffset > offset) {
             values.section((int) offset, (int) (eventOffset - offset)).set(
-                    evaluate(configuration, current));
+                    value());
         }
 
-        if (event.kind == ControlEventKind::ChannelPressure) {
+        if (utility) {
+            delta = event.value;
+        } else if (event.kind == ControlEventKind::ChannelPressure) {
             current.channelPressure = event.value;
         } else {
             current.controllers[(size_t) jlimit(0, 127, event.controller)] = event.value;
@@ -276,7 +289,7 @@ void ModulationSource::renderAudioBlock(
 
     if (offset < (size_t) values.size()) {
         values.section((int) offset, values.size() - (int) offset).set(
-                evaluate(configuration, current));
+                value());
     }
 }
 

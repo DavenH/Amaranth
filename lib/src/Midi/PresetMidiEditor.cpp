@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "Midi/PresetMidiEditor.h"
+#include "Midi/NoteTools.h"
 #include "Midi/CanvasChromePalette.h"
 #include "Midi/PlaybackCursor.h"
 
@@ -28,6 +29,10 @@ PresetMidiEditor::PresetMidiEditor(
     ,   playbackTime(std::move(playbackTimeCallback))
     ,   onSeek(std::move(seek))
     ,   cursorSeconds(jlimit(0.0, sequence.durationSeconds, initialPlaybackPosition)) {
+    if (fixedClip) {
+        tools = std::make_unique<NoteTools>(*this);
+        tools->updateChords();
+    }
     setName("PresetMidiEditor");
     setSize(1120, 820);
     setWantsKeyboardFocus(true);
@@ -194,7 +199,7 @@ void PresetMidiEditor::resized() {
             dontSendNotification);
     automationScroll.setCurrentRange(automationScroll.getCurrentRangeStart(),
             area.getHeight(), dontSendNotification);
-    automationScroll.setVisible(totalHeight > area.getHeight());
+    automationScroll.setVisible(totalHeight > area.getHeight() && !(tools && tools->expressionMode()));
 }
 
 void PresetMidiEditor::scrollBarMoved(ScrollBar*, double) {
@@ -237,6 +242,9 @@ void PresetMidiEditor::setPlaybackPosition(double seconds) {
         }
         repaint();
     } else if (previous != cursorSeconds) {
+        if (tools && !draggingPlayback) {
+            tools->hidePreview();
+        }
         for (auto time : { previous, cursorSeconds }) {
             repaint(PlaybackCursor::bounds(xForTime(time) + 0.5f, getHeight()));
         }
@@ -302,11 +310,21 @@ double PresetMidiEditor::minimumNoteDuration() const {
     return snapButton.getToggleState() ? gridStep() * (fixedClip ? 0.25 : 1.) : 0.01;
 }
 
+double PresetMidiEditor::resizedDuration(double start, double duration, float dx) const {
+    const double raw = dx * visibleDuration() / noteGrid().getWidth();
+    const double tick = minimumNoteDuration();
+    const double delta = snapButton.getToggleState() ? std::round(raw / tick) * tick : raw;
+    const double maximum = durationLimit() - start;
+    const double minimum = fixedClip ? jmin(tick, duration) : tick;
+    return delta == 0. ? duration : jlimit(jmin(minimum, maximum), maximum, duration + delta);
+}
+
 int PresetMidiEditor::noteAt(Point<float> point) const {
     const int pitch = pitchAt(point.y);
     for (size_t index = sequence.notes.size(); index > 0; --index) {
         const auto& note = sequence.notes[index - 1];
-        if (note.pitch == pitch && noteBounds(note).contains(point)) {
+        if (note.expression.empty() ? note.pitch == pitch && noteBounds(note).contains(point)
+                                    : NoteTools::contains(note.expression, noteBounds(note), point)) {
             return (int) index - 1;
         }
     }
@@ -315,14 +333,15 @@ int PresetMidiEditor::noteAt(Point<float> point) const {
 
 int PresetMidiEditor::velocityNoteAt(float x) const {
     if (selectedNote >= 0 && selectedNote < (int) sequence.notes.size()
-            && std::abs(xForTime(sequence.notes[(size_t) selectedNote].startSeconds) - x)
-                    <= 15.f) {
+            && (tools ? std::abs(tools->velocityX(selectedNote) - x) <= 3.f
+                      : std::abs(xForTime(sequence.notes[selectedNote].startSeconds) - x) <= 15.f)) {
         return selectedNote;
     }
     int closest = -1;
     float distance = 15.f;
     for (size_t index = 0; index < sequence.notes.size(); ++index) {
-        const float difference = std::abs(xForTime(sequence.notes[index].startSeconds) - x);
+        const float position = tools ? tools->velocityX(index) : xForTime(sequence.notes[index].startSeconds);
+        const float difference = std::abs(position - x);
         if (difference < distance) {
             distance = difference;
             closest = (int) index;
@@ -338,6 +357,9 @@ void PresetMidiEditor::scrubPlayback(Point<float> point) {
                     (double) (point.x - map.getX()) / map.getWidth())
             : rawTimeAt(point.x);
     seekPlayback(seconds, draggingOverview);
+    if (tools) {
+        tools->previewAt(cursorSeconds);
+    }
 }
 
 void PresetMidiEditor::seekPlayback(double seconds, bool reveal) {
@@ -377,6 +399,9 @@ int PresetMidiEditor::controlAt(Point<float> point) const {
 }
 
 void PresetMidiEditor::mouseExit(const MouseEvent&) {
+    if (tools) {
+        tools->hover({ -1.f, -1.f });
+    }
     if (hoveredSegment) {
         invalidateControls(hoveredSegment->seconds);
     }
@@ -387,6 +412,9 @@ void PresetMidiEditor::mouseExit(const MouseEvent&) {
 }
 
 void PresetMidiEditor::mouseMove(const MouseEvent& event) {
+    if (tools && tools->hover(event.position)) {
+        return;
+    }
     const bool selecting = onRemoveControls && event.mods.isShiftDown() && controllerAt(event.position) >= 0;
     const int hovered = selecting ? -1 : controlAt(event.position);
     const auto next = hovered < 0 && !selecting ? segmentAt(event.position) : std::nullopt;
@@ -454,6 +482,9 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
         scrubPlayback(event.position);
         return;
     }
+    if (tools && tools->press(event)) {
+        return;
+    }
     clearControlGesture();
     if (velocityGrid().contains(event.position)) {
         const int index = velocityNoteAt(event.position.x);
@@ -476,7 +507,9 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
     if (controller >= 0) {
         velocitySelected = false;
         hoveredControl = -1;
-        selectNote(-1);
+        if (!(tools && tools->expressionMode())) {
+            selectNote(-1);
+        }
         selectedControl = -1;
         gestureStart = event.position;
         if (event.mods.isShiftDown() && onRemoveControls) {
@@ -515,6 +548,9 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
     const int existing = noteAt(event.position);
     if (event.mods.isShiftDown() && !event.mods.isRightButtonDown()) {
         gestureStart = event.position;
+        if (tools) {
+            tools->resetGroup();
+        }
         if (existing >= 0) {
             if (selectedNotes.erase(existing) == 0) {
                 selectedNotes.insert(existing);
@@ -576,6 +612,9 @@ void PresetMidiEditor::mouseDown(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
+    if (tools && tools->drag(event)) {
+        return;
+    }
     if (controlBox) {
         updateControlBox(event.position);
         return;
@@ -620,15 +659,10 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
     }
     auto& note = sequence.notes[(size_t) activeNote];
     if (resizingNote) {
-        const double raw = (event.position.x - gestureStart.x) * visibleDuration() / noteGrid().getWidth();
-        const double tick = minimumNoteDuration();
-        const double delta = snapButton.getToggleState() ? std::round(raw / tick) * tick : raw;
+        const float dx = event.position.x - gestureStart.x;
         for (const auto& [index, original] : draggedNotes) {
             auto& resized = sequence.notes[(size_t) index];
-            const double maximum = durationLimit() - original.startSeconds;
-            const double minimum = fixedClip ? jmin(tick, original.durationSeconds) : tick;
-            resized.durationSeconds = delta == 0. ? original.durationSeconds
-                    : jlimit(jmin(minimum, maximum), maximum, original.durationSeconds + delta);
+            resized.durationSeconds = resizedDuration(original.startSeconds, original.durationSeconds, dx);
             extendDurationTo(resized.startSeconds + resized.durationSeconds);
         }
     } else {
@@ -642,6 +676,9 @@ void PresetMidiEditor::mouseDrag(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseUp(const MouseEvent&) {
+    if (tools && tools->release()) {
+        return;
+    }
     invalidateHandle(activeControl);
     controlBox.reset();
     if (activeSegment) {
@@ -705,7 +742,9 @@ void PresetMidiEditor::editControl(Point<float> point, int controller) {
         existing->value = value;
         selectedControl = (int) std::distance(sequence.controls.begin(), existing);
     }
-    selectNote(-1);
+    if (!(tools && tools->expressionMode())) {
+        selectNote(-1);
+    }
     activeControl = selectedControl;
     invalidateMove(activeControl, time);
     pendingChange = true;
@@ -735,6 +774,9 @@ bool PresetMidiEditor::keyPressed(const KeyPress& key) {
         if (command && letter == 'A') {
             boxedControls.clear();
         }
+    }
+    if (tools && activeNote < 0 && activeVelocity < 0 && activeControl < 0 && tools->key(key)) {
+        return true;
     }
     if (fixedClip && clipShortcut(key)) {
         return true;
@@ -949,7 +991,7 @@ void PresetMidiEditor::mouseWheelMove(
         zoomAt(event, std::exp(wheel.deltaY * 2.f), false);
         return;
     }
-    if (adjustSharpness(event, wheel)) {
+    if ((tools && tools->wheel(event, wheel)) || adjustSharpness(event, wheel)) {
         return;
     }
     if (automationScroll.isVisible() && automationBounds().contains(event.position)
@@ -985,7 +1027,13 @@ void PresetMidiEditor::mouseWheelMove(
     }
 }
 
-void PresetMidiEditor::publish() {
+void PresetMidiEditor::publish(bool fromTool) {
+    if (tools) {
+        tools->updateChords();
+        if (!fromTool) {
+            tools->resetGroup();
+        }
+    }
     updateDurationRange();
     if (fixedClip) {
         notePitches = MidiPatternMiniMap::pitchRange(sequence, 1, 0);

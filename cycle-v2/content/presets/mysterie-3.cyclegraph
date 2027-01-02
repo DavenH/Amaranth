@@ -1853,18 +1853,6 @@
     ],
     "probes": [
         {
-            "id": "probe",
-            "sourceNodeId": "volumeMultiply",
-            "sourcePortId": "out",
-            "anchorDestNodeId": "voiceOutput",
-            "anchorDestPortId": "time",
-            "label": "Spy 1",
-            "tapPosition": 0.5,
-            "railOrder": 0,
-            "canvasX": 3157.58667,
-            "canvasY": 427.41577
-        },
-        {
             "id": "probe2",
             "sourceNodeId": "magnitudeOp2",
             "sourcePortId": "out",
@@ -1875,18 +1863,6 @@
             "railOrder": 1,
             "canvasX": 2801.03491,
             "canvasY": 435.04337
-        },
-        {
-            "id": "probe3",
-            "sourceNodeId": "output",
-            "sourcePortId": "time",
-            "anchorDestNodeId": "delay",
-            "anchorDestPortId": "time",
-            "label": "Spy 3",
-            "tapPosition": 0.5,
-            "railOrder": 2,
-            "canvasX": 913.88971,
-            "canvasY": 1015.1723
         }
     ],
     "presetPresentation": {

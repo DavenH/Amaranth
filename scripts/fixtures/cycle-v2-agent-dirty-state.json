@@ -2,10 +2,10 @@
   "commands": [
     {
       "command": "openGraph",
-      "path": "../../cycle-v2/resources/default.cyclegraph"
+      "path": "../../cycle-v2/tests/fixtures/editor-interactions.cyclegraph"
     },
     { "command": "assertState", "path": "documentDirty", "equals": false },
-    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - default" },
+    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - editor-interactions" },
     {
       "command": "moveNode",
       "nodeId": "voice",
@@ -13,10 +13,10 @@
       "y": 100
     },
     { "command": "assertState", "path": "documentDirty", "equals": true },
-    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - default*" },
+    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - editor-interactions*" },
     { "command": "undo" },
     { "command": "assertState", "path": "documentDirty", "equals": false },
-    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - default" },
+    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - editor-interactions" },
     {
       "command": "moveNode",
       "nodeId": "voice",
@@ -24,7 +24,7 @@
       "y": 110
     },
     { "command": "assertState", "path": "documentDirty", "equals": true },
-    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - default*" },
+    { "command": "assertState", "path": "windowTitle", "equals": "cycle-v2 - editor-interactions*" },
     { "command": "inspectTargets", "area": "window" }
   ],
   "quit": false
