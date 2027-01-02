@@ -81,6 +81,16 @@ static bool checkEditor(Processor& effect, Component& editor) {
     if (!graph || graph->getHeight() != 368 || editor.getComponentAt(148, 270) != graph) {
         return false;
     }
+    // Each stage's knobs stay on its side of the split between the two plots.
+    const int y = editor.getHeight() - 39;
+    auto* symmetry = dynamic_cast<Slider*>(editor.getComponentAt(394, y));
+    auto* length = dynamic_cast<Slider*>(editor.getComponentAt(566, y));
+    const auto accent = Slider::rotarySliderFillColourId;
+    if (!symmetry || symmetry->getName() != "Half-cycle balance" || symmetry->getRight() > graph->getBounds().getCentreX()
+            || !length || length->getName() != "Impulse length" || length->getX() < graph->getBounds().getCentreX()
+            || symmetry->findColour(accent) == length->findColour(accent)) {
+        return false;
+    }
     for (int scale : { 1, 2 }) {
         auto image = graph->createComponentSnapshot({ 135, 213, 16, 16 }, true, (float) scale);
         int pixels = 0;

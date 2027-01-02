@@ -25,7 +25,13 @@ struct Control {
     String help;
 };
 
-// A plot that also groups the controls below it. All bounds are local to the overlay.
+struct DialGroup {
+    String name;
+    int count;
+    int span = count;
+};
+
+// A row of headings or a plot with its own knob layout. Bounds are local to the overlay.
 class DialOverlay : public Component {
 public:
     struct Placement {
@@ -54,7 +60,7 @@ struct Plot {
 
 class Processor : public AudioProcessor, private AudioProcessorValueTreeState::Listener {
 public:
-    Processor(int columns, std::vector<Control> controls);
+    Processor(int columns, std::vector<Control> controls, std::vector<DialGroup> groups = {});
 
     const String getName() const override { return JucePlugin_Name; }
     bool acceptsMidi() const override { return false; }
@@ -90,6 +96,7 @@ public:
     virtual int plotHeight() const { return 186; }
     const int columns;
     const std::vector<Control> controls;
+    const std::vector<DialGroup> dialGroups;
     AudioProcessorValueTreeState state;
     std::atomic<float> peak {};
 

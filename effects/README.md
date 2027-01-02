@@ -30,7 +30,7 @@ restore the marked default.
 - **Distortion** pairs an 8× oversampled waveshaper with an editable short
   impulse. Use IR first to change which frequencies drive the distortion.
 - **Reverb** synthesizes a stereo noise impulse from a repeatable seed.
-  Density and Spectrogram show the same generated impulse. Length, Room,
+  Density and Spectrogram show the same generated impulse. Length, Room size,
   Damping and Low cut shape the noise. The curve sets gain before convolution
   normalization. The response rebuilds asynchronously.
 - **Maximizer** applies Drive before three linked stereo compressors. Attack
@@ -81,9 +81,10 @@ drift. The extra detuned pairs reverse independently of Rate.
 
 ### Chorus send
 
-Low cut keeps bass out of the extra voices. Raise Ducking to keep the
-start of each note clear. It reduces the amount of each attack sent to
-the chorus and leaves the dry signal alone.
+These controls shape the copy of the input that feeds the extra voices
+inside Chorus. Low cut keeps bass out of those voices. Raise Ducking to
+send less of each attack into the chorus, keeping the start of each note
+clear. Both controls leave the dry signal alone.
 
 ### Feedback
 
@@ -113,16 +114,19 @@ Wet level adds the chorus voices to the original signal, so leave headroom.
 - The S curve and impulse icons toggle the two stages. An amber underline
   means active. Swap their order with the arrows between them. The gauge
   enables automatic gain compensation at a −12 dB reference level.
-- Pre-gain drives the waveshaper. Input offset shifts the signal along the
-  curve. Positive half-cycle balance drives the positive half harder and
+- Under **Waveshaper**, Pre-gain drives the curve and Bias shifts the
+  signal along it. Positive Asymmetry drives the positive half harder and
   the negative half less. Negative settings reverse that relationship.
-  Wet mix blends the latency-aligned input with the full processed chain.
-  Output gain applies to the blend.
+  Hosts list Bias and Asymmetry as Input offset and Half-cycle balance.
+- Under **Output**, Wet mix blends the latency-aligned input with the
+  full processed chain. Gain adjusts the level of the blend.
 - Click to add a point and drag to move it. Shift gives fine movement.
   Scroll over a point or Option-drag vertically to change sharpness.
   Right-click to delete an interior point.
-- Impulse length selects 128 to 16,384 samples in powers of two. Drawn
-  impulses use 48 kHz. The folder opens a file and drag and drop works too.
+- Under **Impulse**, High-pass removes bass from the impulse response.
+  Set it to zero to bypass the filter. Length selects 128 to 16,384
+  samples in powers of two. Drawn impulses use 48 kHz. Open a file with
+  the folder button or drop it onto the editor.
   The plugin embeds up to 16,384 mono samples at the file rate. Length
   selects the first N samples and pads a shorter recording with silence.
 - The three-point curve icon models that interval with Cycle's fitter.
@@ -164,10 +168,15 @@ coordinates are automatable in the host.
 
 ## Editing the reverb tail
 
-Click **Play ping** for a single short test sound through the current Mix
+Under **Space**, Length sets the duration and Room size controls how soon
+the reflections build up. Variation chooses a repeatable reflection
+pattern, listed as Noise seed in the host. **Tone** groups Damping and
+Low cut. The **Envelope** knobs follow the three anchors on the Gain graph.
+
+Click **Play ping** for a single short test sound through the current Wet mix
 and the inserts downstream. In Strata the transport can stay stopped.
 The sample is embedded in Reverb and is independent of the track's clips.
-Set Mix to 100% to hear the wet response alone.
+Set Wet mix under **Output** to 100% to hear the wet response alone.
 
 Drag the orange points to set Early, Body and Tail. Body starts one quarter
 of the way through the impulse and can also move in time. Click empty space

@@ -497,8 +497,8 @@ Centre the readout inside a 58 px dial using the short pointer from
 Cycle 2's audition controls. The number stays draggable. Clicking the
 caption opens a wider entry field for precise edits. Keep segmented
 choices and direct graph editing. Remove the fader layout, knob opt-in
-and span metadata. Retain parameter order in the
-host while placing EQ bands in columns and grouping Maximizer by band.
+and per-control span metadata. Retain parameter order in the host while
+placing EQ bands in columns and grouping Maximizer by band.
 The three graphless inserts use a 388 × 130 window with presets and A/B
 in the header and the output meter beside the knobs. The other six keep
 the meter in the header and preserve the plots' editing space. Meter
@@ -516,3 +516,9 @@ the full plot as the only drag target for combined Rate and Depth edits.
 The Feedback group labels its first knob Amount. Preserve the Feedback
 name in automation lists, parameter IDs, ranges, audio paths and presets.
 Explain the feedback filter, note-onset ducking and mono sum on hover.
+
+Share the Chorus headings with Reverb and Distortion. Keep headings
+outside the plot hit area and preserve the graph dimensions. Reverb
+groups Space, Tone, Envelope and Output. Align Distortion's Waveshaper
+and Impulse controls with their respective plots and put Output on the
+right. Shorter captions leave automation names and parameter order intact.

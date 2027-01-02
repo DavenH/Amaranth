@@ -17,11 +17,12 @@ static AudioProcessorValueTreeState::ParameterLayout layout(const std::vector<Co
     return result;
 }
 
-Processor::Processor(int count, std::vector<Control> specs) :
+Processor::Processor(int count, std::vector<Control> specs, std::vector<DialGroup> groups) :
         AudioProcessor(BusesProperties().withInput("Input", AudioChannelSet::stereo(), true)
                 .withOutput("Output", AudioChannelSet::stereo(), true))
     ,   columns(count)
     ,   controls(std::move(specs))
+    ,   dialGroups(std::move(groups))
     ,   state(*this, nullptr, Identifier(AMARANTH_EFFECT_STATE_TYPE), layout(controls)) {
     for (auto& control : controls) {
         state.addParameterListener(control.id, this);

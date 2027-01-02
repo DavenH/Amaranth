@@ -338,7 +338,9 @@ int main(int argc, char** argv) {
     constexpr float pixelsPerDb = 358.f / 48;
     drag(*plot, { 600, 126 }, { 630, 8 + 12.5f * pixelsPerDb });
     drag(*plot, { 267, 89 }, { 250, 89 + 5 * pixelsPerDb });
-    if (std::abs(reverb.state.getRawParameterValue("body")->load() + 15.f) > 0.1f) {
+    auto* body = dynamic_cast<Slider*>(editor->getComponentAt(723, editor->getHeight() - 39));
+    if (!body || body->getName() != "Body" || std::abs(body->getValue() + 15.0) > 0.1
+            || std::abs(reverb.state.getRawParameterValue("body")->load() + 15.f) > 0.1f) {
         return 4;
     }
     MemoryBlock state;

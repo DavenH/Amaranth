@@ -183,6 +183,74 @@ private:
     AudioProcessorValueTreeState::SliderAttachment attachment;
 };
 
+class DialHeadings final : public DialOverlay {
+public:
+    explicit DialHeadings(const std::vector<DialGroup>& groups) {
+        setInterceptsMouseClicks(false, false);
+        const Colour colours[] { Colour(0xffffab74), Colour(0xff8ecac2), Chrome::focus };
+        for (size_t i = 0; i < groups.size(); ++i) {
+            const auto accent = i + 1 == groups.size() ? Chrome::navigationAccent : colours[i % std::size(colours)];
+            sections.push_back({ groups[i], accent, {} });
+            columns += groups[i].span;
+        }
+    }
+
+    int dialHeaderHeight() const override { return 20; }
+
+    void resized() override {
+        // Leave roughly a third of a knob cell between neighbouring sections.
+        const int gaps = (int) sections.size() - 1;
+        const int width = getWidth() * 3 / (columns * 3 + gaps);
+        const int space = getWidth() - columns * width;
+        int column = 0;
+        for (int i = 0; i < (int) sections.size(); ++i) {
+            auto& section = sections[i];
+            const int left = column * width + i * space / jmax(1, gaps);
+            section.bounds = { left, 0, section.group.span * width, getHeight() };
+            column += section.group.span;
+        }
+    }
+
+    Placement placeDial(int slot, Rectangle<int> row) const override {
+        for (const auto& section : sections) {
+            const int count = section.group.count;
+            if (slot < count) {
+                const int width = section.bounds.getWidth();
+                const int left = section.bounds.getX() + width * slot / count;
+                const int right = section.bounds.getX() + width * (slot + 1) / count;
+                return { row.withX(left).withWidth(right - left), section.accent };
+            }
+            slot -= count;
+        }
+        jassertfalse;
+        return {};
+    }
+
+    void paint(Graphics& g) override {
+        const Font font(FontOptions(CanvasChromeMetrics::sectionTitleFontSize, Font::bold));
+        g.setFont(font);
+        for (const auto& section : sections) {
+            const auto& name = section.group.name;
+            const auto heading = propertyGroupLabelLayout(section.bounds.toFloat(), font.getStringWidthFloat(name) + 10);
+            g.setColour(section.accent.withAlpha(0.32f));
+            g.fillRect(heading.leftRule);
+            g.fillRect(heading.rightRule);
+            g.setColour(section.accent);
+            g.drawText(name, heading.text, Justification::centred);
+        }
+    }
+
+private:
+    struct Section {
+        const DialGroup& group;
+        Colour accent;
+        Rectangle<int> bounds;
+    };
+
+    std::vector<Section> sections;
+    int columns {};
+};
+
 class PresetStep final : public Button {
 public:
     explicit PresetStep(bool forward) :
@@ -430,6 +498,9 @@ public:
         if (overlay) {
             addAndMakeVisible(*overlay);
         }
+        if (headings) {
+            addAndMakeVisible(*headings);
+        }
         for (auto& c : effect.controls) {
             if (c.plotOnly) {
                 if (!c.choices.isEmpty()) {
@@ -503,10 +574,13 @@ private:
     void layoutDials() {
         if (overlay) {
             auto area = graph();
-            if (groups) {
+            if (groups && !headings) {
                 area.setBottom(dialRow(dials.size() - 1).getBottom());
             }
             overlay->setBounds(area);
+        }
+        if (headings) {
+            headings->setBounds(graph().withHeight(headings->dialHeaderHeight()).withBottomY(controlsTop()));
         }
         for (int i = 0; i < dials.size(); ++i) {
             const int slot = effect.dialPosition(i);
@@ -548,7 +622,8 @@ private:
 
     Processor& effect;
     std::unique_ptr<Component> overlay;
-    DialOverlay* const groups = dynamic_cast<DialOverlay*>(overlay.get());
+    std::unique_ptr<DialHeadings> headings = effect.dialGroups.empty() ? nullptr : std::make_unique<DialHeadings>(effect.dialGroups);
+    DialOverlay* const groups = headings ? headings.get() : dynamic_cast<DialOverlay*>(overlay.get());
     PresetBar presets;
     OutputMeter meter;
     std::unique_ptr<HeaderChoice> headerChoice;

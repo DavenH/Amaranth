@@ -15,15 +15,18 @@ public:
     Reverb() :
             Processor(9, {
                 { "length", "Length", "s", 0.1f, 6, 2, 0.01f },
-                { "room", "Room", "%", 0, 100, 45 },
-                { "noise", "Noise seed", "", 0, 999, 0, 1 },
+                { "room", "Room", "%", 0, 100, 45, 0.1f, 1, false, {}, "Room size",
+                        "Larger rooms delay the first reflections and slow the buildup." },
+                { "noise", "Noise seed", "", 0, 999, 0, 1, 1, false, {}, "Variation",
+                        "Choose a different reflection pattern with the same room and decay settings." },
                 { "damping", "Damping", "%", 0, 100, 30 },
                 { "highPass", "Low cut", "%", 0, 100, 20 },
                 { "early", "Early", "dB", -48, 12, 0 },
                 { "body", "Body", "dB", -48, 18, -10 },
                 { "tail", "Tail", "dB", -48, 24, -40 },
-                { "mix", "Mix", "%", 0, 100, 30 }
-            })
+                { "mix", "Mix", "%", 0, 100, 30, 0.1f, 1, false, {}, "Wet mix",
+                        "Blend the original signal with the reverb. At 100% only the reverb remains." }
+            }, { { "Space", 3 }, { "Tone", 2 }, { "Envelope", 3 }, { "Output", 1 } })
         ,   Thread("Impulse designer") {
         program("Default", {}, { TailEnvelope().save() });
         room("Small Studio", 0.42f, 14, 55, 16, -18, -46, -8);
