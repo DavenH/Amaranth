@@ -7,6 +7,7 @@ namespace CycleV2 {
 class GuideGraphEditor {
 public:
     GraphEditResult createGuideCurve(NodeGraph& graph) const;
+    GraphEditResult convertPhaseBend(NodeGraph& graph, const String& nodeId, int vertexIndex) const;
     GraphEditResult duplicateGuideCurve(NodeGraph& graph, const String& guideId) const;
     GraphEditResult reorderGuideCurve(NodeGraph& graph, const String& guideId, int shelfOrder) const;
     GraphEditResult removeGuideCurve(NodeGraph& graph, const String& guideId) const;

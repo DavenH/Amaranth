@@ -2,6 +2,7 @@
 #include "Nodes/Trimesh/Editor/TrimeshGuideAttachmentTarget.h"
 
 #include <algorithm>
+#include "Nodes/Guide/PhaseBendConversion.h"
 
 namespace CycleV2 {
 
@@ -30,6 +31,9 @@ std::vector<TrimeshGuideAttachmentMenuItem> TrimeshGuideAttachmentMenu::itemsFor
         items.push_back({ detachGuideMenuId, "detach", {}, false, true, false });
     }
     items.push_back({ newGuideMenuId, "new...", {}, true, false, false });
+    if (parameterField == "phase" && PhaseBendConversion::source(graph, meshNodeId, vertexIndex)) {
+        items.push_back({ convertBendMenuId, "Convert phase bend to guide", {}, false, false, false });
+    }
     int guideNumber {};
     for (const auto& guide : graph.getGuideCurves()) {
         ++guideNumber;

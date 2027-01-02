@@ -28,8 +28,14 @@ private:
         VertCube* cube {};
         juce::Point<float> a, b;
         int axis {};
+        float scale {};
+        RailBend shape;
         float value(float x) const;
-        const RailBend& bend() const;
+        float turningPoint(float start, float end) const;
+        juce::Point<float> grip() const;
+        juce::Point<float> span() const;
+        static Segment project(Panel&, const SimpleIcpt&, const SimpleIcpt&, int axis);
+        bool separated(const Segment& other, bool above) const;
     };
 
     bool apply(const Amaranth::ControlBend& bend);
@@ -40,7 +46,10 @@ private:
     juce::Point<float> origin;
     bool captured {};
     bool reset {};
-    bool phaseOnly {};
+    enum class Mode { Linked, Phase, Amplitude };
+    Mode mode { Mode::Linked };
+    bool liftAmplitude {};
+    const Amaranth::ControlBend& activeBend() const;
 };
 
 }

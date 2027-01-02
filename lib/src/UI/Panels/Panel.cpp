@@ -1,3 +1,4 @@
+#include <Curve/Mesh/MorphDimensions.h>
 #include <utility>
 #include "Panel.h"
 
@@ -951,8 +952,8 @@ bool Panel::createLinePath(const Vertex2& first, const Vertex2& second, VertCube
     bool anyDfrmAdjustments = (adjustPhase || adjustAmp) && guideCurveApplicable;
     const Dimensions& dims  = interactor->dims;
 
-    const bool bent = cube->railBends && (pointDim == Vertex::Time || pointDim == Vertex::Red
-            || pointDim == Vertex::Blue) && !cube->railBend(pointDim).straight();
+    const auto rails = std::atomic_load(&cube->railBends);
+    const bool bent = rails && MorphDimensions::cornerBit(pointDim) && !rails->at(pointDim).straight();
     if(! bent && ! anyDfrmAdjustments && !hasHiddenMorphGuide(*cube, pointDim)
             && (! adjustSpeed || dims.x == Vertex::Phase)) {
         return false;
@@ -1115,7 +1116,7 @@ bool Panel::createLinePath(const Vertex2& first, const Vertex2& second, VertCube
 
     if (bent && !adjustSpeed) {
         // Add only the deviation from the chord. Guide offsets stay additive.
-        const auto& bend = cube->railBend(pointDim);
+        const auto& bend = rails->at(pointDim);
         const auto deform = [&](Buffer<float> values, const Amaranth::ControlBend& shape, float span) {
             if (!shape.straight()) {
                 for (int i = 0; i < linestripRes; ++i) {
@@ -1126,10 +1127,13 @@ bool Panel::createLinePath(const Vertex2& first, const Vertex2& second, VertCube
             }
         };
         if (dims.x == Vertex::Phase) {
-            deform(xy.x, bend.phase, second.x - first.x);
-            deform(xy.y, bend.amplitude, second.y - first.y);
+            deform(xy.x, bend.phase, second.x - first.x + bend.phaseDepth());
+            deform(xy.y, bend.amplitude, second.y - first.y + bend.amplitudeDepth());
+            if (bend.amplitudeLift) {
+                xy.y.clip(0.f, 1.f);
+            }
         } else {
-            deform(xy.y, bend.phase, second.y - first.y);
+            deform(xy.y, bend.phase, second.y - first.y + bend.phaseDepth());
         }
     }
     addHiddenMorphGuideOffsets(*cube, pointDim, first.x, second.x);

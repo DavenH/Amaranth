@@ -1,9 +1,32 @@
 # Shared grips and Trimesh rail bends
 
-In progress. Cube-axis ownership was chosen over independent physical edges.
+The editor stores one pair of bends per cube and morph axis.
 A projected rail is a slice through the cube. Editing it affects the parallel
 rails of that cube. A bend changes interpolation between endpoints. Explicit
 guides continue to add displacement after interpolation.
+
+### Using the grip
+
+With the selector active, hover a rail in the Trimesh 3D panel. A grip
+appears on eligible spans of at least 32 pixels. Press on the grip to choose
+the channels for the entire gesture.
+
+| Gesture | Effect |
+| --- | --- |
+| Drag | Set phase and amplitude to the same bend, starting from phase |
+| Option or Alt + drag | Change phase only |
+| Command on Mac or Ctrl elsewhere + drag | Change amplitude only |
+| Shift during drag | Use one tenth of the normal movement |
+| Vertical wheel during drag | Change sharpness |
+| Right click or double click | Reset the chosen channels |
+| Escape | Restore the pair from the start of the drag |
+
+The grip follows phase. In amplitude mode it turns gold and the local 2D
+cross-section previews the change. Release publishes the mesh and refreshes
+the surface. A drag creates no guides. Existing phase, red or blue guides
+can move the projected path, so the editor skips grips on those cubes.
+
+### Implementation order
 
 1. Extract grip policy from Strata (PresetMidiEditorAutomation, 269 lines),
    Reverb (SpectralEditor, 621, GainEditor, 299) into lib/Automation. Remove
@@ -49,3 +72,31 @@ surface invalidation, commit and cancellation. The editor service test
 checks the immutable committed bend and undo with unrelated graph state.
 The existing Panel path owns guide composition. Keep future rail-specific
 geometry in the rail model and editor, avoiding new policy in Panel.
+
+For a flat channel the extra displacement is 0.25 times the difference
+between the bent and linear progress. A stored lift flag preserves the
+offset through later endpoint edits. Lifted amplitude stays within [0, 1].
+A hidden phase lift may pass through zero before final cyclic wrapping.
+The editor tests the current projection against nearby rails, including
+interior extrema. This is a bounded subdivision test on the visible slice.
+It cannot certify every hidden morph position or account for displaced
+neighbours with guide curves.
+
+To promote a phase bend, select a vertex and use **Convert phase bend to
+guide** in the phase attachment menu. This requires a single unassigned
+target in a one-dimensional time mesh with consistent phase span. Check
+the prepared guide table against the original displacement at every
+address, including the preceding held sample, before creating a resource.
+Reject differences over 0.0005 normalized phase. Keep amplitude native
+because the playback and editor paths scale amplitude guide offsets
+differently. One undo restores the pair and removes the resource.
+
+### Responsibility review
+
+GraphSerializer (1409 lines) owns canonical JSON precision. Its rail
+exception prevents five-decimal rounding from erasing shallow bends.
+GraphCommandDispatcher (885) and NodeEditorCommandService (882) only
+route the new operation and report the result. PhaseBendConversion owns
+eligibility, sampling, error checking and the graph edit. Panel (1353)
+continues to compose path offsets into existing buffers. TrimeshRailEditor
+owns capture and neighbour checks, keeping them out of the shared panel.

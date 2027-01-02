@@ -816,6 +816,8 @@ bool NodeEditorCommandService::showTrimeshGuideAttachmentMenu(
                 if (menuId == TrimeshGuideAttachmentMenu::newGuideMenuId) {
                     result = commands.createAndAssignGuideCurve(
                             nodeId, vertexIndex, parameterField);
+                } else if (menuId == TrimeshGuideAttachmentMenu::convertBendMenuId) {
+                    result = commands.convertPhaseBend(nodeId, vertexIndex);
                 } else if (menuId == TrimeshGuideAttachmentMenu::detachGuideMenuId) {
                     result = commands.detachGuideCurve(nodeId, vertexIndex, parameterField);
                 } else {
@@ -828,7 +830,8 @@ bool NodeEditorCommandService::showTrimeshGuideAttachmentMenu(
                     }
                 }
                 if (!result.succeeded()) {
-                    presentation.setNodeEditorStatus("Guide attachment failed");
+                    presentation.setNodeEditorStatus(menuId == TrimeshGuideAttachmentMenu::convertBendMenuId
+                            ? "Guide cannot reproduce this bend accurately" : "Guide attachment failed");
                     presentation.repaintNodeEditor(false);
                     return;
                 }

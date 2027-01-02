@@ -10,7 +10,15 @@ struct RailBend {
     Amaranth::ControlBend phase;
     Amaranth::ControlBend amplitude;
 
-    bool operator==(const RailBend& other) const { return phase == other.phase && amplitude == other.amplitude; }
+    // A flat rail has no endpoint difference to scale a bend. Retain its
+    // displacement explicitly so a later endpoint edit does not erase it.
+    static constexpr float lift = 0.25f;
+    bool phaseLift {};
+    bool amplitudeLift {};
+
+    bool operator==(const RailBend& other) const;
+    float phaseDepth() const { return phaseLift ? lift : 0.f; }
+    float amplitudeDepth() const { return amplitudeLift ? lift : 0.f; }
     bool straight() const { return phase.straight() && amplitude.straight(); }
     void interpolate(int axis, float position, const Vertex& a, const Vertex& b, Vertex& result) const;
 };

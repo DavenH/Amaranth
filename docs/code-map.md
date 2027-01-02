@@ -136,7 +136,7 @@ Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/UI/Editors/`, `cycle-v2/src/UI/PanelOverlayIconButton.h` — Shared morph, geometry, property, keyboard and inlaid icon controls.
 - `cycle-v2/src/Nodes/Curve/` — Curve codecs, identities and panel/zoom/GL hosts; snapshots for curves, direct GL for prepared surfaces.
 - `cycle-v2/src/Nodes/Envelope/` — Playback, PreparedKeyEnvelopes for shared pitch slices, surfaces and EnvelopeEditCore for panel and headless edits.
-- `cycle-v2/src/Nodes/Guide/` — Guide attachments, snapshots, heatmaps, preparation, and editing.
+- `cycle-v2/src/Nodes/Guide/`, `cycle-v2/src/Nodes/Guide/PhaseBendConversion.cpp` — Guide attachments, snapshots, heatmaps and checked phase bend conversion.
 - `cycle-v2/src/Nodes/Compressor/` — Global linked-stereo dynamics, JUCE detector, shared transfer preview and editor.
 - `cycle-v2/src/Nodes/ImpulseResponse/` — Canonical IR import/analysis; effect processors prepare playback-rate kernels.
 - `cycle-v2/src/UI/NodeWorkspace.h`, `cycle-v2/src/UI/NodeWorkspacePatterns.cpp` — Workspace layout, factory audition choices and compatibility with saved phrases.

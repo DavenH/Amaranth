@@ -30,6 +30,11 @@ bool decode(const juce::var& value, ControlBend& bend) {
 
 }
 
+bool RailBend::operator==(const RailBend& other) const {
+    return phase == other.phase && amplitude == other.amplitude
+            && phaseLift == other.phaseLift && amplitudeLift == other.amplitudeLift;
+}
+
 void RailBend::interpolate(int axis, float position, const Vertex& a, const Vertex& b, Vertex& result) const {
     const float span = b.values[axis] - a.values[axis];
     if (span == 0.f || straight()) {
@@ -38,8 +43,13 @@ void RailBend::interpolate(int axis, float position, const Vertex& a, const Vert
     const float t = juce::jlimit(0.f, 1.f, (position - a.values[axis]) / span);
     const float u = (float) phase.value(t);
     const float v = phase == amplitude ? u : (float) amplitude.value(t);
-    result.values[Vertex::Phase] = juce::jmap(u, a.values[Vertex::Phase], b.values[Vertex::Phase]);
-    result.values[Vertex::Amp] = juce::jmap(v, a.values[Vertex::Amp], b.values[Vertex::Amp]);
+    result.values[Vertex::Phase] = juce::jmap(u, a.values[Vertex::Phase], b.values[Vertex::Phase])
+            + phaseDepth() * (u - t);
+    result.values[Vertex::Amp] = juce::jmap(v, a.values[Vertex::Amp], b.values[Vertex::Amp])
+            + amplitudeDepth() * (v - t);
+    if (amplitudeLift) {
+        result.values[Vertex::Amp] = juce::jlimit(0.f, 1.f, result.values[Vertex::Amp]);
+    }
 }
 
 size_t RailBends::index(int axis) {
@@ -64,7 +74,12 @@ juce::var RailBends::writeJSON() const {
     for (const int axis : MorphDimensions::axes) {
         const auto& bend = at(axis);
         if (!bend.straight()) {
-            entries.add(juce::var(juce::Array<juce::var> { axis, encode(bend.phase), encode(bend.amplitude) }));
+            juce::Array<juce::var> entry { axis, encode(bend.phase), encode(bend.amplitude) };
+            if (bend.phaseLift || bend.amplitudeLift) {
+                entry.add(bend.phaseLift);
+                entry.add(bend.amplitudeLift);
+            }
+            entries.add(juce::var(entry));
         }
     }
     return juce::var(entries);
@@ -78,7 +93,7 @@ bool RailBends::readJSON(const juce::var& data) {
     RailBends result;
     for (const auto& entry : *entries) {
         const auto* fields = entry.getArray();
-        if (fields == nullptr || fields->size() != 3 || !(*fields)[0].isInt()) {
+        if (fields == nullptr || (fields->size() != 3 && fields->size() != 5) || !(*fields)[0].isInt()) {
             return false;
         }
         const int axis = (*fields)[0];
@@ -87,6 +102,13 @@ bool RailBends::readJSON(const juce::var& data) {
                 || !decode((*fields)[1], bend.phase) || !decode((*fields)[2], bend.amplitude)
                 || bend.straight()) {
             return false;
+        }
+        if (fields->size() == 5) {
+            if (!(*fields)[3].isBool() || !(*fields)[4].isBool()) {
+                return false;
+            }
+            bend.phaseLift = (*fields)[3];
+            bend.amplitudeLift = (*fields)[4];
         }
         result.set(axis, bend);
     }

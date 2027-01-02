@@ -126,6 +126,36 @@ TEST_CASE("Shared voice rasterizer builds chained slice intercepts", "[rasteriza
     mesh.destroy();
 }
 
+TEST_CASE("Chained voice uses independent rail shapes before wrapping phase", "[rasterization][voice][rail]") {
+    CurveTableScope curveTable;
+    Mesh mesh("BentVoice");
+    addVoiceCube(mesh, 0.20f, 0.80f, 0.25f, 0.75f, 0.35f);
+    addVoiceCube(mesh, 0.01f, 0.01f, 0.99f, 0.99f, 0.55f);
+    const Amaranth::ControlBend fast({ 0.25, 0.75 }, 0.6);
+    const Amaranth::ControlBend slow({ 0.75, 0.25 }, 0.6);
+    mesh.getCubes().front()->setRailBend(Vertex::Time, { fast, slow });
+    mesh.getCubes().back()->setRailBend(Vertex::Red, { slow, fast, true, true });
+
+    Rasterization::VoiceCycleState state;
+    Rasterization::VoiceRasterizer rasterizer;
+    rasterizer.setMesh(&mesh);
+    rasterizer.setState(&state);
+    rasterizer.prepare(Rasterization::VoiceRasterizerPreparation::forMesh(mesh), { &state });
+    rasterizer.setMorphPosition(MorphPosition(0.5f, 0.5f, 0.5f));
+    rasterizer.renderChained(0.85f);
+    rasterizer.renderChained(0.85f);
+    rasterizer.publishCurrentResult();
+
+    auto snapshot = rasterizer.snapshotView();
+    const auto& intercepts = snapshot.intercepts();
+    REQUIRE(intercepts.size() == 2);
+    REQUIRE(intercepts[0].x == Approx(0.05 + 0.6 * fast.value(0.5)));
+    REQUIRE(intercepts[0].y == Approx(slow.value(0.5) - 0.5));
+    REQUIRE(intercepts[1].x == Approx(0.86 + RailBend::lift * (slow.value(0.5) - 0.5)));
+    REQUIRE(intercepts[1].y == Approx(1.f));
+    mesh.destroy();
+}
+
 TEST_CASE("Oscillator lane facade primes and samples the mature chained rasterizer",
         "[rasterization][voice][oscillator-lane]") {
     CurveTableScope curveTable;

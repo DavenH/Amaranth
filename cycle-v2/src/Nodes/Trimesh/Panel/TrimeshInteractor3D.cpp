@@ -49,6 +49,7 @@ void TrimeshInteractor3D::setPrimaryViewAxis(int axis) {
         return;
     }
 
+    clearRails();
     const int previousAxis = dims.x;
     dims.x = axis;
     dims.hidden.erase(hiddenAxis);
@@ -178,8 +179,13 @@ void TrimeshInteractor3D::clearRails() {
 
 void TrimeshInteractor3D::mouseMove(const MouseEvent& event) {
     Interactor3D::mouseMove(event);
-    const ScopedLock lock(vertexLock);
-    if (getSetting(Tool) == Tools::Selector && rails.hover(*panel, interceptPairs, dims.x, event.position)) {
+    bool changed {};
+    {
+        const ScopedLock lock(vertexLock);
+        changed = meshEditedCallback && getSetting(Tool) == Tools::Selector
+                && rails.hover(*panel, interceptPairs, dims.x, event.position);
+    }
+    if (changed) {
         panel->requestRepaint(PanelDirtyState::Flag::Overlay);
     }
 }
@@ -200,17 +206,22 @@ void TrimeshInteractor3D::previewRail(bool complete) {
 }
 
 void TrimeshInteractor3D::finishRail(bool cancel) {
-    const bool changed = rails.finish(cancel);
+    bool changed {};
+    {
+        const ScopedLock lock(vertexLock);
+        changed = rails.finish(cancel);
+    }
+    // Publication may take the panel render lock, which precedes vertexLock
+    // when the GL thread reads a grip.
     if (changed && meshEditedCallback) {
         meshEditedCallback({ true, true });
+        panel->requestRepaint(PanelDirtyState::Flag::Overlay);
     } else {
         previewRail(true);
     }
-    panel->requestRepaint(PanelDirtyState::Flag::Overlay);
 }
 
 bool TrimeshInteractor3D::cancelRail() {
-    const ScopedLock lock(vertexLock);
     if (!rails.active()) {
         return false;
     }
@@ -219,35 +230,38 @@ bool TrimeshInteractor3D::cancelRail() {
 }
 
 void TrimeshInteractor3D::mouseWheelMove(const MouseEvent& event, const MouseWheelDetails& wheel) {
+    const bool active = rails.active();
+    bool changed {};
     {
         const ScopedLock lock(vertexLock);
-        const bool active = rails.active();
-        if (getSetting(Tool) == Tools::Selector && Amaranth::ControlCurve::sharpnessWheel(event, wheel)
+        if (meshEditedCallback && getSetting(Tool) == Tools::Selector
+                && Amaranth::ControlCurve::sharpnessWheel(event, wheel)
                 && (active || rails.begin(*panel, interceptPairs, dims.x, event))) {
-            const bool changed = rails.scroll(wheel.deltaY);
-            if (!active) {
-                finishRail(false);
-            } else if (changed) {
-                previewRail(false);
-            }
-            return;
+            changed = rails.scroll(wheel.deltaY);
+        } else if (!active) {
+            rails.clear();
         }
-        if (active) {
-            return;
-        }
-        rails.clear();
     }
-    Interactor3D::mouseWheelMove(event, wheel);
+    if (!rails.active()) {
+        Interactor3D::mouseWheelMove(event, wheel);
+    } else if (!active) {
+        finishRail(false);
+    } else if (changed) {
+        previewRail(false);
+    }
 }
 
 void TrimeshInteractor3D::mouseDown(const MouseEvent& event) {
     {
         const ScopedLock lock(vertexLock);
-        if (getSetting(Tool) == Tools::Selector && rails.begin(*panel, interceptPairs, dims.x, event)) {
-            previewRail(false);
-            return;
+        if (!meshEditedCallback || getSetting(Tool) != Tools::Selector
+                || !rails.begin(*panel, interceptPairs, dims.x, event)) {
+            rails.clear();
         }
-        rails.clear();
+    }
+    if (rails.active()) {
+        previewRail(false);
+        return;
     }
     Interactor3D::mouseDown(event);
 
@@ -258,8 +272,12 @@ void TrimeshInteractor3D::mouseDown(const MouseEvent& event) {
 
 void TrimeshInteractor3D::mouseDrag(const MouseEvent& event) {
     if (rails.active()) {
-        const ScopedLock lock(vertexLock);
-        if (rails.move(event)) {
+        bool changed {};
+        {
+            const ScopedLock lock(vertexLock);
+            changed = rails.move(event);
+        }
+        if (changed) {
             previewRail(false);
         }
         return;
@@ -274,7 +292,6 @@ void TrimeshInteractor3D::mouseDrag(const MouseEvent& event) {
 
 void TrimeshInteractor3D::mouseUp(const MouseEvent& event) {
     if (rails.active()) {
-        const ScopedLock lock(vertexLock);
         finishRail(false);
         return;
     }

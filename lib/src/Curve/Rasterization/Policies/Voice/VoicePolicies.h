@@ -36,7 +36,9 @@ namespace Rasterization {
             }
 
             jassert(a != nullptr && b != nullptr && vertex != nullptr);
-            jassert(a->values[Vertex::Phase] >= 0.f);
+            // A lifted hidden rail can pass below zero. Keep its unwrapped
+            // phase until both endpoints have been interpolated.
+            jassert(std::isfinite(a->values[Vertex::Phase]) && std::isfinite(b->values[Vertex::Phase]));
 
             normalizeOverlapEndpoints(context.voiceTime, a, b);
             if (context.cube != nullptr) {

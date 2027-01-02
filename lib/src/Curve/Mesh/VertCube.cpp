@@ -524,7 +524,9 @@ const RailBend& VertCube::railBend(int axis) const {
 void VertCube::setRailBend(int axis, const RailBend& bend) {
     RailBends next = railBends ? *railBends : RailBends {};
     next.set(axis, bend);
-    railBends = next.empty() ? nullptr : std::make_shared<const RailBends>(next);
+    // The editor and GL panel share the mutable mesh. Realtime readers
+    // receive separate immutable snapshots and never acquire this lock.
+    std::atomic_store(&railBends, next.empty() ? nullptr : std::make_shared<const RailBends>(next));
 }
 
 void VertCube::railVertexAt(float x, int axis, const Vertex* a, const Vertex* b, Vertex* result) const {

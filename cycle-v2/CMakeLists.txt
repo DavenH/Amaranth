@@ -155,6 +155,7 @@ set(GRAPH_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/TrimeshSignalSemantics.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Graph/TrimeshSemanticRepresentationMigration.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Guide/GuideGraphEditor.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Nodes/Guide/PhaseBendConversion.cpp"
 )
 
 set(RUNTIME_SOURCES

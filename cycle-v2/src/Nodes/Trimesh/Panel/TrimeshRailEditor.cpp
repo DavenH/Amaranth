@@ -9,13 +9,56 @@ namespace CycleV2 {
 
 namespace Curve = Amaranth::ControlCurve;
 
-const RailBend& TrimeshRailEditor::Segment::bend() const {
-    return cube->railBend(axis);
+TrimeshRailEditor::Segment TrimeshRailEditor::Segment::project(
+        Panel& panel, const SimpleIcpt& first, const SimpleIcpt& last, int axis) {
+    return { first.parent, { panel.sx(first.x), panel.sy(first.y) }, { panel.sx(last.x), panel.sy(last.y) },
+            axis, panel.sy(1.f) - panel.sy(0.f), first.parent->railBend(axis) };
 }
 
 float TrimeshRailEditor::Segment::value(float x) const {
     const float t = juce::jlimit(0.f, 1.f, (x - a.x) / (b.x - a.x));
-    return juce::jmap((float) bend().phase.value(t), a.y, b.y);
+    const float u = (float) shape.phase.value(t);
+    return juce::jmap(u, a.y, b.y) + scale * shape.phaseDepth() * (u - t);
+}
+
+juce::Point<float> TrimeshRailEditor::Segment::span() const {
+    const float lift = scale * (a.y == b.y ? RailBend::lift : shape.phaseDepth());
+    return { b.x - a.x, b.y - a.y + lift };
+}
+
+juce::Point<float> TrimeshRailEditor::Segment::grip() const {
+    const float x = Curve::grip(a, a + span(), shape.phase).x;
+    return { x, value(x) };
+}
+
+float TrimeshRailEditor::Segment::turningPoint(float start, float end) const {
+    if (shape.phaseLift && span().y != 0.f) {
+        const auto turn = shape.phase.tangentAtSlope(scale * shape.phaseDepth() / span().y);
+        if (turn) {
+            return juce::jlimit(start, end, juce::jmap((float) turn->x, a.x, b.x));
+        }
+    }
+    return start;
+}
+
+bool TrimeshRailEditor::Segment::separated(const Segment& other, bool above) const {
+    const float start = juce::jmax(a.x, other.a.x);
+    const float end = juce::jmin(b.x, other.b.x);
+    const auto candidate = [&](float x) { return value(x); };
+    const auto existing = [&](float x) { return other.value(x); };
+    // Split displacement curves at their extrema before applying Reverb's
+    // monotone separation test.
+    const float first = turningPoint(start, end);
+    const float second = other.turningPoint(start, end);
+    float left = start;
+    for (const float right : { juce::jmin(first, second), juce::jmax(first, second), end }) {
+        if (left < right && !(above ? Curve::ordered(left, right, candidate, existing)
+                                   : Curve::ordered(left, right, existing, candidate))) {
+            return false;
+        }
+        left = right;
+    }
+    return true;
 }
 
 bool TrimeshRailEditor::hover(Panel& panel, const std::vector<SimpleIcpt>& pairs,
@@ -34,12 +77,11 @@ bool TrimeshRailEditor::hover(Panel& panel, const std::vector<SimpleIcpt>& pairs
                 || cube->guideCurveAt(Vertex::Red) >= 0 || cube->guideCurveAt(Vertex::Blue) >= 0) {
             continue;
         }
-        Segment rail { cube, { panel.sx(first.x), panel.sy(first.y) },
-                { panel.sx(last.x), panel.sy(last.y) }, axis };
-        if (!Curve::hasGrip(rail.a, rail.b) || pointer.x < rail.a.x || pointer.x > rail.b.x) {
+        const auto rail = Segment::project(panel, first, last, axis);
+        if (!Curve::hasGrip(rail.a, rail.a + rail.span()) || pointer.x < rail.a.x || pointer.x > rail.b.x) {
             continue;
         }
-        const float distance = Curve::hitGrip(rail.a, rail.b, rail.bend().phase, pointer)
+        const float distance = Curve::hitGrip(rail.grip(), pointer)
                 ? 0.f : std::abs(rail.value(pointer.x) - pointer.y);
         if (distance < best) {
             target = rail;
@@ -53,14 +95,20 @@ bool TrimeshRailEditor::hover(Panel& panel, const std::vector<SimpleIcpt>& pairs
 bool TrimeshRailEditor::begin(Panel& panel, const std::vector<SimpleIcpt>& pairs,
         int axis, const juce::MouseEvent& event) {
     hover(panel, pairs, axis, event.position);
-    if (!target || !Curve::hitGrip(target->a, target->b, target->bend().phase, event.position)) {
+    if (!target || !Curve::hitGrip(target->grip(), event.position)) {
         return false;
     }
     captured = true;
     origin = event.position;
-    original = target->bend();
-    gesture = { original.phase, (target->b - target->a).toDouble() };
-    phaseOnly = event.mods.isAltDown();
+    original = target->shape;
+    mode = event.mods.isCommandDown() ? Mode::Amplitude : event.mods.isAltDown() ? Mode::Phase : Mode::Linked;
+    gesture = { activeBend(), target->span().toDouble() };
+    const auto low = target->cube->getFace(axis, VertCube::LowPole);
+    const auto high = target->cube->getFace(axis, VertCube::HighPole);
+    liftAmplitude = true;
+    for (int i = 0; i < 4; ++i) {
+        liftAmplitude &= low[i]->values[Vertex::Amp] == high[i]->values[Vertex::Amp];
+    }
     reset = Curve::resetGrip(event);
     neighbours.clear();
     for (size_t i = 1; i < pairs.size(); i += 2) {
@@ -69,11 +117,13 @@ bool TrimeshRailEditor::begin(Panel& panel, const std::vector<SimpleIcpt>& pairs
         if (!first.parent || first.parent == target->cube || first.parent != last.parent) {
             continue;
         }
-        Segment other { first.parent, { panel.sx(first.x), panel.sy(first.y) },
-                { panel.sx(last.x), panel.sy(last.y) }, axis };
-        if (juce::jmax(other.a.x, target->a.x) < juce::jmin(other.b.x, target->b.x)
-                && juce::jmin(other.a.y, other.b.y) < juce::jmax(target->a.y, target->b.y)
-                && juce::jmax(other.a.y, other.b.y) > juce::jmin(target->a.y, target->b.y)) {
+        const auto other = Segment::project(panel, first, last, axis);
+        const float margin = std::abs(other.scale) * (other.shape.phaseDepth()
+                + (target->a.y == target->b.y ? RailBend::lift : original.phaseDepth()));
+        if (other.a.x < other.b.x
+                && juce::jmax(other.a.x, target->a.x) < juce::jmin(other.b.x, target->b.x)
+                && juce::jmin(other.a.y, other.b.y) - margin < juce::jmax(target->a.y, target->b.y)
+                && juce::jmax(other.a.y, other.b.y) + margin > juce::jmin(target->a.y, target->b.y)) {
             neighbours.push_back(other);
         }
     }
@@ -83,41 +133,52 @@ bool TrimeshRailEditor::begin(Panel& panel, const std::vector<SimpleIcpt>& pairs
     return true;
 }
 
+const Amaranth::ControlBend& TrimeshRailEditor::activeBend() const {
+    return mode == Mode::Amplitude ? target->shape.amplitude : target->shape.phase;
+}
+
 bool TrimeshRailEditor::apply(const Amaranth::ControlBend& bend) {
-    const RailBend candidate { bend, phaseOnly ? original.amplitude : bend };
-    if (target->bend() == candidate) {
+    Segment proposed = *target;
+    if (mode != Mode::Amplitude) {
+        proposed.shape.phase = bend;
+        proposed.shape.phaseLift = !bend.straight() && (original.phaseLift || target->a.y == target->b.y);
+    }
+    if (mode != Mode::Phase) {
+        proposed.shape.amplitude = bend;
+        proposed.shape.amplitudeLift = !bend.straight() && (original.amplitudeLift || liftAmplitude);
+    }
+    if (target->shape == proposed.shape) {
         return false;
     }
-    const auto proposed = [&](float x) {
-        const float t = (x - target->a.x) / (target->b.x - target->a.x);
-        return juce::jmap((float) bend.value(t), target->a.y, target->b.y);
-    };
-    for (const auto& other : neighbours) {
-        const float start = juce::jmax(other.a.x, target->a.x);
-        const float end = juce::jmin(other.b.x, target->b.x);
-        const auto existing = [&](float x) { return other.value(x); };
-        const bool above = target->value(start) < existing(start);
-        if (!(above ? Curve::ordered(start, end, proposed, existing)
-                    : Curve::ordered(start, end, existing, proposed))) {
-            return false;
+    if (mode != Mode::Amplitude) {
+        for (const auto& other : neighbours) {
+            const float start = juce::jmax(other.a.x, target->a.x);
+            if (!proposed.separated(other, target->value(start) < other.value(start))) {
+                return false;
+            }
         }
     }
-    target->cube->setRailBend(target->axis, candidate);
+    target->shape = proposed.shape;
+    target->cube->setRailBend(target->axis, target->shape);
     return true;
 }
 
 bool TrimeshRailEditor::move(const juce::MouseEvent& event) {
-    auto candidate = target->bend().phase;
+    auto candidate = activeBend();
     return !reset && gesture.move(candidate, event.position - origin, event.mods.isShiftDown()) && apply(candidate);
 }
 
 bool TrimeshRailEditor::scroll(float delta) {
-    return !reset && apply(gesture.scroll(target->bend().phase, delta));
+    return !reset && apply(gesture.scroll(activeBend(), delta));
 }
 
 bool TrimeshRailEditor::finish(bool cancel) {
-    const bool changed = !(target->bend() == original);
+    if (target->shape.straight() && original.straight()) {
+        target->shape = original;
+    }
+    const bool changed = !(target->shape == original);
     if (changed && cancel) {
+        target->shape = original;
         target->cube->setRailBend(target->axis, original);
     }
     captured = false;
@@ -135,9 +196,11 @@ void TrimeshRailEditor::draw(PanelRenderer& renderer) const {
     if (!target) {
         return;
     }
-    const auto centre = Curve::grip(target->a, target->b, target->bend().phase);
+    const auto centre = target->grip();
     Curve::drawGrip(captured, [&](float diameter, bool foreground) {
-        if (foreground) {
+        if (foreground && captured && mode == Mode::Amplitude) {
+            renderer.setCurrentColour(1.f, 0.78f, 0.45f);
+        } else if (foreground) {
             renderer.setCurrentColour(0.88f, 0.93f, 1.f);
         } else {
             renderer.setCurrentColour(0.09f, 0.12f, 0.17f);
