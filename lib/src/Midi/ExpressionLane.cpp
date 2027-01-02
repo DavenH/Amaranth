@@ -44,6 +44,7 @@ void PresetMidiEditor::restoreNoteTools(const PresetMidiEditor& prior) {
 }
 
 void ExpressionLane::restoreView(const ExpressionLane& prior) {
+    ownsKeys = prior.ownsKeys;
     view = prior.view;
     target = prior.target;
     fraction = prior.fraction;

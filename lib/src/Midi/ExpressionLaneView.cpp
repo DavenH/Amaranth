@@ -238,13 +238,21 @@ void ExpressionLane::paint(Graphics& g) const {
             g.drawEllipse(Area(11, 11).withCentre(position(primary(), knot)), 1.5f);
         }
     }
-    if (hovered.trace.note >= 0 && grid.contains(pointer) && action != Box) {
+    if (hovered.trace.note >= 0 && (grid.expanded(8).contains(pointer) || action == Move) && action != Box) {
         const auto trace = hovered.trace;
         const auto area = span(trace.note);
         const auto time = shape(trace.note).source((pointer.x - area.getX()) / area.getWidth());
-        const auto level = curve(trace)->pitchAt(time);
-        const auto value = trace.id < VoiceModulation::firstUtility ? String(roundToInt((level + 1) * 63.5f))
-                : String(level > 0 ? "+" : "") + String(roundToInt(level * 100)) + "%";
+        const auto& lane = *curve(trace);
+        const bool point = !hovered.grip && hovered.point >= 0 && trace.note == primary() && trace.id == id;
+        const auto level = point ? lane.points[hovered.point].pitch : lane.pitchAt(time);
+        String value;
+        if (trace.id < VoiceModulation::firstUtility) {
+            value = String(roundToInt((level + 1) * 63.5f));
+        } else {
+            const int tenths = roundToInt(level * 1000.f);
+            const auto number = tenths % 10 == 0 ? String(tenths / 10) : String(tenths / 10., 1);
+            value = (tenths > 0 ? "+" : "") + number + "%";
+        }
         const auto label = voiceName(trace.note) + "   " + name(trace.id) + "   " + value;
         const auto width = GlyphArrangement::getStringWidth(g.getCurrentFont(), label) + 18;
         const auto box = Area(width, 21).withPosition(pointer.x + 12, pointer.y - 29).constrainedWithin(grid);

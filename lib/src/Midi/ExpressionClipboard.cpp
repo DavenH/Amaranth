@@ -215,6 +215,7 @@ bool ExpressionLane::key(const KeyPress& key) {
                     marks.clear();
                 }
             }
+            pendingToggle = -1;
             changed = false;
             release();
         }
@@ -226,13 +227,23 @@ bool ExpressionLane::key(const KeyPress& key) {
         editor.repaint();
         return true;
     }
-    if (focusedController() >= 0 && editor.selectedControl < 0
-            && (key == KeyPress::deleteKey || key == KeyPress::backspaceKey)) {
-        return true;
+    if (key == KeyPress::deleteKey || key == KeyPress::backspaceKey) {
+        if (!marks.empty()) {
+            command(Remove);
+            return true;
+        }
+        return ownsKeys && editor.selectedControl < 0;
     }
-    if (!marks.empty() && (key == KeyPress::deleteKey || key == KeyPress::backspaceKey)) {
-        command(Remove);
-        return true;
+    if (ownsKeys && editor.selectedControl < 0 && !mods.withoutFlags(ModifierKeys::shiftModifier).isAnyModifierKeyDown()) {
+        const int code = key.getKeyCode();
+        const int dx = (code == KeyPress::rightKey) - (code == KeyPress::leftKey);
+        const int dy = (code == KeyPress::upKey) - (code == KeyPress::downKey);
+        if (dx || dy) {
+            if (!marks.empty() && current() >= 0) {
+                nudge(dx, dy, mods.isShiftDown());
+            }
+            return true;
+        }
     }
     if (mods.isCommandDown() || mods.isCtrlDown()) {
         switch (CharacterFunctions::toUpperCase((juce_wchar) key.getKeyCode())) {

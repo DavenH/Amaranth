@@ -16,6 +16,7 @@ public:
     float noteHeight(float available) const;
     void paint(juce::Graphics&) const;
     void reset(bool selectionChanged = false);
+    void focus() { ownsKeys = true; }
     void previewPoints();
     void restoreView(const ExpressionLane&);
     int trackController() const;
@@ -79,7 +80,8 @@ private:
     std::vector<Knot> projected() const;
     void capture();
     void restore();
-    void movePoints(Point);
+    void movePoints(float dt, float dy);
+    void nudge(int horizontal, int vertical, bool fine);
     void linkChanges();
     void erasePoints();
 
@@ -88,6 +90,7 @@ private:
     int target = -1;
     int track = -1;
     bool trackActive = false;
+    bool ownsKeys = true;
     View view = Focus;
     bool linked = false;
     static constexpr float defaultFraction = .4f;
@@ -95,7 +98,9 @@ private:
     float initial = 0.f;
     Action action = Idle;
     Point origin, pointer { -1.f, -1.f };
+    Point last, travel;
     Hit hovered;
+    int pendingToggle = -1;
     int segment = -1;
     std::set<int> marks, previous;
     std::map<int, NoteCurve> originals;

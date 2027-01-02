@@ -98,6 +98,7 @@ private:
     double anchor = 0.;
     double span = 0.;
     float initial = 1.f;
+    float scaleTravel = 0.f;
     float scale = 1.f;
     float length = 1.f;
     float velocity = 1.f;

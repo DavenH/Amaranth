@@ -186,3 +186,19 @@ look up the placement first. Workspace labels independent voices and reports
 when an expressive note uses the track channel because no voice was free.
 Ordinary notes show just the track channel. Hover never schedules playback
 or changes the saved note.
+
+## Expression interaction and precision
+
+Keep the note grid and expression plot as separate keyboard destinations.
+Entering Expression or pressing the lane routes point deletion and nudging
+there until the next grid press. Arrow keys move a marked group by 1% of
+visible duration or utility range (Shift for 0.1%) or by one MIDI CC step.
+Reuse the same constraints, linked edits and publication path as a drag.
+Keep grab offset and choose the nearest point before insertion. A captured
+point supplies its own readout. Apply sensitivity changes to new motion only.
+
+Keep normal pitch framing when changing tools. Allow closer vertical zoom
+for bends in Pitch. At compact heights give the plot additional room and an
+explicit expansion control. Keep the current target visible, expose hidden
+ones and anchor menus to the control. Check both themes and keyboard routing
+after menu dismissal, undo, drag cancellation and fine adjustment.
