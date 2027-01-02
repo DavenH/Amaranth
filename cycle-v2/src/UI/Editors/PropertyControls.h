@@ -7,7 +7,7 @@ namespace CycleV2 {
 using namespace Amaranth::Properties;
 
 juce::String morphAxisLinkTooltip(const juce::String& axis, bool linked);
-void paintMorphAxisLock(
+void paintMorphRailLink(
         juce::Graphics& graphics,
         juce::Rectangle<float> bounds,
         juce::Colour accent,

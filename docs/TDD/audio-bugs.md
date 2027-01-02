@@ -1,5 +1,17 @@
 # Audio Bug Notes
 
+## Cycle 2 Voice Context Pitch leaves the rendered note unchanged
+
+2027-01-02, standalone debug, `cycle-v2/resources/fft-sawtooth.cyclegraph`.
+Render MIDI 60 at velocity 0.8 for 480 ms at 44.1 kHz, stereo, 256 frames,
+seed 12345. Click `voiceContextEditor.pitch` at (0.97, 0.5) and repeat.
+The readout moves from 0 to 12 semis. Both raw float renders are identical
+(RMS 0.463098). Setting Pitch back to 0 and Octave to 1 changes the render
+(RMS 0.462365). The same slider test on Baroque Flute also gives
+identical audio at 0 and 12 semis. GraphCompiler sets pitchSemitones,
+but GraphAudioExecutor takes the oscillator region’s note offset from
+octave alone.
+
 ## Inlay debug session buffer assertion
 
 On 2027-01-02 the log from the interactive Strata session launched by

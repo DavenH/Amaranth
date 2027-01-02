@@ -1,11 +1,9 @@
 #include "Nodes/Trimesh/Editor/TrimeshWidget.h"
 
 #include "Graph/NodeParameterMap.h"
-#include "Graph/MeshDimensionality.h"
-#include "UI/Editors/MorphControlLayout.h"
-#include "UI/Editors/MorphSpaceLayout.h"
 #include "UI/Editors/MeshEditorLayout.h"
-#include "UI/CanvasChromeMetrics.h"
+#include "Graph/MeshDimensionality.h"
+#include "Nodes/Trimesh/Rendering/OutputScaleControlRenderer.h"
 #include "Nodes/Trimesh/Editor/TrimeshGuideAttachmentTarget.h"
 
 #include <Curve/Mesh/Vertex.h>
@@ -23,7 +21,6 @@ constexpr int kPreviewRows             = 320;
 constexpr int kPreviewColumns          = 96;
 constexpr int kExpandedRows            = 320;
 constexpr int kExpandedColumns         = 768;
-constexpr int kVertexParameterCount    = 7;
 
 }
 
@@ -216,9 +213,9 @@ void TrimeshWidget::paintExpanded(Graphics& g, const Node& node, Rectangle<float
     const TrimeshRenderData& renderData = bridge.getDataSource().getRenderData();
     TrimeshNodeModel& model = bridge.getModel();
 
-    const Rectangle<float> gridPanel = expandedGridPanelContentBounds(content, MeshDimensionality::dimensions(node).axisCount());
-    const Rectangle<float> sidePanel = expandedSidePanelContentBounds(content, MeshDimensionality::dimensions(node).axisCount());
-    const Rectangle<float> waveshapePanel = expandedWavePanelContentBounds(content, MeshDimensionality::dimensions(node).axisCount());
+    const TrimeshLayout layout = controlLayout(content);
+    const auto gridPanel = layout.surface;
+    const auto waveshapePanel = layout.curve;
 
     const bool hasPanel3DHost = bridge.getPanel3DHostComponentIfCreated() != nullptr;
     const bool hasPanel2DHost = bridge.getPanel2DHostComponentIfCreated() != nullptr;
@@ -276,18 +273,17 @@ void TrimeshWidget::paintExpanded(Graphics& g, const Node& node, Rectangle<float
             }
     };
 
-    TrimeshSidePanelRenderer::drawSidePanel(
-            g,
-            sidePanel,
-            axes,
-            model.getSelectedCubePreviewVertices(),
-            selectedParameters,
-            guideAttachmentLabels,
-            showsOutputScale(),
-            profile.getDomain(),
-            parameters.floatValue(
-                    profile.getSliceStyle().isSpectral() ? "range" : "gain",
-                    0.5f), dimensions.axisCount(), propertyFeedback);
+    const auto& panel = bridge.getPanel3D();
+    if (dimensions.axisCount() > 0 && hasPanel3DHost && panel.getWidth() > 0) {
+        TrimeshSidePanelRenderer::drawRuler(g, layout.ruler.withWidth((float) panel.getWidth()),
+                panel.sx(morph[primaryAxis].getCurrentValue()), panel.primaryAxisColour());
+    }
+    OutputScaleControlRenderer::draw(g, layout.output, profile.getDomain(),
+            parameters.floatValue(outputScaleParameterId(), 0.5f));
+    const auto snapshot = bridge.getInteractor2D().rasterizerSnapshot();
+    TrimeshSidePanelRenderer::drawSidePanel(g, layout, axes, model.getSelectedCubePreviewVertices(),
+            selectedParameters, guideAttachmentLabels, propertyFeedback,
+            selectedIntercept(), (int) snapshot.intercepts().size());
 }
 
 void TrimeshWidget::renderExpandedPanelsOpenGL(
@@ -540,21 +536,12 @@ TrimeshPanelRenderStats TrimeshWidget::panelRenderStatsForAutomation() const {
     return stats;
 }
 
-MorphControlLayout TrimeshWidget::controlLayout(Rectangle<float> content) const {
-    const int count = bridge.getModel().getDimensionCount();
-    auto area = morphPanelBounds(content, count);
-    if (showsOutputScale()) {
-        area.removeFromBottom(MeshEditorLayout::controlFooterHeight);
-    }
-    return MorphControlLayout(area, count, MorphDimensions::Plane::YellowRed);
+TrimeshLayout TrimeshWidget::controlLayout(Rectangle<float> content) const {
+    return TrimeshLayout(content, bridge.getModel().getDimensionCount());
 }
 
 Rectangle<float> TrimeshWidget::morphDiagramBounds(Rectangle<float> content) const {
     return controlLayout(content).diagram();
-}
-
-Rectangle<float> TrimeshWidget::controlRail(Rectangle<float> content, int axis) const {
-    return controlLayout(content).rail(axis);
 }
 
 bool TrimeshWidget::findMorphControlAt(
@@ -569,12 +556,12 @@ bool TrimeshWidget::findMorphControlAt(
     };
 
     for (int i = 0; i < (int) parameterIds.size(); ++i) {
-        const Rectangle<float> rail = controlRail(content, i);
+        const Rectangle<float> rail = controlLayout(content).rail(i);
         if (rail.isEmpty()) {
             continue;
         }
 
-        if (!rail.expanded(8.f, 12.f).contains(position)) {
+        if (!rail.expanded(4.f, 10.f).contains(position)) {
             continue;
         }
 
@@ -602,7 +589,7 @@ bool TrimeshWidget::morphValueForParameterAt(
             continue;
         }
 
-        const Rectangle<float> rail = controlRail(content, i);
+        const Rectangle<float> rail = controlLayout(content).rail(i);
         if (rail.isEmpty()) {
             return false;
         }
@@ -613,15 +600,38 @@ bool TrimeshWidget::morphValueForParameterAt(
     return false;
 }
 
-bool TrimeshWidget::outputScaleValueAt(
-        Rectangle<float> content,
-        Point<float> position,
-        float& value) const {
-    const Rectangle<float> rail = TrimeshSidePanelRenderer::outputScaleRailBounds(
-            morphPanelBounds(content, bridge.getModel().getDimensionCount()),
-            bridge.getModel().getDimensionCount());
-    value = jlimit(0.f, 1.f, (position.x - rail.getX()) / rail.getWidth());
-    return true;
+String TrimeshWidget::primaryAxisId() const {
+    const int axis = bridge.getModel().getPrimaryViewAxis();
+    return axis == Vertex::Red ? "red" : axis == Vertex::Blue ? "blue" : "yellow";
+}
+
+float TrimeshWidget::playheadValueAt(Rectangle<float> content, float x) const {
+    const auto& panel = bridge.getPanel3D();
+    const auto ruler = controlLayout(content).ruler;
+    const float local = x - ruler.getX();
+    const float value = panel.getWidth() > 6 && bridge.getPanel3DHostComponentIfCreated() != nullptr
+            ? panel.invertScaleX(roundToInt(local)) : local / jmax(1.f, ruler.getWidth());
+    return jlimit(0.f, 1.f, value);
+}
+
+int TrimeshWidget::selectedIntercept() const {
+    const auto& vertices = bridge.getModel().currentMesh().getVerts();
+    const int index = selectedVertexIndexForPanel();
+    if (!isPositiveAndBelow(index, (int) vertices.size())) {
+        return -1;
+    }
+    const auto snapshot = bridge.getInteractor2D().rasterizerSnapshot();
+    const auto& intercepts = snapshot.intercepts();
+    for (int i = 0; i < (int) intercepts.size(); ++i) {
+        if (vertices[(size_t) index]->owners.contains(intercepts[(size_t) i].cube)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void TrimeshWidget::stepVertex(int direction) {
+    bridge.getInteractor2D().selectIntercept(selectedIntercept() + direction);
 }
 
 bool TrimeshWidget::findPrimaryAxisAt(
@@ -661,25 +671,24 @@ bool TrimeshWidget::findVertexParameterAt(
         Point<float> position,
         String& parameterId,
         float& value) const {
-    const Rectangle<float> parameterArea = vertexParameterPanelBounds(content);
+    const auto layout = controlLayout(content);
 
     const auto dimensions = MorphDimensions::trimesh(bridge.getModel().getDimensionCount());
-    for (int i = 0; i < kVertexParameterCount; ++i) {
-        if (!vertexPropertyActive(vertexParameterId(i), dimensions.axisCount())) {
+    for (int i = 0; i < TrimeshLayout::propertyCount; ++i) {
+        if (!vertexPropertyActive(TrimeshLayout::vertexParameterId(i), dimensions.axisCount())) {
             continue;
         }
-        const Rectangle<float> row = TrimeshSidePanelRenderer::vertexParameterRowBounds(parameterArea, i,
-                        1.f, 7);
-        const Rectangle<float> rail = vertexParameterRailBounds(row);
+        const Rectangle<float> row = layout.vertexRow(i);
+        const Rectangle<float> rail = TrimeshLayout::vertexRail(row);
 
         if (!rail.expanded(5.f, 8.f).contains(position)) {
             continue;
         }
 
-        if (vertexParameterId(i) == "guide.time") {
+        if (TrimeshLayout::vertexParameterId(i) == "guide.time") {
             continue;
         }
-        parameterId = vertexParameterId(i);
+        parameterId = TrimeshLayout::vertexParameterId(i);
         value = jlimit(0.f, 1.f, (position.x - rail.getX()) / rail.getWidth());
         return true;
     }
@@ -691,16 +700,15 @@ bool TrimeshWidget::findVertexGuideAttachmentAt(
         Rectangle<float> content,
         Point<float> position,
         String& parameterId) const {
-    const Rectangle<float> parameterArea = vertexParameterPanelBounds(content);
+    const auto layout = controlLayout(content);
 
     const auto dimensions = MorphDimensions::trimesh(bridge.getModel().getDimensionCount());
-    for (int i = 0; i < kVertexParameterCount; ++i) {
-        if (!vertexPropertyActive(vertexParameterId(i), dimensions.axisCount())) {
+    for (int i = 0; i < TrimeshLayout::propertyCount; ++i) {
+        if (!vertexPropertyActive(TrimeshLayout::vertexParameterId(i), dimensions.axisCount())) {
             continue;
         }
-        const Rectangle<float> row = TrimeshSidePanelRenderer::vertexParameterRowBounds(parameterArea, i,
-                        1.f, 7);
-        if (!TrimeshSidePanelRenderer::showsGuideControlsForParameter(vertexParameterId(i))) {
+        const Rectangle<float> row = layout.vertexRow(i);
+        if (!TrimeshSidePanelRenderer::showsGuideControlsForParameter(TrimeshLayout::vertexParameterId(i))) {
             continue;
         }
         const Rectangle<float> guide = TrimeshSidePanelRenderer::vertexParameterGuideBounds(row);
@@ -709,7 +717,7 @@ bool TrimeshWidget::findVertexGuideAttachmentAt(
             continue;
         }
 
-        parameterId = vertexParameterId(i);
+        parameterId = TrimeshLayout::vertexParameterId(i);
         return true;
     }
 
@@ -721,20 +729,18 @@ bool TrimeshWidget::vertexParameterValueForParameterAt(
         const String& parameterId,
         Point<float> position,
         float& value) const {
-    const Rectangle<float> parameterArea = vertexParameterPanelBounds(content);
+    const auto layout = controlLayout(content);
 
     const auto dimensions = MorphDimensions::trimesh(bridge.getModel().getDimensionCount());
-    for (int i = 0; i < kVertexParameterCount; ++i) {
-        if (!vertexPropertyActive(vertexParameterId(i), dimensions.axisCount())) {
+    for (int i = 0; i < TrimeshLayout::propertyCount; ++i) {
+        if (!vertexPropertyActive(TrimeshLayout::vertexParameterId(i), dimensions.axisCount())) {
             continue;
         }
-        if (vertexParameterId(i) == "guide.time" || vertexParameterId(i) != parameterId) {
+        if (TrimeshLayout::vertexParameterId(i) == "guide.time" || TrimeshLayout::vertexParameterId(i) != parameterId) {
             continue;
         }
 
-        const Rectangle<float> rail = vertexParameterRailBounds(
-                TrimeshSidePanelRenderer::vertexParameterRowBounds(parameterArea, i,
-                        1.f, 7));
+        const Rectangle<float> rail = TrimeshLayout::vertexRail(layout.vertexRow(i));
         value = jlimit(0.f, 1.f, (position.x - rail.getX()) / rail.getWidth());
         return true;
     }
@@ -766,103 +772,7 @@ std::vector<TrimeshExpandedHitRegion> TrimeshWidget::expandedControlHitRegions(
         bool showOutputScale,
         const String& outputScaleParameter,
         int dimensionCount) {
-    std::vector<TrimeshExpandedHitRegion> regions;
-    const Rectangle<float> morphArea = morphPanelBounds(content, dimensionCount);
-    auto reducedArea = morphArea;
-    if (showOutputScale) {
-        reducedArea.removeFromBottom(MeshEditorLayout::controlFooterHeight);
-    }
-    const MorphControlLayout reduced(reducedArea, dimensionCount, MorphDimensions::Plane::YellowRed);
-    const auto dimensions = MorphDimensions::trimesh(dimensionCount);
-    const std::array<String, 3> parameterIds {
-            String("yellow"),
-            String("red"),
-            String("blue")
-    };
-
-    for (int i = 0; i < (int) parameterIds.size(); ++i) {
-        if (!dimensions.active(MorphDimensions::axes[(size_t) i])) {
-            continue;
-        }
-        regions.push_back({
-                TrimeshExpandedHitRegionKind::MorphControl,
-                reduced.rail(i).expanded(8.f, 12.f),
-                parameterIds[(size_t) i],
-                {}
-        });
-    }
-
-    if (showOutputScale) {
-        regions.push_back({
-                TrimeshExpandedHitRegionKind::OutputScale,
-                TrimeshSidePanelRenderer::outputScaleRailBounds(morphArea, dimensionCount)
-                        .expanded(8.f, 12.f),
-                outputScaleParameter,
-                {}
-        });
-    }
-
-    for (int i = 0; i < 3; ++i) {
-        if (dimensionCount <= 1 || !dimensions.active(MorphDimensions::axes[(size_t) i])) {
-            continue;
-        }
-        regions.push_back({
-                TrimeshExpandedHitRegionKind::PrimaryAxis,
-                reduced.axis(i).expanded(4.f),
-                {},
-                primaryAxisValue(i)
-        });
-    }
-
-    for (int i = 0; i < 3; ++i) {
-        if (!dimensions.active(MorphDimensions::axes[(size_t) i])) {
-            continue;
-        }
-        regions.push_back({
-                TrimeshExpandedHitRegionKind::LinkToggle,
-                reduced.link(i),
-                {},
-                primaryAxisValue(i)
-        });
-    }
-
-    if (dimensionCount > 0) {
-        const MorphSpaceLayout space(reduced.diagram(), dimensions);
-        regions.push_back({ TrimeshExpandedHitRegionKind::MorphSpace,
-                dimensionCount == 3 ? reduced.diagram() : space.inputBounds(), {}, {} });
-    }
-
-    const Rectangle<float> parameterArea = reduced.vertices();
-
-    for (int i = 0; i < kVertexParameterCount; ++i) {
-        const String id = vertexParameterId(i);
-        const auto row = TrimeshSidePanelRenderer::vertexParameterRowBounds(parameterArea, i, 1.f, 7);
-        if (id != "guide.time") {
-            regions.push_back({ TrimeshExpandedHitRegionKind::VertexParameter,
-                    TrimeshSidePanelRenderer::vertexParameterRailBounds(row).expanded(5.f, 8.f), id, {} });
-        }
-        if (TrimeshSidePanelRenderer::showsGuideControlsForParameter(id)) {
-            regions.push_back({ TrimeshExpandedHitRegionKind::VertexGuideGain,
-                    TrimeshSidePanelRenderer::vertexParameterGuideGainBounds(row).expanded(3.f, 2.f),
-                    guideGainParameterId(i), {} });
-            regions.push_back({ TrimeshExpandedHitRegionKind::VertexGuideAttachment,
-                    TrimeshSidePanelRenderer::vertexParameterGuideBounds(row).expanded(4.f), id, {} });
-        }
-    }
-
-    return regions;
-}
-
-Rectangle<float> TrimeshWidget::expandedMorphKeyboardFocusBounds(
-        Rectangle<float> content,
-        int axisIndex,
-        bool showOutputScale,
-        int dimensionCount) {
-    return TrimeshSidePanelRenderer::keyboardFocusBounds(
-            morphPanelBounds(content, dimensionCount),
-            axisIndex,
-            showOutputScale,
-            dimensionCount);
+    return TrimeshLayout(content, dimensionCount).targets(showOutputScale ? outputScaleParameter : String());
 }
 
 Colour TrimeshWidget::surfaceColourForDomain(float value, PortDomain domain) {
@@ -877,83 +787,6 @@ Rectangle<float> TrimeshWidget::meshPreviewContentArea(Rectangle<float> area) {
     return area.reduced(jmin(area.getWidth(), area.getHeight()) * 0.024f);
 }
 
-Rectangle<float> TrimeshWidget::expandedSidePanelContentBounds(Rectangle<float> content, int dimensionCount) {
-    return MeshEditorLayout(content, dimensionCount).controls();
-}
-
-Rectangle<float> TrimeshWidget::morphPanelBounds(Rectangle<float> content, int dimensionCount) {
-    return expandedSidePanelContentBounds(content, dimensionCount);
-}
-
-Rectangle<float> TrimeshWidget::morphRailBounds(
-        Rectangle<float> morphArea,
-        int axisIndex,
-        bool showOutputScale) {
-    return TrimeshSidePanelRenderer::morphRailBounds(
-            morphArea, axisIndex, showOutputScale);
-}
-
-Rectangle<float> TrimeshWidget::primaryAxisBounds(
-        Rectangle<float> morphArea,
-        int axisIndex,
-        bool showOutputScale) {
-    return TrimeshSidePanelRenderer::primaryAxisBounds(
-            morphArea, axisIndex, showOutputScale);
-}
-
-Rectangle<float> TrimeshWidget::linkToggleBounds(
-        Rectangle<float> morphArea,
-        int axisIndex,
-        bool showOutputScale) {
-    return TrimeshSidePanelRenderer::linkToggleBounds(
-            morphArea, axisIndex, showOutputScale);
-}
-
-String TrimeshWidget::primaryAxisValue(int axis) {
-    switch (axis) {
-        case 1:     return "red";
-        case 2:     return "blue";
-        case 0:
-        default:    return "yellow";
-    }
-}
-
-Rectangle<float> TrimeshWidget::vertexParameterPanelBounds(Rectangle<float> content) const {
-    auto area = morphPanelBounds(content, bridge.getModel().getDimensionCount());
-    if (showsOutputScale()) {
-        area.removeFromBottom(MeshEditorLayout::controlFooterHeight);
-    }
-    return MorphControlLayout(area, bridge.getModel().getDimensionCount()).vertices();
-}
-
-Rectangle<float> TrimeshWidget::vertexParameterRowBounds(Rectangle<float> parameterArea, int parameterIndex) {
-    return TrimeshSidePanelRenderer::vertexParameterRowBounds(parameterArea, parameterIndex);
-}
-
-Rectangle<float> TrimeshWidget::vertexParameterRailBounds(Rectangle<float> parameterRow) {
-    return TrimeshSidePanelRenderer::vertexParameterRailBounds(parameterRow);
-}
-
-String TrimeshWidget::vertexParameterId(int parameterIndex) {
-    switch (parameterIndex) {
-        case 0:     return "vertex.time";
-        case 1:     return "vertex.red";
-        case 2:     return "vertex.blue";
-        case 3:     return "vertex.phase";
-        case 4:     return "vertex.amp";
-        case 5:     return "vertex.curve";
-        case 6:     return "guide.time";
-        default:    return {};
-    }
-}
-
-String TrimeshWidget::guideGainParameterId(int parameterIndex) {
-    const String parameterId = vertexParameterId(parameterIndex);
-    return parameterId.isNotEmpty()
-            ? "guideGain." + parameterId.fromLastOccurrenceOf(".", false, false)
-            : String();
-}
-
 Rectangle<float> TrimeshWidget::waveshapeContentBounds(Rectangle<float> content, int dimensionCount) {
     return expandedWavePanelContentBounds(content, dimensionCount);
 }
@@ -963,7 +796,7 @@ Rectangle<float> TrimeshWidget::staticEditorBounds(Rectangle<float> fullBounds) 
 }
 
 Rectangle<float> TrimeshWidget::expandedGridPanelContentBounds(Rectangle<float> content, int dimensionCount) {
-    return MeshEditorLayout(content, dimensionCount).surface();
+    return TrimeshLayout(content, dimensionCount).surface;
 }
 
 int TrimeshWidget::expandedColumnCount(Rectangle<float>) {
@@ -976,7 +809,7 @@ void TrimeshWidget::syncExpandedNode(const Node& node, Rectangle<float> content)
 }
 
 Rectangle<float> TrimeshWidget::expandedWavePanelContentBounds(Rectangle<float> content, int dimensionCount) {
-    return MeshEditorLayout(content, dimensionCount).curve();
+    return TrimeshLayout(content, dimensionCount).curve;
 }
 
 }

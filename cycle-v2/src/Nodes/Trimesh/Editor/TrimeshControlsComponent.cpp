@@ -15,151 +15,6 @@
 
 namespace CycleV2 {
 
-class TrimeshControlsComponent::ControlTarget : public Component, public TooltipClient {
-public:
-    ControlTarget(
-            TrimeshControlsComponent& targetOwner,
-            TrimeshExpandedHitRegion targetRegion) :
-            owner   (targetOwner)
-        ,   region  (std::move(targetRegion)) {
-        setOpaque(false);
-        setMouseCursor(
-                region.kind == TrimeshExpandedHitRegionKind::MorphControl
-                        || region.kind == TrimeshExpandedHitRegionKind::OutputScale
-                        || region.kind == TrimeshExpandedHitRegionKind::VertexParameter
-                        || region.kind == TrimeshExpandedHitRegionKind::VertexGuideGain
-                ? (region.kind == TrimeshExpandedHitRegionKind::VertexGuideGain
-                        ? MouseCursor::UpDownResizeCursor
-                        : MouseCursor::LeftRightResizeCursor)
-                : MouseCursor::PointingHandCursor);
-        if (region.kind == TrimeshExpandedHitRegionKind::LinkToggle) {
-            setComponentID("trimesh.link." + region.axisValue);
-            setTitle("Edit both " + region.axisValue + " poles together");
-            setWantsKeyboardFocus(true);
-        }
-        if (region.kind == TrimeshExpandedHitRegionKind::MorphSpace) {
-            setComponentID("trimesh.morphSpace");
-            setTitle("Drag in morph space to move its active axes");
-            setWantsKeyboardFocus(true);
-        }
-        if (region.kind == TrimeshExpandedHitRegionKind::MorphControl) {
-            setComponentID("trimesh.morph." + region.parameterId);
-            setTitle(region.parameterId + " morph");
-            setWantsKeyboardFocus(true);
-        }
-        if (region.kind == TrimeshExpandedHitRegionKind::OutputScale) {
-            setComponentID("trimeshEditor." + region.parameterId);
-            setTitle(region.parameterId == "gain" ? "Output gain" : "Spectral range");
-        }
-        if (region.kind == TrimeshExpandedHitRegionKind::VertexGuideGain) {
-            setComponentID("trimesh.guideGain." + region.parameterId.fromLastOccurrenceOf(
-                    ".", false, false));
-            setTitle("Guide curve gain");
-            setWantsKeyboardFocus(true);
-        }
-        if (region.kind == TrimeshExpandedHitRegionKind::VertexParameter) {
-            setComponentID("trimesh.vertex." + region.parameterId.fromLastOccurrenceOf(
-                    ".", false, false));
-            setTitle("Vertex " + region.parameterId.fromLastOccurrenceOf(
-                    ".", false, false));
-        }
-        if (region.kind == TrimeshExpandedHitRegionKind::VertexGuideAttachment) {
-            setComponentID("trimesh.guide." + region.parameterId.fromLastOccurrenceOf(
-                    ".", false, false));
-            setTitle("Vertex guide curve");
-        }
-        setName(region.kind == TrimeshExpandedHitRegionKind::OutputScale
-                ? "TrimeshOutputScaleTarget"
-                : "TrimeshControlTarget");
-    }
-
-    bool hitTest(int x, int y) override {
-        return region.kind == TrimeshExpandedHitRegionKind::MorphSpace
-                ? owner.isMorphSpaceAt(ownerPosition({ (float) x, (float) y }))
-                : Component::hitTest(x, y);
-    }
-
-    String getTooltip() override { return owner.tooltipFor(region); }
-
-    void paint(Graphics& graphics) override {
-        if (region.kind == TrimeshExpandedHitRegionKind::LinkToggle) {
-            const bool linked = NodeParameterMap(owner.node).boolValue("link." + region.axisValue, true);
-            const MorphDimension dimension = region.axisValue == "yellow" ? MorphDimension::Yellow
-                    : region.axisValue == "red" ? MorphDimension::Red : MorphDimension::Blue;
-            const Colour colour = colourForMorphDimension(dimension);
-            paintMorphAxisLock(graphics, getLocalBounds().toFloat(), colour, linked,
-                    isMouseOverOrDragging(), hasKeyboardFocus(false));
-        }
-    }
-
-    void mouseEnter(const MouseEvent&) override {
-        owner.showPropertyFeedback(region.parameterId);
-        repaint();
-    }
-
-    void mouseExit(const MouseEvent&) override {
-        repaint();
-        if (owner.dragTarget == DragTarget::None) {
-            owner.showPropertyFeedback({});
-        }
-    }
-
-    void mouseDown(const MouseEvent& event) override {
-        owner.beginControlDrag(region, ownerPosition(event.position), getScreenBounds());
-    }
-
-    void mouseDrag(const MouseEvent& event) override {
-        owner.dragControl(ownerPosition(event.position));
-    }
-
-    void mouseUp(const MouseEvent&) override {
-        owner.endControlDrag();
-    }
-
-    bool keyPressed(const KeyPress& key) override {
-        if (key.getKeyCode() == KeyPress::spaceKey) {
-            return false;
-        }
-        if (region.kind == TrimeshExpandedHitRegionKind::VertexGuideGain
-                && (key.getKeyCode() == KeyPress::upKey
-                        || key.getKeyCode() == KeyPress::rightKey
-                        || key.getKeyCode() == KeyPress::downKey
-                        || key.getKeyCode() == KeyPress::leftKey)) {
-            const bool increases = key.getKeyCode() == KeyPress::upKey
-                    || key.getKeyCode() == KeyPress::rightKey;
-            return owner.adjustGuideGainFromKeyboard(region, increases ? 0.01f : -0.01f);
-        }
-        if (owner.keyPressed(key)) {
-            return true;
-        }
-        if (region.kind == TrimeshExpandedHitRegionKind::LinkToggle
-                && key.getKeyCode() == KeyPress::returnKey) {
-            owner.beginControlDrag(region, region.bounds.getCentre(), getScreenBounds());
-            return true;
-        }
-        return Component::keyPressed(key);
-    }
-
-    void focusGained(FocusChangeType cause) override {
-        if (cause == focusChangedByTabKey) {
-            owner.rememberMorphFocus(region);
-        }
-        owner.repaint();
-    }
-
-    void focusLost(FocusChangeType) override {
-        owner.repaint();
-    }
-
-private:
-    Point<float> ownerPosition(Point<float> position) const {
-        return getBounds().toFloat().getTopLeft() + position;
-    }
-
-    TrimeshControlsComponent& owner;
-    TrimeshExpandedHitRegion region;
-};
-
 TrimeshControlsComponent::TrimeshControlsComponent(TrimeshWidget& targetWidget) :
         widget(targetWidget) {
     setOpaque(false);
@@ -197,6 +52,15 @@ void TrimeshControlsComponent::showPropertyFeedback(const String& id) {
 }
 
 String TrimeshControlsComponent::tooltipFor(const TrimeshExpandedHitRegion& region) {
+    if (region.kind == TrimeshExpandedHitRegionKind::Playhead) {
+        return "Drag to move the slice along the " + widget.primaryAxisId() + " axis.";
+    }
+    if (region.kind == TrimeshExpandedHitRegionKind::OutputScale) {
+        return "Drag vertically to change the layer output. Double-click to reset.";
+    }
+    if (region.kind == TrimeshExpandedHitRegionKind::VertexStep) {
+        return "Select the " + region.parameterId + " point on this slice.";
+    }
     if (region.kind == TrimeshExpandedHitRegionKind::LinkToggle) {
         return morphAxisLinkTooltip(region.axisValue.substring(0, 1).toUpperCase() + region.axisValue.substring(1),
                 NodeParameterMap(node).boolValue("link." + region.axisValue, true));
@@ -249,6 +113,7 @@ void TrimeshControlsComponent::setNode(const Node& nextNode) {
     }
     node = nextNode;
     updateHitRegions();
+    updateControlEnabledStates();
 }
 
 void TrimeshControlsComponent::setContentBounds(Rectangle<float> nextContentBounds) {
@@ -304,13 +169,10 @@ void TrimeshControlsComponent::paint(Graphics& graphics) {
     }
 
     const int axisIndex = axis == "yellow" ? 0 : axis == "red" ? 1 : 2;
-    paintMorphKeyboardFocus(
-            graphics,
-            TrimeshWidget::expandedMorphKeyboardFocusBounds(
-                    contentBounds,
-                    axisIndex,
-                    widget.showsOutputScale(),
-                    MeshDimensionality::dimensions(node).axisCount()));
+    const TrimeshLayout layout(contentBounds, MeshDimensionality::dimensions(node).axisCount());
+    graphics.setColour(Colour(0xff8793a1).withAlpha(0.42f));
+    graphics.drawRoundedRectangle(layout.row(axisIndex).reduced(1.f), 5.f, 1.f);
+    paintKeyboardFocusIndicator(graphics, layout.shortcutAnchor());
 }
 
 void TrimeshControlsComponent::resized() {
@@ -353,9 +215,12 @@ MouseCursor TrimeshControlsComponent::cursorFor(Point<float> position) {
 
     if (region != nullptr) {
         if (region->kind == TrimeshExpandedHitRegionKind::MorphControl
-                || region->kind == TrimeshExpandedHitRegionKind::OutputScale
+                || region->kind == TrimeshExpandedHitRegionKind::Playhead
                 || region->kind == TrimeshExpandedHitRegionKind::VertexParameter) {
             return MouseCursor::LeftRightResizeCursor;
+        }
+        if (region->kind == TrimeshExpandedHitRegionKind::OutputScale) {
+            return MouseCursor::UpDownResizeCursor;
         }
         if (region->kind == TrimeshExpandedHitRegionKind::VertexGuideGain) {
             return widget.hasGuideAttachmentForParameter(region->parameterId)
@@ -573,13 +438,27 @@ void TrimeshControlsComponent::beginControlDrag(
             }
             break;
 
+        case TrimeshExpandedHitRegionKind::Playhead:
+            dragTarget = DragTarget::Playhead;
+            activeParameterId = widget.primaryAxisId();
+            if (delegate != nullptr) {
+                delegate->beginTrimeshMorphControlEdit(activeParameterId,
+                        widget.playheadValueAt(contentBounds, position.x));
+            }
+            break;
+
+        case TrimeshExpandedHitRegionKind::VertexStep:
+            widget.stepVertex(region.parameterId == "previous" ? -1 : 1);
+            refreshSelectionState();
+            break;
+
         case TrimeshExpandedHitRegionKind::OutputScale:
             dragTarget = DragTarget::OutputScale;
             activeParameterId = region.parameterId;
-
-            if (widget.outputScaleValueAt(contentBounds, position, value)
-                    && delegate != nullptr) {
-                delegate->beginTrimeshOutputScaleControlEdit(activeParameterId, value);
+            knobDragStartValue = NodeParameterMap(node).floatValue(activeParameterId, 0.5f);
+            knobDragStartY = position.y;
+            if (delegate != nullptr) {
+                delegate->beginTrimeshOutputScaleControlEdit(activeParameterId, knobDragStartValue);
             }
             break;
 
@@ -597,16 +476,16 @@ void TrimeshControlsComponent::beginControlDrag(
             if (!widget.hasGuideAttachmentForParameter(region.parameterId)
                     || !widget.guideGainValueForParameter(
                             region.parameterId,
-                            guideGainDragStartValue)) {
+                            knobDragStartValue)) {
                 break;
             }
             dragTarget = DragTarget::VertexGuideGain;
             activeParameterId = region.parameterId;
-            guideGainDragStartY = position.y;
+            knobDragStartY = position.y;
             if (delegate != nullptr) {
                 delegate->beginTrimeshVertexControlEdit(
                         activeParameterId,
-                        guideGainDragStartValue);
+                        knobDragStartValue);
             }
             break;
 
@@ -643,10 +522,9 @@ void TrimeshControlsComponent::dragControl(Point<float> position) {
             }
             break;
 
-        case DragTarget::OutputScale:
-            if (widget.outputScaleValueAt(contentBounds, position, value)
-                    && delegate != nullptr) {
-                delegate->updateTrimeshOutputScaleControlEdit(value);
+        case DragTarget::Playhead:
+            if (delegate != nullptr) {
+                delegate->updateTrimeshMorphControlEdit(widget.playheadValueAt(contentBounds, position.x));
             }
             break;
 
@@ -657,13 +535,16 @@ void TrimeshControlsComponent::dragControl(Point<float> position) {
             }
             break;
 
+        case DragTarget::OutputScale:
         case DragTarget::VertexGuideGain:
             value = jlimit(
                     0.f,
                     1.f,
-                    guideGainDragStartValue
-                            + (guideGainDragStartY - position.y) / 120.f);
-            if (delegate != nullptr) {
+                    knobDragStartValue
+                            + (knobDragStartY - position.y) / 120.f);
+            if (delegate != nullptr && dragTarget == DragTarget::OutputScale) {
+                delegate->updateTrimeshOutputScaleControlEdit(value);
+            } else if (delegate != nullptr) {
                 delegate->updateTrimeshVertexControlEdit(value);
             }
             break;
@@ -675,7 +556,7 @@ void TrimeshControlsComponent::dragControl(Point<float> position) {
 
 void TrimeshControlsComponent::endControlDrag() {
     if ((dragTarget == DragTarget::Morph || dragTarget == DragTarget::MorphFace
-            || dragTarget == DragTarget::MorphSpace) && delegate != nullptr) {
+            || dragTarget == DragTarget::Playhead || dragTarget == DragTarget::MorphSpace) && delegate != nullptr) {
         delegate->endTrimeshMorphControlEdit();
     } else if (dragTarget == DragTarget::OutputScale && delegate != nullptr) {
         delegate->endTrimeshOutputScaleControlEdit();
@@ -686,6 +567,13 @@ void TrimeshControlsComponent::endControlDrag() {
 
     dragTarget = DragTarget::None;
     activeParameterId = {};
+}
+
+void TrimeshControlsComponent::adjustOutput(const String& id, float value) {
+    if (delegate != nullptr) {
+        delegate->beginTrimeshOutputScaleControlEdit(id, jlimit(0.f, 1.f, value));
+        delegate->endTrimeshOutputScaleControlEdit();
+    }
 }
 
 bool TrimeshControlsComponent::adjustGuideGainFromKeyboard(
@@ -707,7 +595,9 @@ bool TrimeshControlsComponent::adjustGuideGainFromKeyboard(
 void TrimeshControlsComponent::rememberMorphFocus(
         const TrimeshExpandedHitRegion& region) {
     String axis;
-    if (region.kind == TrimeshExpandedHitRegionKind::MorphControl) {
+    if (region.kind == TrimeshExpandedHitRegionKind::Playhead) {
+        axis = widget.primaryAxisId();
+    } else if (region.kind == TrimeshExpandedHitRegionKind::MorphControl) {
         axis = region.parameterId;
     } else if (region.kind == TrimeshExpandedHitRegionKind::PrimaryAxis
             || region.kind == TrimeshExpandedHitRegionKind::LinkToggle) {
@@ -791,13 +681,8 @@ void TrimeshControlsComponent::updateKeyboardShortcutHint() {
         return;
     }
 
-    const int axisIndex = axis == "yellow" ? 0 : axis == "red" ? 1 : 2;
-    const Rectangle<float> focus = TrimeshWidget::expandedMorphKeyboardFocusBounds(
-            contentBounds,
-            axisIndex,
-            widget.showsOutputScale(),
-            MeshDimensionality::dimensions(node).axisCount());
-    keyboardShortcutHelp->setAnchorBounds(focus);
+    const TrimeshLayout layout(contentBounds, MeshDimensionality::dimensions(node).axisCount());
+    keyboardShortcutHelp->setAnchorBounds(layout.shortcutAnchor());
 }
 
 }

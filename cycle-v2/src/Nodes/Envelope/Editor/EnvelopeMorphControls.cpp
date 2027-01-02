@@ -17,8 +17,7 @@ constexpr float kOverlayGroupGap = 16.f;
 }
 
 Rectangle<float> EnvelopeMorphControls::planeGroupLabelBounds(Rectangle<float> controls) const {
-    const auto plane = planeBounds(controls);
-    return plane.isEmpty() ? plane : plane.reduced(8.f, 5.f).removeFromTop(18.f);
+    return MorphControlLayout(controls, dimensionCount).shortcutAnchor();
 }
 
 Rectangle<float> EnvelopeMorphControls::planeBounds(Rectangle<float> controls) const {
@@ -35,9 +34,7 @@ Rectangle<float> EnvelopeMorphControls::morphInputBounds(Rectangle<float> contro
 }
 
 Rectangle<float> EnvelopeMorphControls::morphGroupLabelBounds(Rectangle<float> controls) const {
-    const int firstAxis = dimensionCount == 2 ? 1 : 0;
-    auto row = morphRow(controls, firstAxis);
-    return row.isEmpty() ? row : row.withY(row.getY() - 12.f).withHeight(10.f);
+    return planeGroupLabelBounds(controls);
 }
 
 Rectangle<float> EnvelopeMorphControls::morphRow(Rectangle<float> controls, int axis) const {
@@ -48,7 +45,8 @@ Rectangle<float> EnvelopeMorphControls::morphSliderBounds(
         Rectangle<float> controls,
         int axis) const {
     const MorphControlLayout layout(controls, dimensionCount);
-    return layout.row(axis).withRight(layout.rail(axis).getRight());
+    return layout.row(axis).isEmpty() ? Rectangle<float>()
+            : layout.rail(axis).withHeight(26.f).withCentre(layout.row(axis).getCentre());
 }
 
 Rectangle<float> EnvelopeMorphControls::keyboardFocusBounds(
@@ -76,13 +74,14 @@ Rectangle<float> EnvelopeMorphControls::rangeGroupBounds(Rectangle<float> panel)
 Rectangle<float> EnvelopeMorphControls::axisGroupLabelBounds(
         Rectangle<float> controls) const {
     const int axis = dimensionCount == 2 ? 1 : 0;
-    const auto button = axisBounds(controls, axis);
+    const auto button = MorphControlLayout(controls, dimensionCount).axisButton(axis);
     return button.isEmpty() ? button
             : TrimeshSidePanelRenderer::morphColumnHeaderBounds(button, morphRow(controls, axis));
 }
 
 Rectangle<float> EnvelopeMorphControls::axisBounds(Rectangle<float> controls, int axis) const {
-    return MorphControlLayout(controls, dimensionCount).axis(axis);
+    return dimensionCount <= 1 ? Rectangle<float>()
+            : MorphControlLayout(controls, dimensionCount).axisButton(axis);
 }
 
 Rectangle<float> EnvelopeMorphControls::linkBounds(Rectangle<float> controls, int axis) const {
@@ -96,10 +95,8 @@ Rectangle<float> EnvelopeMorphControls::vertexBounds(Rectangle<float> controls) 
 Rectangle<float> EnvelopeMorphControls::vertexParameterRowBounds(
         Rectangle<float> controls,
         const String& parameterId) const {
-    return TrimeshSidePanelRenderer::vertexParameterRowBounds(
-            vertexBounds(controls),
-            TrimeshSidePanelRenderer::vertexParameterSlot(parameterId, 7),
-            vertexParameterHeightScale, 7);
+    return MorphControlLayout(controls, dimensionCount).vertexRow(
+            TrimeshSidePanelRenderer::vertexParameterSlot(parameterId, MorphControlLayout::propertyCount));
 }
 
 Colour EnvelopeMorphControls::axisColour(int axis) const {
@@ -111,18 +108,13 @@ Colour EnvelopeMorphControls::axisColour(int axis) const {
     return colourForMorphDimension(dimensions[jlimit(0, 2, axis)]);
 }
 
-void EnvelopeMorphControls::draw(
-        Graphics& graphics, Rectangle<float> controls, float red, float blue,
-        int viewAxis, bool redLinked, bool blueLinked, float yellow, bool yellowLinked,
-        const std::vector<TrimeshCubePreviewVertex>& vertices) const {
-    const std::array<TrimeshSidePanelRenderer::AxisState, 3> axes {
-            TrimeshSidePanelRenderer::AxisState { "Yellow", "Y", axisColour(0), yellow, viewAxis == 0, yellowLinked },
-            TrimeshSidePanelRenderer::AxisState { "Red", "R", axisColour(1), red, viewAxis == 1, redLinked },
-            TrimeshSidePanelRenderer::AxisState { "Blue", "B", axisColour(2), blue, viewAxis == 2, blueLinked }
-    };
-    TrimeshSidePanelRenderer::drawMorphControls(graphics,
-            controls, axes, dimensionCount,
-            MorphDimensions::Plane::RedBlue, vertices);
+std::array<TrimeshSidePanelRenderer::AxisState, 3> EnvelopeMorphControls::axes(
+        const MorphPosition& morph, int viewAxis, bool yellowLinked, bool redLinked, bool blueLinked) const {
+    return {{
+            { "Yellow", "Y", axisColour(0), morph.time, viewAxis == 0, yellowLinked },
+            { "Red", "R", axisColour(1), morph.red, viewAxis == 1, redLinked },
+            { "Blue", "B", axisColour(2), morph.blue, viewAxis == 2, blueLinked }
+    }};
 }
 
 }

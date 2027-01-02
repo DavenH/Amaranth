@@ -1,16 +1,24 @@
 #include "Nodes/Curve/Editor/CurveExpandedEditorComponent.h"
 
+#include <UI/HeadingFont.h>
+
 #include "Nodes/Curve/Editor/CurveEditorPrimitives.h"
 #include "Nodes/Curve/Model/CurveNodeModels.h"
 #include "Runtime/FingerprintBuilder.h"
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/EditorChromeLayout.h"
+#include "UI/Editors/MeshEditorLayout.h"
 
 namespace CycleV2 {
 
 namespace {
 
 const Colour kText { 0xffe2e8ef };
+
+EmbeddedEditorHeaderLayout headerFor(NodeKind kind, Rectangle<float> panel, bool hasAction) {
+    return kind == NodeKind::Envelope ? MeshEditorLayout::headerLayout(panel)
+            : embeddedEditorHeaderLayout(panel, hasAction);
+}
 
 class EditorCloseButton final : public Button {
 public:
@@ -120,8 +128,7 @@ void CurveExpandedEditorComponent::setNode(const Node& nextNode) {
 }
 
 void CurveExpandedEditorComponent::refreshEditorSubject() {
-    updatePanelHost();
-    layoutEditor();
+    resized();
     repaint();
 }
 
@@ -149,14 +156,15 @@ void CurveExpandedEditorComponent::paint(Graphics& graphics) {
     graphics.fillRoundedRectangle(outer, CanvasChromeMetrics::panelCornerRadius);
     graphics.restoreState();
 
-    const auto headerLayout = embeddedEditorHeaderLayout(outer, headerAction != nullptr);
+    const auto headerLayout = headerFor(node.kind, outer, headerAction != nullptr);
     const Rectangle<float> header = headerLayout.header;
     graphics.setColour(Colour(0xff202833));
     graphics.fillRoundedRectangle(header, CanvasChromeMetrics::panelCornerRadius);
     graphics.fillRect(header.withTrimmedTop(
             header.getHeight() - CanvasChromeMetrics::panelCornerRadius));
     graphics.setColour(kText);
-    graphics.setFont(FontOptions(CanvasChromeMetrics::sectionTitleFontSize));
+    graphics.setFont(node.kind == NodeKind::Envelope ? Amaranth::headingFont(17.f)
+            : Font(FontOptions(CanvasChromeMetrics::sectionTitleFontSize)));
     graphics.drawText(
             title.isEmpty() ? labelForNodeKind(node.kind) : title,
             headerLayout.title,
@@ -174,8 +182,7 @@ void CurveExpandedEditorComponent::paint(Graphics& graphics) {
 void CurveExpandedEditorComponent::resized() {
     closeButton->setBounds(closeButtonBounds().toNearestInt());
     if (headerAction != nullptr) {
-        headerAction->setBounds(embeddedEditorHeaderLayout(
-                getLocalBounds().toFloat(), true).enabled.toNearestInt());
+        headerAction->setBounds(headerFor(node.kind, getLocalBounds().toFloat(), true).enabled.toNearestInt());
     }
     updatePanelHost();
     layoutEditor();
@@ -249,6 +256,9 @@ void CurveExpandedEditorComponent::editorMouseUp() {
 
 Rectangle<float> CurveExpandedEditorComponent::contentBounds() const {
     Rectangle<float> bounds = getLocalBounds().toFloat();
+    if (node.kind == NodeKind::Envelope) {
+        return MeshEditorLayout::contentBounds(bounds);
+    }
     bounds.removeFromTop(CanvasChromeMetrics::embeddedEditorHeaderHeight);
     return bounds.reduced(12.f, 10.f);
 }
@@ -392,14 +402,12 @@ void CurveExpandedEditorComponent::publishDiscreteControlChange() {
 void CurveExpandedEditorComponent::setHeaderAction(Component& action) {
     headerAction = &action;
     addAndMakeVisible(action);
-    action.setBounds(embeddedEditorHeaderLayout(
-            getLocalBounds().toFloat(), true).enabled.toNearestInt());
+    action.setBounds(headerFor(node.kind, getLocalBounds().toFloat(), true).enabled.toNearestInt());
     repaint();
 }
 
 Rectangle<float> CurveExpandedEditorComponent::closeButtonBounds() const {
-    return embeddedEditorHeaderLayout(
-            getLocalBounds().toFloat(), headerAction != nullptr).close;
+    return headerFor(node.kind, getLocalBounds().toFloat(), headerAction != nullptr).close;
 }
 
 void CurveExpandedEditorComponent::updatePanelHost() {

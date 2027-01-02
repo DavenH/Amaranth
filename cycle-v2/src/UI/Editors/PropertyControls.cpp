@@ -1,50 +1,37 @@
 #include "UI/Editors/PropertyControls.h"
 
-#include "UI/CanvasChromeMetrics.h"
 #include "UI/Editors/PropertyControlLookAndFeel.h"
-#include "UI/Editors/MorphSpaceLayout.h"
 
 namespace CycleV2 {
 
 using namespace juce;
 
 String morphAxisLinkTooltip(const String& axis, bool linked) {
-    return axis + " poles edit " + (linked ? "together" : "independently")
-            + ". Click to edit " + (linked ? "independently" : "together") + ". (L)";
+    return axis + " rail ends move " + (linked ? "together" : "independently")
+            + ". Click to move them " + (linked ? "independently" : "together") + ". (L)";
 }
 
-void paintMorphAxisLock(
-        Graphics& graphics,
-        Rectangle<float> bounds,
-        Colour accent,
-        bool linked,
-        bool hovered,
-        bool focused) {
-    if (bounds.isEmpty()) {
-        return;
-    }
-    const auto badge = MorphSpaceLayout::lockBadge(bounds);
-    const Colour ink = linked ? accent : Colour(0xffa0aab8);
-    graphics.setColour(Colour(hovered ? 0xff343d49 : 0xff22272f));
-    graphics.fillRoundedRectangle(badge, 4.f);
-    graphics.setColour(ink.withAlpha(hovered || focused ? 1.f : linked ? 0.75f : 0.35f));
-    graphics.drawRoundedRectangle(badge.reduced(0.5f), 4.f, 1.f);
-    const auto centre = badge.getCentre();
-    Path shackle;
-    shackle.startNewSubPath(centre.x - 3.f, centre.y - 1.f);
-    shackle.lineTo(centre.x - 3.f, centre.y - 4.f);
-    shackle.cubicTo(centre.x - 3.f, centre.y - 8.f,
-            centre.x + 3.f, centre.y - 8.f, centre.x + 3.f, centre.y - 4.f);
-    if (linked) {
-        shackle.lineTo(centre.x + 3.f, centre.y - 1.f);
-    }
-    graphics.setColour(ink);
-    graphics.strokePath(shackle, PathStrokeType(1.4f, PathStrokeType::curved, PathStrokeType::rounded));
-    graphics.drawRoundedRectangle(Rectangle<float>(9.f, 7.f)
-            .withPosition(centre.x - 4.5f, centre.y - 1.f), 1.5f, 1.4f);
-    if (focused) {
-        graphics.setColour(propertyControlFocusColour());
-        graphics.drawRoundedRectangle(bounds.reduced(0.5f), 5.f, 1.f);
+void paintMorphRailLink(Graphics& g, Rectangle<float> bounds, Colour axis, bool linked, bool hover, bool focus) {
+    const auto badge = bounds.withSizeKeepingCentre(24.f, 24.f);
+    const auto c = bounds.getCentre();
+    g.setColour(hover ? Colour(0xff35404e) : linked ? axis.withAlpha(0.1f) : Colour(0xff1a222c));
+    g.fillRoundedRectangle(badge, 4.f);
+    g.setColour(focus ? propertyControlFocusColour() : linked ? axis.withAlpha(0.8f) : Colour(0xff455363));
+    g.drawRoundedRectangle(badge.reduced(0.5f), 4.f, 1.f);
+    g.setColour(linked ? axis : Colour(0xff7b899a));
+    g.drawLine(c.x - 5.f, c.y + 5.f, c.x + 5.f, c.y + 5.f, 1.5f);
+    for (float x : { c.x - 5.f, c.x + 5.f }) {
+        const auto dot = Rectangle<float>(4.5f, 4.5f).withCentre({ x, c.y + 5.f });
+        if (!linked && x > c.x) {
+            g.setColour(Colour(0xff1a222c));
+            g.fillEllipse(dot);
+            g.setColour(Colour(0xffbdc9d6));
+            g.drawEllipse(dot, 1.3f);
+            continue;
+        }
+        g.setColour(axis);
+        g.fillEllipse(dot);
+        g.drawArrow({ x, c.y + 1.f, x, c.y - 7.f }, 1.5f, 7.f, 4.f);
     }
 }
 

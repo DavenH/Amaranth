@@ -1,5 +1,43 @@
 # UI bug notes
 
+## Cycle 2 mesh editor checks
+
+2027-01-02, standalone debug, Baroque Flute. In the Trimesh playhead
+fixture, waiting for idle after stepping from vertex 56 to 68 intermittently
+reported hover index 1 or 2 instead of 4. Selection stayed on vertex 68.
+Removing the idle wait also reproduced a mismatch stepping back from 68
+to 56. The selected vertex was correct in both directions. At 1400 × 900, three runs
+passed, then two later runs reported hover index 3 instead of 4 at step 6.
+The subsequent playhead drag assertions passed.
+
+The baseline and updated test binaries both fail the demo graph Trimesh
+Guide assignment checks at TestGraphEditor.cpp lines 517 and 727 for
+waveMesh component 2, amp.
+
+During the Envelope ruler change, a stale viewport assertion stopped the
+surface test before mesh cleanup. JUCE reported eight VertCube instances
+at shutdown. Correcting the viewport expectation for the 20 px ruler
+restored normal cleanup.
+
+## Cycle 2 invisible FFT mode targets
+
+2027-01-02, standalone debug, Baroque Flute and default graph, 1400 × 900.
+Double-click `node:fft`. The snapshot reports expandedNodeId fft, but
+the frame shows only the highlighted node and no mode choices.
+Click canvas (795, 485).
+The FFT mode changes from cycle to fixedWindow. NodeCanvasEditorCoordinator
+routes to TransformCompactEditor::modeAt even though the choices are invisible.
+
+## Cycle 2 EQ gain jumps during a horizontal graph drag
+
+2027-01-02, standalone debug, 620 × 550 editor. Set Band 3 Gain to 0.75
+and Frequency to 0.6 in normalized units. On `expanded:eq.panel2D`, press
+at (0.71, 114/550), drag and release at (0.72, 114/550). The readout goes
+from +15 dB to +5.9 dB with zero vertical movement. EqualizerNodeEditor
+accepts starts within 36 px of a marker, then maps the pointer absolutely.
+The fifth slider pair also extends to y=560, clipping the thumbs at y=550.
+
+
 ## Distortion meter snapshot timing (fixed)
 
 On 2027-01-02 the debug DistortionEditorTest reported a zero-width input

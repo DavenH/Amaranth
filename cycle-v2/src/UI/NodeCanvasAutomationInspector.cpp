@@ -336,6 +336,10 @@ public:
         switch (kind) {
         case TrimeshExpandedHitRegionKind::MorphSpace:
             return "trimeshMorphSpace";
+        case TrimeshExpandedHitRegionKind::Playhead:
+            return "trimeshPlayhead";
+        case TrimeshExpandedHitRegionKind::VertexStep:
+            return "trimeshVertexStep";
         case TrimeshExpandedHitRegionKind::MorphControl:
             return "trimeshMorphRail";
         case TrimeshExpandedHitRegionKind::OutputScale:
@@ -401,7 +405,10 @@ public:
             const Node& node,
             Rectangle<float> panel,
             const DynamicObject& curveEditorState) {
-        const std::array<std::pair<const char*, const char*>, 10> actions {{
+        const std::array<std::pair<const char*, const char*>, 13> actions {{
+            { "morphRuler", "morphRulerBounds" },
+            { "previousVertex", "previousVertexBounds" },
+            { "nextVertex", "nextVertexBounds" },
             { "loop", "loopBounds" },
             { "sustain", "sustainBounds" },
             { "yellowLink", "yellowLinkBounds" },
@@ -613,10 +620,7 @@ public:
                                        expandedEditorCloseButton(panel), node.id));
 
         if (node.kind == NodeKind::TrilinearMesh) {
-            Rectangle<float> content = panel;
-            content.removeFromTop(kExpandedEditorHeaderHeight);
-            content = content.reduced(10.f, 8.f);
-
+            const auto content = TrimeshLayout::contentBounds(panel);
             const int count = MeshDimensionality::dimensions(node).axisCount();
             if (count > 0) {
                 targets.add(pointerTargetToVar("expanded:" + node.id + ".panel3D", "trimeshPanel3D",

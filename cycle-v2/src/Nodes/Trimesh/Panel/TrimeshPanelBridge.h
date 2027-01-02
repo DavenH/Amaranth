@@ -43,7 +43,7 @@ public:
     TrimeshPanelDataSource& getDataSource() { return dataSource; }
     const TrimeshPanelDataSource& getDataSource() const { return dataSource; }
     const TrimeshRenderData& getRenderData() const { return dataSource.getRenderData(); }
-    Interactor2D& getInteractor2D() { return interactor2D; }
+    TrimeshInteractor2D& getInteractor2D() { return interactor2D; }
     const Interactor2D& getInteractor2D() const { return interactor2D; }
     Interactor3D& getInteractor3D() { return interactor3D; }
     TrimeshNodeModel& getModel() { return model; }

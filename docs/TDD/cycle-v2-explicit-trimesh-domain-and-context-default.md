@@ -44,10 +44,12 @@ the graph.
 
 ### Magnitude mode and polarity
 
-The Mode pill on a magnitude Trimesh edits `magnitudeMode`. Spectrum
+The magnitude choices in the Trimesh header edit `magnitudeMode`. Additive
 (`spectrum`, the default) produces harmonic amplitudes. Filter (`filter`)
-produces gain factors. Both support Unipolar and Bipolar. Phase meshes keep
-their Absolute and Velocity choices. Time meshes hide Mode.
+shapes existing harmonics with per-harmonic multipliers. Both support
+Unipolar and Bipolar. The mode controls scaling independently of the
+downstream Add or Multiply node. The stored values remain unchanged.
+Phase meshes keep their Absolute and Velocity choices. Time meshes hide Mode.
 
 The audio raster stays in the Cycle 1 range of zero to one. Applying
 polarity before the range curve would clip the negative half of a filter.
@@ -61,10 +63,10 @@ For canonical magnitude `x`, let `d` be `magnitudeDynamicRange(range)`,
 
 | Mode | Unipolar | Bipolar | Disabled or fully panned away |
 | --- | --- | --- | --- |
-| Spectrum | `q * s * a` | `(q * s - 1) * a` | 0 |
+| Additive | `q * s * a` | `(q * s - 1) * a` | 0 |
 | Filter | `q` | `q * s` | 1 |
 
-The bipolar midpoint is zero in Spectrum and unity in Filter. Pan follows
+The bipolar midpoint is zero in Additive and unity in Filter. Pan follows
 the same mode when interpolating toward the neutral value. The preview and
 audio paths share the source setting.
 
@@ -90,16 +92,16 @@ Voice Context parameters or traverse downstream consumers for Trimesh type.
 `GraphSerializer` preserves an explicit `magnitudeMode` even when the graph
 changes. Legacy resolution happens once on load.
 
-- Format 6 derives missing signal types from context and wiring. Additive
-  becomes Spectrum and multiplicative becomes Filter. Missing polarity uses
+- Format 6 derives missing signal types from context and wiring. Legacy
+  `additive` maps to `spectrum` and `multiplicative` maps to `filter`. Missing polarity uses
   the original Unipolar and Bipolar defaults respectively. The loader removes
   obsolete mode, domain and redundant single-context edges.
 - For an old automatic choice or a missing magnitude mode, follow Pan and
   single-input arithmetic. Only Multiply consumers select Filter. Mixed
   legacy branches had different shapes per consumer. One node cannot express
-  both, so Spectrum wins independently of edge order.
+  both, so Additive wins independently of edge order.
 - The Cycle 1 converter writes the layer mode before simplifying the graph.
-  Removing a silent FFT and initial Add therefore leaves a Spectrum mesh
+  Removing a silent FFT and initial Add therefore leaves an Additive mesh
   even if it next feeds Multiply.
 - Refresh clean factory graphs only when the entire diff consists of adding
   `magnitudeMode` fields. Older graphs keep their existing sound on load
@@ -165,7 +167,7 @@ behavior.
 ## Verification
 
 - All 63 focused C++ cases passed with 13,091 assertions. The fixed-frame
-  test verifies Spectrum scaling through Multiply after a save and reload,
+  test verifies Additive scaling through Multiply after a save and reload,
   then checks that undo restores the previous Filter render.
 - All 82 Cycle 1 converter and graph simplifier tests passed.
 - The standalone Debug app completed 27 steps in the signal-semantics

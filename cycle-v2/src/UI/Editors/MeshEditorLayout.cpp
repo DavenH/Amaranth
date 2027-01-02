@@ -1,43 +1,53 @@
 #include "UI/Editors/MeshEditorLayout.h"
 
-#include "UI/CanvasChromeMetrics.h"
+#include "UI/EditorChromeLayout.h"
 #include "UI/Editors/MorphControlLayout.h"
 
 namespace CycleV2 {
 
-namespace {
+using namespace juce;
 
-constexpr float kPanelGap = 8.f;
-constexpr float kTopRowRatio = 0.54f;
-
-}
-
-MeshEditorLayout::MeshEditorLayout(juce::Rectangle<float> area, int count) :
+MeshEditorLayout::MeshEditorLayout(Rectangle<float> area, int count) :
         content        (area)
     ,   dimensionCount (count) {}
 
-juce::Rectangle<float> MeshEditorLayout::controls() const {
-    const auto top = content.withHeight(content.getHeight() * (dimensionCount == 0 ? 1.f : kTopRowRatio));
-    const float width = juce::jmax(top.getWidth() * 0.5f - kPanelGap, MorphControlLayout::minimumWidth());
-    return top.withLeft(top.getRight() - width);
+EmbeddedEditorHeaderLayout MeshEditorLayout::headerLayout(Rectangle<float> panel) {
+    auto layout = embeddedEditorHeaderLayout(panel, true);
+    const float y = panel.getY() + headerHeight * 0.5f;
+    layout.header.setHeight(headerHeight);
+    layout.title.setY(y - layout.title.getHeight() * 0.5f);
+    layout.close.setY(y - layout.close.getHeight() * 0.5f);
+    layout.enabled.setY(y - layout.enabled.getHeight() * 0.5f);
+    return layout;
 }
 
-juce::Rectangle<float> MeshEditorLayout::surface() const {
-    return dimensionCount == 0 ? juce::Rectangle<float>()
-            : content.withHeight(content.getHeight() * kTopRowRatio).withRight(controls().getX() - kPanelGap);
+Rectangle<float> MeshEditorLayout::contentBounds(Rectangle<float> panel) {
+    return panel.withTrimmedTop(headerHeight).reduced(10.f);
 }
 
-juce::Rectangle<float> MeshEditorLayout::curve() const {
-    if (dimensionCount == 0) {
-        const auto properties = MorphControlLayout(controls().withTrimmedBottom(controlFooterHeight), 0).vertices();
-        return content.withRight(properties.getX() - kPanelGap);
-    }
-    return content.withTrimmedTop(content.getHeight() * kTopRowRatio + kPanelGap);
+Rectangle<float> MeshEditorLayout::controls() const {
+    const float height = jmin(content.getHeight() - 106.f,
+            jmax(jmin(340.f, content.getHeight() * 0.62f), content.getHeight() * 0.517f));
+    return content.withHeight(dimensionCount == 0 ? content.getHeight() : std::round(height))
+            .removeFromRight(MorphControlLayout::width(content.getWidth(), dimensionCount));
 }
 
-juce::Rectangle<float> MeshEditorLayout::staticEditorBounds(juce::Rectangle<float> fullBounds) {
-    const float chromeHeight = CanvasChromeMetrics::embeddedEditorHeaderHeight + 16.f;
-    return fullBounds.withHeight(chromeHeight + (fullBounds.getHeight() - chromeHeight) * kTopRowRatio);
+Rectangle<float> MeshEditorLayout::surface() const {
+    const auto right = controls();
+    return dimensionCount == 0 ? Rectangle<float>()
+            : content.withHeight(right.getHeight()).withRight(right.getX() - 8.f);
+}
+
+Rectangle<float> MeshEditorLayout::curve() const {
+    return dimensionCount == 0 ? content.withRight(controls().getX() - 10.f)
+            : content.withTop(controls().getBottom() + 12.f);
+}
+
+Rectangle<float> MeshEditorLayout::staticEditorBounds(Rectangle<float> fullBounds) {
+    const auto body = contentBounds(fullBounds);
+    const float chrome = fullBounds.getHeight() - body.getHeight();
+    return fullBounds.withHeight(chrome + MeshEditorLayout(body, 3).controls().getHeight()
+            + MorphControlLayout::inspectorHeader);
 }
 
 }

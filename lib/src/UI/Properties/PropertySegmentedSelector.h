@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace Amaranth::Properties {
@@ -20,8 +21,12 @@ struct PropertySegmentOption {
 class PropertySegmentedSelector final : public juce::Component {
 public:
     enum ColourIds { trackColourId = 0x2a10001, selectionColourId, labelColourId };
+    enum class Style { Segmented, Underlined };
 
-    explicit PropertySegmentedSelector(std::vector<PropertySegmentOption> options);
+    explicit PropertySegmentedSelector(
+            std::vector<PropertySegmentOption> options,
+            std::optional<juce::Font> labelFont = std::nullopt,
+            Style style = Style::Segmented);
     ~PropertySegmentedSelector() override;
 
     void setSelectedValue(
@@ -45,6 +50,7 @@ private:
     void focus(int index);
 
     std::vector<PropertySegmentOption> optionDefinitions;
+    Style style;
     std::vector<std::unique_ptr<OptionButton>> buttons;
     juce::String value;
     juce::Font normalFont { juce::FontOptions(10.f).withStyle("Regular") };

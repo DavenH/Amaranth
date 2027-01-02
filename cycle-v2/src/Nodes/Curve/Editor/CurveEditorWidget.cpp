@@ -316,6 +316,22 @@ int CurveEditorWidget::selectedEnvelopeGuideCubeIndex() {
     return envelope != nullptr ? envelope->selectedGuideCubeIndex() : -1;
 }
 
+EnvelopeVertexPosition CurveEditorWidget::envelopeVertexPosition() {
+    auto* envelope = dynamic_cast<EnvelopeCurvePanelController*>(controller.get());
+    return envelope != nullptr ? envelope->envelopeVertexPosition() : EnvelopeVertexPosition {};
+}
+
+void CurveEditorWidget::selectEnvelopeVertex(int index) {
+    if (auto* envelope = dynamic_cast<EnvelopeCurvePanelController*>(controller.get())) {
+        envelope->selectEnvelopeVertex(index);
+    }
+}
+
+float CurveEditorWidget::envelopeMorphValueAtY(float y) {
+    auto* envelope = dynamic_cast<EnvelopeCurvePanelController*>(controller.get());
+    return envelope != nullptr ? envelope->morphValueAtY(y) : 0.f;
+}
+
 bool CurveEditorWidget::hasSingleSelectedEnvelopeVertex() {
     auto* envelope = dynamic_cast<EnvelopeCurvePanelController*>(controller.get());
     return envelope != nullptr && envelope->hasSingleSelectedVertex();

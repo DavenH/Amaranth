@@ -644,7 +644,8 @@ TEST_CASE("Surviving Trimesh rails and parameters occupy stable slots in every m
     const Rectangle<float> content(20.f, 40.f, 1200.f, 650.f);
     const auto full = TrimeshWidget::expandedControlHitRegions(content, true, "gain", 3);
     for (const int count : { 2, 1, 0 }) {
-        const auto modeContent = count == 0 ? content.withHeight(content.getHeight() * 0.54f) : content;
+        const float staticHeight = TrimeshLayout(content, 3).inspector.getHeight() + TrimeshLayout::inspectorHeader;
+        const auto modeContent = count == 0 ? content.withHeight(staticHeight) : content;
         const auto reduced = TrimeshWidget::expandedControlHitRegions(modeContent, true, "gain", count);
         for (const auto& region : reduced) {
             const auto before = std::find_if(full.begin(), full.end(), [&](const auto& candidate) {
@@ -652,7 +653,12 @@ TEST_CASE("Surviving Trimesh rails and parameters occupy stable slots in every m
                         && candidate.axisValue == region.axisValue;
             });
             REQUIRE(before != full.end());
-            if (region.kind != TrimeshExpandedHitRegionKind::LinkToggle) {
+            if (region.kind == TrimeshExpandedHitRegionKind::MorphSpace) {
+                REQUIRE(TrimeshLayout(content, count).diagram().contains(region.bounds));
+            } else if (count == 0 && region.kind != TrimeshExpandedHitRegionKind::OutputScale) {
+                REQUIRE(region.bounds.toNearestInt() == before->bounds.translated(0.f,
+                        TrimeshLayout::inspectorHeader).toNearestInt());
+            } else {
                 REQUIRE(region.bounds.toNearestInt() == before->bounds.toNearestInt());
             }
         }
@@ -709,8 +715,8 @@ TEST_CASE("Static Trimesh compacts around its anchored property stack",
         const auto reduced = TrimeshWidget::staticEditorBounds(full);
         REQUIRE(reduced.getPosition() == full.getPosition());
         REQUIRE(reduced.getWidth() == full.getWidth());
-        REQUIRE(reduced.getHeight() < full.getHeight() * 0.6f);
-        const Rectangle<float> content(10.f, 42.f, size.x - 20.f, reduced.getHeight() - 50.f);
+        REQUIRE(reduced.getHeight() < full.getHeight() * 0.62f);
+        const auto content = TrimeshLayout::contentBounds(reduced);
         const auto curve = TrimeshWidget::expandedWavePanelContentBounds(content, 0);
         REQUIRE(content.contains(curve));
         REQUIRE(curve.getHeight() > content.getHeight() * 0.8f);
@@ -731,6 +737,10 @@ TEST_CASE("Mesh editors reserve usable vertex and morph slider travel before sur
             const auto surface = TrimeshWidget::expandedGridPanelContentBounds(content, count);
             const auto regions = TrimeshWidget::expandedControlHitRegions(content, true, "gain", count);
             for (const auto& region : regions) {
+                if (region.kind == TrimeshExpandedHitRegionKind::OutputScale) {
+                    REQUIRE(region.bounds.getBottom() < content.getY());
+                    continue;
+                }
                 REQUIRE(content.contains(region.bounds));
                 if (count > 0) {
                     REQUIRE_FALSE(surface.intersects(region.bounds));
@@ -739,26 +749,17 @@ TEST_CASE("Mesh editors reserve usable vertex and morph slider travel before sur
                     const float travel = region.bounds.getWidth() - 10.f;
                     REQUIRE(travel >= PropertyControlMetrics::minimumUsableTrackWidth);
                     REQUIRE(travel <= 220.f);
-                } else if (region.kind == TrimeshExpandedHitRegionKind::OutputScale) {
-                    const auto amplitude = std::find_if(regions.begin(), regions.end(), [](const auto& candidate) {
-                        return candidate.parameterId == "vertex.amp";
-                    });
-                    REQUIRE(amplitude != regions.end());
-                    REQUIRE(region.bounds.getX() + 8.f == Catch::Approx(amplitude->bounds.getX() + 5.f));
-                    REQUIRE(region.bounds.getY() > amplitude->bounds.getBottom());
-                    REQUIRE(region.bounds.getWidth() - 16.f >= PropertyControlMetrics::minimumUsableTrackWidth);
                 } else if (region.kind == TrimeshExpandedHitRegionKind::MorphControl) {
-                    REQUIRE(region.bounds.getWidth() - 16.f >= PropertyControlMetrics::minimumUsableTrackWidth);
+                    REQUIRE(region.bounds.getWidth() - 8.f >= PropertyControlMetrics::minimumUsableTrackWidth);
                 }
             }
         }
     }
 
     for (const float width : { 760.f, 820.f }) {
-        const auto vertices = MorphControlLayout({ 0.f, 0.f, width, 320.f }, 3).vertices();
+        const MorphControlLayout layout({ 0.f, 0.f, width, 320.f }, 3);
         for (int slot = 0; slot < 7; ++slot) {
-            const auto row = TrimeshSidePanelRenderer::vertexParameterRowBounds(vertices, slot, 1.f, 7);
-            const float travel = TrimeshSidePanelRenderer::vertexParameterRailBounds(row).getWidth();
+            const float travel = MorphControlLayout::vertexRail(layout.vertexRow(slot)).getWidth();
             REQUIRE(travel >= PropertyControlMetrics::minimumUsableTrackWidth);
             REQUIRE(travel <= 220.f);
         }

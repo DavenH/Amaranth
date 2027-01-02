@@ -28,8 +28,8 @@ inline constexpr float diagramVerticalMargin
 inline constexpr float pairedActionGap = CanvasChromeMetrics::panelOverlayButtonGap;
 inline constexpr float pairedActionWidth
         = 2.f * controlWidth + pairedActionGap;
-inline constexpr float purposeSelectorHeight = 30.f;
-inline constexpr float purposeSelectorWidth = 4.f * 70.f;
+inline constexpr float purposeSelectorHeight = 24.f;
+inline constexpr float purposeSelectorWidth = 4.f * 62.f;
 inline constexpr float scalingSelectorWidth = pairedActionWidth;
 
 }

@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "Graph/InteractionComplexityDiagnostics.h"
+#include "Nodes/Trimesh/Rendering/TrimeshSidePanelRenderer.h"
 #include "Nodes/Curve/Panel/CurvePanelInfrastructure.h"
 #include "Nodes/Guide/GuideCurveSnapshotProvider.h"
 #include "Nodes/Trimesh/Panel/TrimeshInteractor3D.h"
@@ -35,6 +36,7 @@ struct EnvelopeMorphSurfacePreview::Impl final :
         panel.setPrimaryAxisVertical(true);
         panel.setUseVertices(false);
         panel.setRenderProfile(TrimeshRenderProfile::fromDomain(PortDomain::EnvelopeSignal));
+        setInterceptsMouseClicks(false, true);
         addAndMakeVisible(host.zoomComponent());
     }
 
@@ -52,24 +54,36 @@ struct EnvelopeMorphSurfacePreview::Impl final :
     void setBipolar(bool value) { bipolar = value; }
     void setPlaybackCursors(const PlaybackCursorFrame& frame) { panel.setPlaybackCursors(frame); }
 
+    static constexpr int rulerWidth = 20;
+
+    float valueAtY(float y) {
+        return jlimit(0.f, 1.f, panel.invertScaleY(roundToInt(y)));
+    }
+
     void resized() override {
-        host.zoomComponent()->setBounds(getLocalBounds().withTrimmedRight(4));
+        host.zoomComponent()->setBounds(getLocalBounds().withTrimmedRight(4 + rulerWidth));
     }
 
     Rectangle<float> axisBarBounds() const {
-        return { (float) getWidth() - 3.f, 1.f, 3.f,
+        return { (float) getWidth() - rulerWidth - 3.f, 1.f, 3.f,
                 jmax(0.f, (float) panel.getLocalBounds().getHeight() - 2.f) };
     }
 
     void paint(Graphics& graphics) override {
         graphics.setColour(panel.primaryAxisColour());
         graphics.fillRect(axisBarBounds());
+        const auto ruler = EnvelopeMorphSurfacePreview::rulerBounds(getLocalBounds().toFloat());
+        graphics.addTransform(AffineTransform::rotation(MathConstants<float>::halfPi)
+                .translated(ruler.getRight(), ruler.getY()));
+        TrimeshSidePanelRenderer::drawRuler(graphics, { 0.f, 0.f, ruler.getHeight(), ruler.getWidth() },
+                panel.sy(slice), panel.primaryAxisColour());
     }
 
     void prepare(Mesh& mesh, GuideCurveSnapshotProvider* guides, uint64_t revision,
             const MorphPosition& morph, int axis, int dimensions, bool gestureActive,
             Range<float> timeRange) {
-        panel.setSlicePosition(morph[axis]);
+        slice = morph[axis];
+        panel.setSlicePosition(slice);
         if (gestureActive || dimensions == 0) {
             return;
         }
@@ -281,6 +295,7 @@ private:
     std::vector<Rasterization::EnvelopeSurfaceMarkers> sectionMarkers;
     std::vector<Column> columns;
     mutable CriticalSection gridLock;
+    float slice {};
     bool bipolar {};
     bool cachedBipolar {};
     uint64_t rebuildCount {};
@@ -300,6 +315,14 @@ EnvelopeMorphSurfacePreview::EnvelopeMorphSurfacePreview(
 EnvelopeMorphSurfacePreview::~EnvelopeMorphSurfacePreview() = default;
 
 Component* EnvelopeMorphSurfacePreview::component() { return impl->component(); }
+
+Rectangle<float> EnvelopeMorphSurfacePreview::rulerBounds(Rectangle<float> surface) {
+    return surface.withTrimmedBottom((float) ZoomPanel::scrollbarWidth).removeFromRight((float) Impl::rulerWidth);
+}
+
+float EnvelopeMorphSurfacePreview::valueAtY(float y) {
+    return impl->valueAtY(y);
+}
 
 void EnvelopeMorphSurfacePreview::prepare(Mesh& mesh, GuideCurveSnapshotProvider* guides, uint64_t revision,
         const MorphPosition& morph, int axis, int dimensions, bool gestureActive, Range<float> timeRange) {

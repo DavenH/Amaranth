@@ -4,7 +4,7 @@
 
 namespace CycleV2 {
 
-// Shared body composition; domain editors retain their own tools and footer.
+struct EmbeddedEditorHeaderLayout;
 class MeshEditorLayout {
 public:
     MeshEditorLayout(juce::Rectangle<float> content, int dimensionCount);
@@ -12,9 +12,10 @@ public:
     juce::Rectangle<float> controls() const;
     juce::Rectangle<float> surface() const;
     juce::Rectangle<float> curve() const;
+    static constexpr float headerHeight = 46.f;
+    static EmbeddedEditorHeaderLayout headerLayout(juce::Rectangle<float> panel);
+    static juce::Rectangle<float> contentBounds(juce::Rectangle<float> panel);
     static juce::Rectangle<float> staticEditorBounds(juce::Rectangle<float> fullBounds);
-
-    static constexpr float controlFooterHeight = 52.f;
 
 private:
     juce::Rectangle<float> content;

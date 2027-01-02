@@ -131,9 +131,9 @@ Run `python3 scripts/check_code_map.py` after editing this file.
 - `scripts/test_cycle_v2_gain_spies.py` — Native Gain-to-Spy amplitude and undo regression with exported frames.
 - `cycle-v2/src/Runtime/NodeModuleRegistry.h` — Registration boundary for node model, DSP, preview, and view modules.
 - `cycle-v2/src/Runtime/NodeUpdateGraph.h` — Dependency-driven invalidation and preparation scheduling.
-- `cycle-v2/src/Nodes/Trimesh/`, `cycle-v2/src/Nodes/Trimesh/Dsp/TrimeshVoiceRasterizer.h`, `cycle-v2/src/Nodes/Trimesh/Panel/TrimeshRailEditor.h` — Mesh editors, rail capture and collision checks, shared voice preparation and unison guide offsets.
+- `cycle-v2/src/Nodes/Trimesh/`, `cycle-v2/src/Nodes/Trimesh/Editor/TrimeshLayout.h`, `cycle-v2/src/Nodes/Trimesh/Editor/TrimeshControlTarget.cpp`, `cycle-v2/src/Nodes/Trimesh/Dsp/TrimeshVoiceRasterizer.h`, `cycle-v2/src/Nodes/Trimesh/Panel/TrimeshRailEditor.h` — Trimesh hit targets, control routing, rail capture and collisions, shared voice preparation and unison guide offsets.
 - `cycle-v2/src/Graph/MeshDimensionality.h` — Shared axis eligibility and projection; GraphMeshGuideRemap preserves rail targets.
-- `cycle-v2/src/UI/Editors/`, `cycle-v2/src/UI/PanelOverlayIconButton.h` — Shared morph, geometry, property, keyboard and inlaid icon controls.
+- `cycle-v2/src/UI/Editors/`, `cycle-v2/src/UI/PanelOverlayIconButton.h` — MeshEditorLayout and MorphControlLayout share Trimesh and Envelope geometry, rail links and property controls.
 - `cycle-v2/src/Nodes/Curve/` — Curve codecs, identities and panel/zoom/GL hosts; snapshots for curves, direct GL for prepared surfaces.
 - `cycle-v2/src/Nodes/Envelope/` — Playback, PreparedKeyEnvelopes for shared pitch slices, surfaces and EnvelopeEditCore for panel and headless edits.
 - `cycle-v2/src/Nodes/Guide/`, `cycle-v2/src/Nodes/Guide/PhaseBendConversion.cpp` — Guide attachments, snapshots, heatmaps and checked phase bend conversion.

@@ -1196,14 +1196,18 @@ TEST_CASE("Expanded Trimesh surfaces use their complete layout rows", "[cycle-v2
     const Rectangle<float> grid = TrimeshWidget::expandedGridPanelContentBounds(content);
     const Rectangle<float> wave = TrimeshWidget::expandedWavePanelContentBounds(content);
 
-    REQUIRE(grid.getY() == Catch::Approx(content.getY()));
-    REQUIRE(grid.getHeight() == Catch::Approx(content.getHeight() * 0.54f));
-    REQUIRE(grid.getWidth() == Catch::Approx(content.getWidth() * 0.50f));
+    const TrimeshLayout layout(content, 3);
+    REQUIRE(grid.getY() == layout.ruler.getBottom());
+    REQUIRE(layout.ruler.getY() == content.getY());
+    REQUIRE(grid.getWidth() == layout.ruler.getWidth());
+    REQUIRE(grid.getRight() < layout.morph.getX());
+    REQUIRE(grid.getBottom() == layout.inspector.getBottom());
+    REQUIRE(wave.getWidth() == content.getWidth());
     REQUIRE(TrimeshWidget::expandedColumnCount(content) >= roundToInt(grid.getWidth()));
     REQUIRE(TrimeshWidget::expandedColumnCount(
             content.withWidth(content.getWidth() * 1.5f))
             == TrimeshWidget::expandedColumnCount(content));
-    REQUIRE(wave.getY() - grid.getBottom() == Catch::Approx(8.f));
+    REQUIRE(wave.getY() - grid.getBottom() == Catch::Approx(12.f));
     REQUIRE(wave.getBottom() == Catch::Approx(content.getBottom()));
 }
 
@@ -1309,165 +1313,54 @@ TEST_CASE("Compact pitch columns use each key's harmonic range across the previe
             != TrimeshSurfaceRenderer::colourForProfile(0.f, profile));
 }
 
-TEST_CASE("Trimesh side panel renderer keeps vertex rails inside parameter rows", "[cycle-v2][nodes][trimesh]") {
-    const Rectangle<float> parameterArea { 20.f, 40.f, 180.f, 140.f };
-
-    for (int i = 0; i < 3; ++i) {
-        const Rectangle<float> row = TrimeshSidePanelRenderer::vertexParameterRowBounds(parameterArea, i);
-        const Rectangle<float> rail = TrimeshSidePanelRenderer::vertexParameterRailBounds(row);
-
-        REQUIRE(parameterArea.contains(row));
-        REQUIRE(row.contains(rail));
-        REQUIRE(rail.getHeight() == Catch::Approx(8.f));
-        REQUIRE(rail.getWidth() > 0.f);
-    }
-}
-
-TEST_CASE("Trimesh vertex deformer controls cover every guide-capable dimension",
-        "[cycle-v2][nodes][trimesh][geometry][guide]") {
-    const Rectangle<float> parameterArea { 20.f, 40.f, 620.f, 150.f };
-
-    const std::array<String, 6> ids { "guide.time", "vertex.red", "vertex.blue",
-            "vertex.phase", "vertex.amp", "vertex.curve" };
-    REQUIRE_FALSE(TrimeshSidePanelRenderer::showsGuideControlsForParameter("vertex.time"));
-    for (int i = 0; i < 6; ++i) {
-        const Rectangle<float> row =
-                TrimeshSidePanelRenderer::vertexParameterRowBounds(parameterArea, i);
-        const bool showsGuideControls =
-                TrimeshSidePanelRenderer::showsGuideControlsForParameter(
-                        ids[(size_t) i]);
-        const Rectangle<float> rail = TrimeshSidePanelRenderer::vertexParameterRailBounds(
-                row,
-                showsGuideControls
-                        ? TrimeshSidePanelRenderer::GuideControls::Visible
-                        : TrimeshSidePanelRenderer::GuideControls::Hidden);
-
-        REQUIRE(showsGuideControls);
-        if (i < 3) {
-            const Rectangle<float> pairedRow =
-                    TrimeshSidePanelRenderer::vertexParameterRowBounds(parameterArea, i + 3);
-            const Rectangle<float> pairedRail =
-                    TrimeshSidePanelRenderer::vertexParameterRailBounds(pairedRow);
-            REQUIRE(rail.getWidth() == Catch::Approx(pairedRail.getWidth()));
+TEST_CASE("Trimesh groups axis and link targets on opposite ends of each morph row",
+        "[cycle-v2][nodes][trimesh][geometry]") {
+    for (const float width : { 810.f, 1134.f, 1500.f }) {
+        const Rectangle<float> panel(0.f, 0.f, width, 664.f);
+        const TrimeshLayout layout(TrimeshLayout::contentBounds(panel), 3);
+        REQUIRE(panel.contains(layout.output));
+        REQUIRE(layout.output.getBottom() < layout.inspector.getY());
+        REQUIRE(layout.dimensionsButton().getBottom() < layout.diagram().getY() + 22.f);
+        REQUIRE(layout.diagram().getBottom() < layout.row(0).getY());
+        REQUIRE(layout.morph.getRight() < layout.inspector.getX());
+        REQUIRE(layout.surface.getWidth() > 180.f);
+        for (int i = 0; i < 3; ++i) {
+            const auto axis = layout.axisButton(i);
+            const auto link = layout.link(i);
+            const auto rail = layout.rail(i);
+            REQUIRE(layout.row(i).contains(axis));
+            REQUIRE(layout.row(i).contains(link));
+            REQUIRE(link.getWidth() >= 28.f);
+            REQUIRE(link.getHeight() >= 28.f);
+            REQUIRE(axis.getRight() < rail.getX());
+            REQUIRE(rail.getRight() < link.getX());
+            REQUIRE(axis.getCentreY() == Catch::Approx(rail.getCentreY()));
+            REQUIRE(link.getCentreY() == Catch::Approx(rail.getCentreY()));
+        }
+        const auto targets = layout.targets("gain");
+        for (size_t i = 0; i < targets.size(); ++i) {
+            for (size_t j = i + 1; j < targets.size(); ++j) {
+                CAPTURE(i, j);
+                REQUIRE_FALSE(targets[i].bounds.intersects(targets[j].bounds));
+            }
         }
     }
 }
 
-TEST_CASE("Envelope vertex rails reclaim unsupported Guide control space",
-        "[cycle-v2][nodes][envelope][geometry][guide]") {
-    const Rectangle<float> row { 0.f, 0.f, 260.f, 30.f };
-    const Rectangle<float> trimeshRail =
-            TrimeshSidePanelRenderer::vertexParameterRailBounds(
-                    row,
-                    TrimeshSidePanelRenderer::GuideControls::Visible);
-    const Rectangle<float> envelopeRail =
-            TrimeshSidePanelRenderer::vertexParameterRailBounds(
-                    row,
-                    TrimeshSidePanelRenderer::GuideControls::Hidden);
-    const Rectangle<float> guide =
-            TrimeshSidePanelRenderer::vertexParameterGuideBounds(row);
-
-    REQUIRE(envelopeRail.getWidth() > trimeshRail.getWidth() + 40.f);
-    REQUIRE(envelopeRail.getRight() > guide.getX());
-    REQUIRE(trimeshRail.getRight() < guide.getX());
-}
-
-TEST_CASE("Trimesh side panel renderer keeps all control surfaces in panel bounds", "[cycle-v2][nodes][trimesh]") {
-    const Rectangle<float> sideArea { 100.f, 50.f, 360.f, 420.f };
-
-    const Rectangle<float> cube = TrimeshSidePanelRenderer::morphCubeBounds(sideArea, true);
-    const Rectangle<float> parameterArea =
-            TrimeshSidePanelRenderer::vertexParameterPanelBounds(sideArea, true);
-    REQUIRE(sideArea.contains(cube));
-    REQUIRE(sideArea.contains(parameterArea));
-    REQUIRE_FALSE(cube.intersects(parameterArea));
-    REQUIRE(cube.getWidth() >= 80.f);
-
-    for (int i = 0; i < 3; ++i) {
-        const Rectangle<float> morphRail =
-                TrimeshSidePanelRenderer::morphRailBounds(sideArea, i, true);
-        const Rectangle<float> primary =
-                TrimeshSidePanelRenderer::primaryAxisBounds(sideArea, i, true);
-        const Rectangle<float> link =
-                TrimeshSidePanelRenderer::linkToggleBounds(sideArea, i, true);
-        const Rectangle<float> focus =
-                TrimeshSidePanelRenderer::keyboardFocusBounds(sideArea, i, true);
-        const Rectangle<float> icon = keyboardFocusIndicatorBounds(focus);
-
-        REQUIRE(sideArea.contains(morphRail));
-        REQUIRE(morphRail.getWidth() >= 96.f);
-        REQUIRE(sideArea.contains(primary));
-        REQUIRE(sideArea.contains(link));
-        REQUIRE(link.getWidth() == Catch::Approx(28.f));
-        REQUIRE(link.getHeight() == Catch::Approx(28.f));
-        REQUIRE(focus.contains(primary));
-        REQUIRE(cube.contains(link));
-        REQUIRE_FALSE(focus.intersects(link));
-        REQUIRE(focus.getHeight() == Catch::Approx(
-                PropertyControlMetrics::morphRowHeight - 2.f));
-        REQUIRE(icon.getX() > primary.getRight());
-        REQUIRE(icon.getRight() <= sideArea.getRight());
-    }
-
-    const Rectangle<float> yellowFocus =
-            TrimeshSidePanelRenderer::keyboardFocusBounds(sideArea, 0, true);
-    const Rectangle<float> redFocus =
-            TrimeshSidePanelRenderer::keyboardFocusBounds(sideArea, 1, true);
-    REQUIRE(redFocus.getY() - yellowFocus.getBottom() == Catch::Approx(
-            PropertyControlMetrics::morphRowStride
-                    - PropertyControlMetrics::morphRowHeight + 2.f));
-
-    for (int i = 0; i < 3; ++i) {
-        const Rectangle<float> row = TrimeshSidePanelRenderer::vertexParameterRowBounds(parameterArea, i);
-        REQUIRE(parameterArea.contains(row));
-        const Rectangle<float> rail = TrimeshSidePanelRenderer::vertexParameterRailBounds(row);
-        REQUIRE(rail.getWidth() >= 72.f);
-    }
-
-    const Rectangle<float> rangeRow =
-            TrimeshSidePanelRenderer::outputScaleRowBounds(sideArea);
-    const Rectangle<float> rangeRail =
-            TrimeshSidePanelRenderer::outputScaleRailBounds(sideArea);
-    REQUIRE(sideArea.contains(rangeRow));
-    REQUIRE(rangeRow.contains(rangeRail));
-    REQUIRE(rangeRail.getWidth() >= 96.f);
-    REQUIRE(rangeRow.getY()
-            > TrimeshSidePanelRenderer::morphRailBounds(sideArea, 2, true).getBottom());
-}
-
-TEST_CASE("Production Trimesh controls place two-column vertex rows above morph and cube controls",
+TEST_CASE("Trimesh inspector reserves readouts between aligned rails and guides",
         "[cycle-v2][nodes][trimesh][geometry]") {
-    const Rectangle<float> sideArea { 0.f, 0.f, 550.f, 370.f };
-    const Rectangle<float> cube = TrimeshSidePanelRenderer::morphCubeBounds(sideArea, true);
-    const Rectangle<float> vertex =
-            TrimeshSidePanelRenderer::vertexParameterPanelBounds(sideArea, true);
-    const Rectangle<float> morph =
-            TrimeshSidePanelRenderer::morphRailBounds(sideArea, 0, true);
-    const Rectangle<float> range =
-            TrimeshSidePanelRenderer::outputScaleRailBounds(sideArea);
-
-    const Rectangle<float> timeRow =
-            TrimeshSidePanelRenderer::vertexParameterRowBounds(vertex, 0);
-    const Rectangle<float> blueRow =
-            TrimeshSidePanelRenderer::vertexParameterRowBounds(vertex, 2);
-    const Rectangle<float> phaseRow =
-            TrimeshSidePanelRenderer::vertexParameterRowBounds(vertex, 3);
-    const Rectangle<float> curveRow =
-            TrimeshSidePanelRenderer::vertexParameterRowBounds(vertex, 5);
-
-    REQUIRE(TrimeshSidePanelRenderer::vertexParameterRailBounds(timeRow).getX()
-            - timeRow.getX() >= 60.f);
-
-    REQUIRE(vertex.getWidth() > sideArea.getWidth() * 0.9f);
-    REQUIRE(timeRow.getX() == Catch::Approx(blueRow.getX()));
-    REQUIRE(phaseRow.getX() == Catch::Approx(curveRow.getX()));
-    REQUIRE(timeRow.getY() == Catch::Approx(phaseRow.getY()));
-    REQUIRE(blueRow.getY() == Catch::Approx(curveRow.getY()));
-    REQUIRE(timeRow.getRight() < phaseRow.getX());
-    REQUIRE(vertex.getBottom() < morph.getY());
-    REQUIRE(vertex.getBottom() < cube.getY());
-    REQUIRE(morph.getRight() < cube.getX());
-    REQUIRE(range.getRight() < cube.getX());
+    const TrimeshLayout layout({ 10.f, 56.f, 790.f, 594.f }, 3);
+    const auto first = TrimeshLayout::vertexRail(layout.vertexRow(0));
+    REQUIRE(first.getWidth() >= PropertyControlMetrics::minimumUsableTrackWidth);
+    for (int i = 1; i < 7; ++i) {
+        const auto row = layout.vertexRow(i);
+        const auto rail = TrimeshLayout::vertexRail(row);
+        REQUIRE(layout.inspector.contains(row));
+        REQUIRE(row.getY() > layout.vertexRow(i - 1).getBottom());
+        REQUIRE(rail.getX() == first.getX());
+        REQUIRE(rail.getWidth() == first.getWidth());
+        REQUIRE(TrimeshSidePanelRenderer::vertexParameterGuideBounds(row).getX() - rail.getRight() >= 50.f);
+    }
 }
 
 TEST_CASE("Spectral range display scales round-trip through DSP mappings",
@@ -1487,28 +1380,11 @@ TEST_CASE("Spectral range display scales round-trip through DSP mappings",
     }
 }
 
-TEST_CASE("Wide Trimesh controls pair morph travel with a lower-right cube",
-        "[cycle-v2][nodes][trimesh][geometry]") {
-    const Rectangle<float> sideArea { 0.f, 0.f, 1080.f, 260.f };
-    const Rectangle<float> cube = TrimeshSidePanelRenderer::morphCubeBounds(sideArea);
-    const Rectangle<float> vertex =
-            TrimeshSidePanelRenderer::vertexParameterPanelBounds(sideArea);
-    const Rectangle<float> rail = TrimeshSidePanelRenderer::morphRailBounds(sideArea, 0);
-    const Rectangle<float> axis = TrimeshSidePanelRenderer::primaryAxisBounds(sideArea, 0);
-
-    REQUIRE(vertex.getRight() == Catch::Approx(sideArea.getRight() - 9.f));
-    REQUIRE(vertex.getBottom() < cube.getY());
-    REQUIRE(rail.getRight() < cube.getX());
-    REQUIRE(rail.getWidth() > 400.f);
-    REQUIRE(rail.getRight() < axis.getX());
-    REQUIRE(axis.getX() - rail.getRight() <= 12.f);
-}
-
 TEST_CASE("Trimesh Guide dropdowns sit between slider bodies and gain knobs",
         "[cycle-v2][nodes][trimesh][geometry][guide]") {
     const Rectangle<float> row { 20.f, 40.f, 280.f, 29.f };
     const Rectangle<float> rail =
-            TrimeshSidePanelRenderer::vertexParameterRailBounds(row);
+            TrimeshLayout::vertexRail(row);
     const Rectangle<float> guide =
             TrimeshSidePanelRenderer::vertexParameterGuideBounds(row);
 
@@ -1522,7 +1398,7 @@ TEST_CASE("Trimesh guide gain knobs are distinct controls after Guide targets",
         "[cycle-v2][nodes][trimesh][geometry][guide][gain]") {
     const Rectangle<float> row { 20.f, 40.f, 280.f, 29.f };
     const Rectangle<float> rail =
-            TrimeshSidePanelRenderer::vertexParameterRailBounds(row);
+            TrimeshLayout::vertexRail(row);
     const Rectangle<float> gain =
             TrimeshSidePanelRenderer::vertexParameterGuideGainBounds(row);
     const Rectangle<float> guide =
@@ -1537,13 +1413,13 @@ TEST_CASE("Trimesh guide gain knobs are distinct controls after Guide targets",
     REQUIRE_FALSE(gain.intersects(guide));
 }
 
-TEST_CASE("Trimesh output-scale label is vertically centred on its rail",
-        "[cycle-v2][nodes][trimesh][geometry][range]") {
-    const Rectangle<float> row { 20.f, 40.f, 280.f, 45.f };
-    const Rectangle<float> rail { 92.f, 49.f, 196.f, 7.f };
-    const Rectangle<float> label = OutputScaleControlRenderer::labelBounds(row, rail);
-
-    REQUIRE(label.getCentreY() == Catch::Approx(rail.getCentreY()));
+TEST_CASE("Trimesh output readouts use the signal domain's units",
+        "[cycle-v2][nodes][trimesh][range]") {
+    REQUIRE(OutputScaleControlRenderer::valueText(PortDomain::TimeSignal, 0.5f) == "0.0 dB");
+    REQUIRE(OutputScaleControlRenderer::valueText(PortDomain::SpectralMagnitudeSignal, 0.5f)
+            == "4" + String::charToString(0xd7));
+    REQUIRE(OutputScaleControlRenderer::valueText(PortDomain::SpectralPhaseSignal,
+            CycleDsp::SpectralLayerCore::rangeForPhaseOffsetScale(10.f)) == "10" + String::charToString(0xd7));
 }
 
 TEST_CASE("Shared morph controls expose precise markers and aligned group headers",
@@ -3525,7 +3401,9 @@ TEST_CASE("Trimesh controls component mounts expanded editor control regions", "
     controls.setNode(node);
     controls.setContentBounds({ 10.f, 42.f, 1380.f, 710.f });
 
-    REQUIRE(controls.getControlRegionCount() == 29);
+    REQUIRE(controls.findChildWithID("trimesh.primary") != nullptr);
+    REQUIRE(controls.findChildWithID("trimesh.next") != nullptr);
+    REQUIRE(controls.findChildWithID("trimesh.previous") != nullptr);
     REQUIRE(controls.getMorphSliderCount() == 3);
     REQUIRE(controls.getOutputScaleSliderCount() == 1);
     REQUIRE(controls.getPrimaryAxisButtonCount() == 3);
@@ -3533,7 +3411,6 @@ TEST_CASE("Trimesh controls component mounts expanded editor control regions", "
     REQUIRE(controls.getVertexParameterSliderCount() == 6);
     REQUIRE(controls.getVertexGuideGainKnobCount() == 6);
     REQUIRE(controls.getVertexGuideAttachmentButtonCount() == 6);
-    REQUIRE(controls.getNumChildComponents() == 30);
     Component* shortcutHint = controls.findChildWithID("trimesh.morph.shortcuts");
     REQUIRE(shortcutHint != nullptr);
     REQUIRE_FALSE(shortcutHint->isVisible());
@@ -3617,15 +3494,28 @@ TEST_CASE("Trimesh controls own expanded pointer interaction", "[cycle-v2][nodes
     REQUIRE(delegate.updateValue > delegate.beginValue);
     REQUIRE(controls.cursorFor(morph.bounds.getCentre()) == MouseCursor::LeftRightResizeCursor);
 
+    const auto& ruler = findRegion(TrimeshExpandedHitRegionKind::Playhead);
+    controls.beginPointerInteraction(ruler.bounds.getCentre(), {});
+    controls.continuePointerInteraction(ruler.bounds.getTopLeft());
+    REQUIRE(delegate.updateValue == Catch::Approx(0.f));
+    controls.continuePointerInteraction(ruler.bounds.getTopRight());
+    controls.endPointerInteraction();
+    REQUIRE(delegate.activeParameter == widget.primaryAxisId());
+    REQUIRE(delegate.updateValue == Catch::Approx(1.f));
+    REQUIRE(delegate.morphBeginCount == 2);
+    REQUIRE(delegate.morphEndCount == 2);
+
     const auto& range = findRegion(TrimeshExpandedHitRegionKind::OutputScale);
     controls.beginPointerInteraction(range.bounds.getCentre(), {});
-    controls.continuePointerInteraction({ range.bounds.getRight(), range.bounds.getCentreY() });
+    controls.continuePointerInteraction(range.bounds.getCentre().translated(0.f, -12.f));
+    REQUIRE(delegate.updateValue == Catch::Approx(delegate.beginValue + 0.1f));
+    controls.continuePointerInteraction(range.bounds.getCentre().translated(0.f, -36.f));
     controls.endPointerInteraction();
     REQUIRE(delegate.rangeBeginCount == 1);
     REQUIRE(delegate.rangeEndCount == 1);
     REQUIRE(delegate.activeParameter == "range");
     REQUIRE(delegate.updateValue > delegate.beginValue);
-    REQUIRE(controls.cursorFor(range.bounds.getCentre()) == MouseCursor::LeftRightResizeCursor);
+    REQUIRE(controls.cursorFor(range.bounds.getCentre()) == MouseCursor::UpDownResizeCursor);
     Component* morphTarget {};
     for (auto* child : controls.getChildren()) {
         if (child->getBounds().contains(morph.bounds.getCentre().roundToInt())) {

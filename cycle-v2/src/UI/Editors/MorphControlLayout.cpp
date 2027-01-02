@@ -1,88 +1,112 @@
 #include "UI/Editors/MorphControlLayout.h"
-#include "UI/Editors/PropertyControls.h"
-#include "UI/Editors/PropertyControlLookAndFeel.h"
-#include "UI/Editors/MorphSpaceLayout.h"
+
+#include "Nodes/Trimesh/Rendering/TrimeshSidePanelRenderer.h"
 
 namespace CycleV2 {
 
+using namespace juce;
+
 namespace {
 
-constexpr float kInset = 8.f;
-constexpr float kMorphLabelWidth = 42.f;
-constexpr float kMorphControlsWidth = 28.f + PropertyControlMetrics::morphKeyboardFocusSlotWidth;
+constexpr float compactThreshold = 930.f;
+constexpr float columnGap = 10.f;
+constexpr float compactInspector = 352.f;
+constexpr float fullInspector = 364.f;
+constexpr float compactMorph = 224.f;
+constexpr float fullMorph = 234.f;
+constexpr float rowInset = 6.f;
 
 }
 
-MorphControlLayout::MorphControlLayout(juce::Rectangle<float> bounds, int count, MorphDimensions::Plane plane) :
-        area       (bounds.reduced(kInset))
-    ,   dimensions (count, plane) {}
-
-juce::Rectangle<float> MorphControlLayout::vertices() const {
-    const float width = juce::jlimit(VertexPropertyMetrics::minimumColumnWidth,
-            VertexPropertyMetrics::maximumColumnWidth, area.getWidth() * 0.48f);
-    return area.withTrimmedLeft(area.getWidth() - width);
+float MorphControlLayout::width(float contentWidth, int count) {
+    const bool compact = contentWidth < compactThreshold;
+    const float properties = compact ? compactInspector : fullInspector;
+    return count == 0 ? properties : properties + columnGap + (compact ? compactMorph : fullMorph);
 }
 
-juce::Rectangle<float> MorphControlLayout::morphColumn() const {
-    return area.withRight(vertices().getX() - PropertyControlMetrics::sectionGap);
+MorphControlLayout::MorphControlLayout(Rectangle<float> bounds, int count, MorphDimensions::Plane plane) :
+        dimensions (count, plane) {
+    const bool compact = bounds.getWidth() < width(compactThreshold, count);
+    inspector = bounds.removeFromRight(compact ? compactInspector : fullInspector);
+    if (count == 0) {
+        morph = inspector.removeFromTop(inspectorHeader);
+        return;
+    }
+    bounds.removeFromRight(columnGap);
+    morph = bounds.removeFromRight(compact ? compactMorph : fullMorph);
+    stride = jlimit(28.f, 39.f, (morph.getHeight() - 158.f) / 4.8f);
 }
 
-float MorphControlLayout::minimumWidth() {
-    return 2.f * kInset + kMorphLabelWidth + PropertyControlMetrics::minimumUsableTrackWidth + kMorphControlsWidth
-            + PropertyControlMetrics::sectionGap + VertexPropertyMetrics::minimumColumnWidth;
+Rectangle<float> MorphControlLayout::keyboardFocus(int axis) const {
+    return row(axis).reduced(1.f);
 }
 
-float MorphControlLayout::diagramSize() const {
-    return juce::jmin(230.f, morphColumn().getWidth(), juce::jmax(70.f, area.getHeight() - 116.f));
+Rectangle<float> MorphControlLayout::dimensionsButton() const {
+    if (dimensions.axisCount() == 0) {
+        return morph.withTrimmedLeft(70.f).withHeight(26.f);
+    }
+    return morph.reduced(10.f, 0.f).withTrimmedTop(inspectorHeader).withHeight(26.f);
 }
 
-juce::Rectangle<float> MorphControlLayout::diagram() const {
+Rectangle<float> MorphControlLayout::shortcutAnchor() const {
+    return morph.withHeight(dimensions.axisCount() == 0 ? dimensionsButton().getHeight() : inspectorHeader)
+            .withTrimmedRight(30.f);
+}
+
+Rectangle<float> MorphControlLayout::diagram() const {
     if (dimensions.axisCount() == 0) {
         return {};
     }
-    const auto column = morphColumn();
-    const float size = diagramSize();
-    return { column.getCentreX() - size * 0.5f, column.getY(), size, size };
+    const int firstAxis = dimensions.active(Vertex::Time) ? 0 : 1;
+    return morph.withTop(dimensionsButton().getBottom()).withBottom(row(firstAxis).getY() - 10.f);
 }
 
-juce::Rectangle<float> MorphControlLayout::row(int axisIndex) const {
-    if (!dimensions.active(MorphDimensions::axes[(size_t) axisIndex])) {
+Rectangle<float> MorphControlLayout::row(int axis) const {
+    if (!isPositiveAndBelow(axis, 3) || !dimensions.active(MorphDimensions::axes[(size_t) axis])) {
         return {};
     }
-    auto column = morphColumn();
-    const float top = column.getY() + diagramSize() + 12.f;
-    return { column.getX(),
-            top + axisIndex * (PropertyControlMetrics::rowHeight + PropertyControlMetrics::rowGap),
-            column.getWidth(), (float) PropertyControlMetrics::rowHeight };
+    const auto rows = morph.reduced(rowInset);
+    return rows.withTop(rows.getBottom() - stride * (3 - axis)).withHeight(stride);
 }
 
-juce::Rectangle<float> MorphControlLayout::rail(int axisIndex) const {
-    auto bounds = row(axisIndex);
-    return bounds.isEmpty() ? bounds : bounds.withTrimmedLeft(kMorphLabelWidth).withTrimmedRight(kMorphControlsWidth);
-}
-
-juce::Rectangle<float> MorphControlLayout::axis(int axisIndex) const {
-    const auto bounds = row(axisIndex);
-    if (bounds.isEmpty() || dimensions.axisCount() <= 1) {
-        return {};
-    }
-    return { bounds.getRight() - 24.f - PropertyControlMetrics::morphKeyboardFocusSlotWidth,
-            bounds.getCentreY() - 10.f, 20.f, 20.f };
-}
-
-juce::Rectangle<float> MorphControlLayout::link(int axisIndex) const {
-    return MorphSpaceLayout(diagram(), dimensions).locks[(size_t) axisIndex];
-}
-
-juce::Rectangle<float> MorphControlLayout::keyboardFocus(int axisIndex) const {
-    const auto bounds = row(axisIndex);
+Rectangle<float> MorphControlLayout::rail(int axis) const {
+    const auto bounds = row(axis);
     if (bounds.isEmpty()) {
         return {};
     }
-    const juce::Rectangle<float> axisSlot(bounds.getRight() - 24.f
-            - PropertyControlMetrics::morphKeyboardFocusSlotWidth,
-            bounds.getCentreY() - 10.f, 20.f, 20.f);
-    return morphKeyboardFocusOutlineBounds(bounds, axisSlot);
+    return bounds.withSizeKeepingCentre(bounds.getWidth() - 72.f, 7.f);
+}
+
+Rectangle<float> MorphControlLayout::axisButton(int axis) const {
+    if (row(axis).isEmpty()) {
+        return {};
+    }
+    return row(axis).removeFromLeft(30.f).withSizeKeepingCentre(24.f, 22.f);
+}
+
+Rectangle<float> MorphControlLayout::link(int axis) const {
+    if (row(axis).isEmpty()) {
+        return {};
+    }
+    return row(axis).removeFromRight(32.f).withSizeKeepingCentre(32.f, jmin(stride, 32.f));
+}
+
+Rectangle<float> MorphControlLayout::vertexStep(int direction) const {
+    return inspector.withHeight(inspectorHeader).withTrimmedLeft(direction < 0 ? 102.f : 130.f)
+            .withWidth(28.f);
+}
+
+Rectangle<float> MorphControlLayout::vertexRow(int slot) const {
+    auto rows = inspector.reduced(12.f, 0.f).withTrimmedTop(inspectorHeader + 3.f);
+    const float step = (rows.getHeight() - 12.f) / propertyCount;
+    return rows.withY(rows.getY() + slot * step + (slot >= 3 ? 8.f : 0.f))
+            .withHeight(jmin(step, 30.f)).translated(0.f, jmax(0.f, (step - 30.f) * 0.5f));
+}
+
+Rectangle<float> MorphControlLayout::vertexRail(Rectangle<float> row) {
+    const auto guide = TrimeshSidePanelRenderer::vertexParameterGuideBounds(row);
+    const auto rail = row.withTrimmedLeft(52.f).withRight(guide.getX() - 60.f);
+    return rail.withSizeKeepingCentre(rail.getWidth(), 8.f);
 }
 
 }

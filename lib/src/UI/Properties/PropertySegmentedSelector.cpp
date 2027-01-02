@@ -116,9 +116,15 @@ private:
 };
 
 PropertySegmentedSelector::PropertySegmentedSelector(
-        std::vector<PropertySegmentOption> options) :
-        optionDefinitions(std::move(options)) {
+        std::vector<PropertySegmentOption> options,
+        std::optional<Font> font,
+        Style selectorStyle) :
+        optionDefinitions (std::move(options))
+    ,   style             (selectorStyle) {
     jassert(optionDefinitions.size() > 1);
+    if (font) {
+        setFonts(*font, *font);
+    }
     buttons.reserve(optionDefinitions.size());
     for (size_t index = 0; index < optionDefinitions.size(); ++index) {
         auto button = std::make_unique<OptionButton>(
@@ -175,6 +181,12 @@ Rectangle<float> PropertySegmentedSelector::optionBounds(int index) const {
 }
 
 void PropertySegmentedSelector::paint(Graphics& graphics) {
+    if (style == Style::Underlined) {
+        const auto active = optionBounds(selectedIndex()).reduced(6.f, 0.f);
+        graphics.setColour(Colour(0xff94b5d8));
+        graphics.fillRoundedRectangle(active.withTop(active.getBottom() - 2.f), 1.f);
+        return;
+    }
     if (isColourSpecified(trackColourId)) {
         const auto area = getLocalBounds().toFloat();
         graphics.setColour(findColour(trackColourId));

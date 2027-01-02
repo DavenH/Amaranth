@@ -1,10 +1,12 @@
 #include "Nodes/Trimesh/Editor/TrimeshExpandedEditorComponent.h"
 
+#include <UI/HeadingFont.h>
 #include <utility>
 
 #include "Graph/MeshDimensionality.h"
 #include "Graph/NodeParameterMap.h"
 #include "UI/Editors/MeshDimensionOptions.h"
+#include "UI/Editors/MeshEditorLayout.h"
 #include "Nodes/Trimesh/Model/TrimeshMorphValue.h"
 #include "UI/CanvasChromeMetrics.h"
 #include "UI/EditorChromeLayout.h"
@@ -14,10 +16,19 @@ namespace CycleV2 {
 
 namespace {
 
-const Colour kText      { 0xffe2e8ef };
-constexpr int kControlGap = 8;
-constexpr int kControlGroupGap = 14;
-constexpr int kControlHeight = 26;
+const Colour kText { 0xffe2e8ef };
+using SelectorStyle = PropertySegmentedSelector::Style;
+
+String layerTitle(const Node& node) {
+    const auto id = node.id;
+    for (const String prefix : { "time", "magnitude", "phase" }) {
+        if (id.startsWithIgnoreCase(prefix + "Layer") && id.getTrailingIntValue() > 0) {
+            return prefix.substring(0, 1).toUpperCase() + prefix.substring(1)
+                    + " " + String(id.getTrailingIntValue());
+        }
+    }
+    return node.subtitle.isNotEmpty() ? node.subtitle : id;
+}
 
 std::vector<PropertySegmentOption> signalTypeOptions() {
     return {
@@ -33,18 +44,19 @@ std::vector<PropertySegmentOption> signalTypeOptions() {
 std::vector<PropertySegmentOption> polarityOptions() {
     return {
             { "Unipolar", "unipolar", "trimeshEditor.polarity.unipolar",
-                    "Map magnitude values from zero to one" },
+                    "Start at zero at the bottom of the curve" },
             { "Bipolar", "bipolar", "trimeshEditor.polarity.bipolar",
-                    "Map magnitude values from minus one to one" }
+                    "Use the middle of the curve as the neutral point" }
     };
 }
 
 std::vector<PropertySegmentOption> magnitudeModeOptions() {
     return {
-            { "Spectrum", "spectrum", "trimeshEditor.magnitudeMode.spectrum",
-                    "Generate harmonic amplitudes scaled by the number of harmonics" },
+            { "Additive", "spectrum", "trimeshEditor.magnitudeMode.spectrum",
+                    "Generate harmonics to add to the spectrum. In bipolar mode the midpoint adds nothing." },
             { "Filter", "filter", "trimeshEditor.magnitudeMode.filter",
-                    "Generate gain factors for an existing spectrum" }
+                    "Attenuate existing harmonics. In bipolar mode the midpoint passes them unchanged "
+                    "and higher values boost them." }
     };
 }
 
@@ -62,11 +74,11 @@ std::vector<PropertySegmentOption> phaseModeOptions() {
 TrimeshExpandedEditorComponent::TrimeshExpandedEditorComponent(TrimeshWidget& targetWidget) :
         widget      (targetWidget)
     ,   controls    (targetWidget)
-    ,   dimensionSelector(meshDimensionOptions())
-    ,   signalTypeSelector(signalTypeOptions())
-    ,   polaritySelector(polarityOptions())
-    ,   magnitudeModeSelector(magnitudeModeOptions())
-    ,   phaseModeSelector(phaseModeOptions()) {
+    ,   dimensionSelector(meshDimensionOptions(), Amaranth::headingFont(13.5f))
+    ,   signalTypeSelector(signalTypeOptions(), Amaranth::headingFont(14.f))
+    ,   polaritySelector(polarityOptions(), Amaranth::headingFont(14.f), SelectorStyle::Underlined)
+    ,   magnitudeModeSelector(magnitudeModeOptions(), Amaranth::headingFont(14.f), SelectorStyle::Underlined)
+    ,   phaseModeSelector(phaseModeOptions(), Amaranth::headingFont(14.f), SelectorStyle::Underlined) {
     setOpaque(false);
     setName("TrimeshExpandedEditor");
     setInterceptsMouseClicks(true, true);
@@ -81,8 +93,6 @@ TrimeshExpandedEditorComponent::TrimeshExpandedEditorComponent(TrimeshWidget& ta
         return meshDimensionTooltip(NodeParameterMap(node).intValue("dimensionCount", 0), target.getIntValue());
     });
     addAndMakeVisible(dimensionSelector);
-    stylePropertyLabel(dimensionLabel, "Curve morphing");
-    addAndMakeVisible(dimensionLabel);
     enabled.setComponentID("trimeshEditor.enabled");
     enabled.onClick = [this] {
         if (delegate != nullptr) {
@@ -105,13 +115,6 @@ TrimeshExpandedEditorComponent::TrimeshExpandedEditorComponent(TrimeshWidget& ta
     bindChoice(polaritySelector, "polarity", "Polarity", "unipolar");
     bindChoice(magnitudeModeSelector, "magnitudeMode", "Magnitude Mode", "spectrum");
     bindChoice(phaseModeSelector, "phaseMode", "Phase Mode", "absolute");
-    stylePropertyLabel(signalTypeLabel, "Type");
-    stylePropertyLabel(polarityLabel, "Polarity");
-    stylePropertyLabel(modeLabel, "Mode");
-    for (auto* label : { &signalTypeLabel, &polarityLabel, &modeLabel }) {
-        label->setJustificationType(Justification::centredRight);
-        addAndMakeVisible(label);
-    }
     widget.setExpandedPanelHostDelegate(this);
 }
 
@@ -158,9 +161,12 @@ void TrimeshExpandedEditorComponent::setDisplayDomain(PortDomain domain) {
 }
 
 void TrimeshExpandedEditorComponent::setRenderProfile(TrimeshRenderProfile profile) {
+    const bool parameterChanged = renderProfile.getSliceStyle().isSpectral() != profile.getSliceStyle().isSpectral();
     renderProfile = profile;
     widget.setRenderProfile(profile);
-    controls.refreshHitRegions();
+    if (parameterChanged) {
+        controls.refreshHitRegions();
+    }
     updateSignalControls();
     repaint();
 }
@@ -210,7 +216,7 @@ void TrimeshExpandedEditorComponent::paint(Graphics& g) {
     g.fillRoundedRectangle(panel, CanvasChromeMetrics::panelCornerRadius);
     g.restoreState();
 
-    const auto headerLayout = embeddedEditorHeaderLayout(panel, true);
+    const auto headerLayout = MeshEditorLayout::headerLayout(panel);
     const Rectangle<float> header = headerLayout.header;
     g.setColour(Colour(0xff202833));
     g.fillRoundedRectangle(header, CanvasChromeMetrics::panelCornerRadius);
@@ -218,13 +224,18 @@ void TrimeshExpandedEditorComponent::paint(Graphics& g) {
             header.getHeight() - CanvasChromeMetrics::panelCornerRadius));
 
     g.setColour(kText);
-    g.setFont(FontOptions(CanvasChromeMetrics::sectionTitleFontSize));
-    Rectangle<float> titleBounds = headerLayout.title;
-    titleBounds.setRight((float) dimensionSelector.getX() - kControlGap);
-    if (dimensionLabel.isVisible()) {
-        titleBounds.setRight((float) dimensionLabel.getX() - kControlGap);
+    auto title = headerLayout.title.withRight((float) signalTypeSelector.getX() - 8.f);
+    if (title.getWidth() >= 185.f) {
+        g.setFont(Amaranth::headingFont(17.f));
+        g.drawText("Trimesh", title.removeFromLeft(66.f), Justification::centredLeft);
+        const auto centre = title.removeFromLeft(18.f).getCentre();
+        g.setColour(Colour(0xff9eafc2));
+        g.drawLine(centre.x - 3, centre.y - 5, centre.x + 2, centre.y, 1.4f);
+        g.drawLine(centre.x + 2, centre.y, centre.x - 3, centre.y + 5, 1.4f);
     }
-    g.drawText(labelForNodeKind(node.kind), titleBounds, Justification::centredLeft);
+    g.setColour(Colour(0xffd0ddeb));
+    g.setFont(Amaranth::headingFont(15.5f));
+    g.drawText(layerTitle(node), title, Justification::centredLeft);
 
     Rectangle<float> closeButton = closeButtonBounds();
     g.setColour(Colour(0xff0e1318));
@@ -238,6 +249,12 @@ void TrimeshExpandedEditorComponent::paint(Graphics& g) {
                closeButton.getX() + 7.f, closeButton.getBottom() - 7.f, 1.4f);
 
     widget.setRenderProfile(renderProfile);
+    if (polaritySelector.isVisible()) {
+        const int divider = (magnitudeModeSelector.getRight() + polaritySelector.getX()) / 2;
+        g.setColour(Colour(0xff435061));
+        g.drawVerticalLine(divider, 15.f, 31.f);
+    }
+
     widget.paintExpanded(g, node, content);
 
     panel = getLocalBounds().toFloat();
@@ -249,8 +266,7 @@ void TrimeshExpandedEditorComponent::paint(Graphics& g) {
 }
 
 void TrimeshExpandedEditorComponent::resized() {
-    enabled.setBounds(embeddedEditorHeaderLayout(
-            getLocalBounds().toFloat(), true).enabled.toNearestInt());
+    enabled.setBounds(MeshEditorLayout::headerLayout(getLocalBounds().toFloat()).enabled.toNearestInt());
     updateSignalControls();
     updatePanelHosts();
     updateControlsHost();
@@ -523,13 +539,11 @@ void TrimeshExpandedEditorComponent::setTrimeshPanelCursor(
 }
 
 Rectangle<float> TrimeshExpandedEditorComponent::closeButtonBounds() const {
-    return embeddedEditorHeaderLayout(getLocalBounds().toFloat(), true).close;
+    return MeshEditorLayout::headerLayout(getLocalBounds().toFloat()).close;
 }
 
 Rectangle<float> TrimeshExpandedEditorComponent::contentBounds() const {
-    Rectangle<float> panel = getLocalBounds().toFloat();
-    panel.removeFromTop(CanvasChromeMetrics::embeddedEditorHeaderHeight);
-    return panel.reduced(10.f, 8.f);
+    return TrimeshLayout::contentBounds(getLocalBounds().toFloat());
 }
 
 String TrimeshExpandedEditorComponent::vertexGuideParameterField(const String& parameterId) const {
@@ -585,30 +599,21 @@ void TrimeshExpandedEditorComponent::updatePanelHosts() {
         return;
     }
 
-    const Rectangle<int> panel3DBounds = TrimeshWidget::expandedGridPanelContentBounds(content, NodeParameterMap(node).intValue("dimensionCount", 0)).toNearestInt();
-    const Rectangle<int> panel2DBounds = TrimeshWidget::expandedWavePanelContentBounds(content, NodeParameterMap(node).intValue("dimensionCount", 0)).toNearestInt();
-
+    const TrimeshLayout layout(content, NodeParameterMap(node).intValue("dimensionCount", 0));
     if (panel3D != nullptr) {
-    if (panel3D->getParentComponent() != this) {
-        addAndMakeVisible(panel3D);
-    }
-
-    if (panel3D->getBounds() != panel3DBounds) {
-        panel3D->setBounds(panel3DBounds);
-    }
-
-    panel3D->setVisible(NodeParameterMap(node).intValue("dimensionCount", 0) > 0);
-    panel3D->toFront(false);
-
+        if (panel3D->getParentComponent() != this) {
+            addAndMakeVisible(panel3D);
+        }
+        panel3D->setBounds(layout.surface.toNearestInt());
+        panel3D->setVisible(!layout.surface.isEmpty());
+        panel3D->toFront(false);
     }
 
     if (panel2D->getParentComponent() != this) {
         addAndMakeVisible(panel2D);
     }
 
-    if (panel2D->getBounds() != panel2DBounds) {
-        panel2D->setBounds(panel2DBounds);
-    }
+    panel2D->setBounds(layout.curve.toNearestInt());
 
     panel2D->setVisible(true);
     panel2D->toFront(false);
@@ -629,56 +634,34 @@ void TrimeshExpandedEditorComponent::updateControlsHost() {
 }
 
 void TrimeshExpandedEditorComponent::updateSignalControls() {
-    const auto header = embeddedEditorHeaderLayout(getLocalBounds().toFloat(), true);
+    const TrimeshLayout layout(contentBounds(), NodeParameterMap(node).intValue("dimensionCount", 0));
+    dimensionSelector.setBounds(layout.dimensionsButton().toNearestInt());
     const bool magnitude = signalTypeSelector.selectedValue() == "spectralMagnitude";
     const bool phase = signalTypeSelector.selectedValue() == "spectralPhase";
-    const int right = roundToInt(header.enabled.getX() - CanvasChromeMetrics::embeddedEditorActionGap);
-    const int left = roundToInt(header.title.getX());
-    const int y = roundToInt(header.header.getCentreY()) - kControlHeight / 2;
-    const int available = right - left;
-    constexpr int title = 116;
-    constexpr int dimensionWidth = 188;
-    constexpr int typeWidth = 198;
-    constexpr int polarityWidth = 142;
-    constexpr int modeWidth = 150;
-    constexpr int dimensionLabelWidth = 92;
-    constexpr int labelWidth = 56;
-    const bool showMode = magnitude || phase;
-    const int groups = 1 + (int) showMode + (int) magnitude;
-    const int selectorWidth = dimensionWidth + typeWidth
-            + (showMode ? modeWidth : 0) + (magnitude ? polarityWidth : 0);
-    const int gaps = kControlGroupGap * groups;
-    const int labels = dimensionLabelWidth + groups * (labelWidth + kControlGap);
-    const bool showLabels = available >= title + selectorWidth + gaps + labels;
-    const int titleWidth = jlimit(0, title, available - selectorWidth - gaps);
-    const float scale = jlimit(0.f, 1.f, (float) (available - gaps) / selectorWidth);
-
-    dimensionLabel.setVisible(showLabels);
-    dimensionLabel.setBounds(left + titleWidth, y, dimensionLabelWidth, kControlHeight);
-    dimensionSelector.setBounds(left + titleWidth + (showLabels ? dimensionLabelWidth : 0), y,
-            roundToInt(dimensionWidth * scale), kControlHeight);
-    int cursor = right;
-    const auto place = [&](Label& label, PropertySegmentedSelector& selector, int width) {
-        cursor -= roundToInt(width * scale);
-        selector.setBounds(cursor, y, roundToInt(width * scale), kControlHeight);
-        if (showLabels) {
-            cursor -= labelWidth + kControlGap;
-            label.setBounds(cursor, y, labelWidth, kControlHeight);
-        }
-        cursor -= kControlGroupGap;
-    };
-    signalTypeLabel.setVisible(showLabels);
-    modeLabel.setVisible(showLabels && showMode);
-    polarityLabel.setVisible(showLabels && magnitude);
     polaritySelector.setVisible(magnitude);
     magnitudeModeSelector.setVisible(magnitude);
     phaseModeSelector.setVisible(phase);
-    place(signalTypeLabel, signalTypeSelector, typeWidth);
+
+    const bool compact = getWidth() < 950;
+    const int gap = compact ? 16 : 22;
+    constexpr int typeWidth = 189;
+    constexpr int modeWidth = 130;
+    constexpr int polarityWidth = 118;
+    const int total = typeWidth + modeWidth + polarityWidth + 2 * gap;
+    const int available = jmax(1, roundToInt(layout.output.getX()) - 12);
+    const int start = jlimit(0, compact ? 110 : 222, available - total);
+    const float scale = jmin(1.f, (float) available / total);
+    int cursor = start;
+    const auto place = [&](PropertySegmentedSelector& selector, int width) {
+        selector.setBounds(cursor, 11, roundToInt(width * scale), 24);
+        cursor = selector.getRight() + roundToInt(gap * scale);
+    };
+    place(signalTypeSelector, typeWidth);
+    if (magnitude || phase) {
+        place(magnitude ? magnitudeModeSelector : phaseModeSelector, modeWidth);
+    }
     if (magnitude) {
-        place(polarityLabel, polaritySelector, polarityWidth);
-        place(modeLabel, magnitudeModeSelector, modeWidth);
-    } else if (phase) {
-        place(modeLabel, phaseModeSelector, modeWidth);
+        place(polaritySelector, polarityWidth);
     }
 }
 

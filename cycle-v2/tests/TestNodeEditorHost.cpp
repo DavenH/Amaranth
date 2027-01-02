@@ -3331,8 +3331,8 @@ TEST_CASE("Envelope purpose selector publishes bipolar pitch presentation",
     REQUIRE(enabled != nullptr);
     REQUIRE(enabled->getToggleState());
     REQUIRE(enabled->getTooltip() == "Enable or disable this Envelope layer");
-    REQUIRE(enabled->getBounds().toFloat() == embeddedEditorHeaderLayout(
-            editor->getLocalBounds().toFloat(), true).enabled);
+    REQUIRE(enabled->getBounds().toFloat() == MeshEditorLayout::headerLayout(
+            editor->getLocalBounds().toFloat()).enabled);
     REQUIRE(axisScaleSelector->getNumChildComponents() == 2);
     REQUIRE_FALSE(axisScaleSelector->isEnabled());
     REQUIRE_FALSE(axisScaleSelector->isVisible());
@@ -3358,10 +3358,10 @@ TEST_CASE("Envelope purpose selector publishes bipolar pitch presentation",
     for (const auto& option : *modeOptions.getArray()) {
         const auto optionBounds = rectangleProperty(option, "bounds");
         const auto labelBounds = rectangleProperty(option, "labelBounds");
-        REQUIRE(optionBounds.getWidth() == Catch::Approx(70.f));
-        REQUIRE(optionBounds.getHeight() == Catch::Approx(30.f));
-        REQUIRE(labelBounds.getWidth() == Catch::Approx(62.f));
-        REQUIRE(labelBounds.getHeight() == Catch::Approx(26.f));
+        REQUIRE(optionBounds.getWidth() == Catch::Approx(62.f));
+        REQUIRE(optionBounds.getHeight() == Catch::Approx(24.f));
+        REQUIRE(labelBounds.getWidth() == Catch::Approx(54.f));
+        REQUIRE(labelBounds.getHeight() == Catch::Approx(20.f));
         REQUIRE(labelBounds.getX() - optionBounds.getX() == Catch::Approx(4.f));
         REQUIRE(labelBounds.getY() - optionBounds.getY() == Catch::Approx(2.f));
     }
@@ -3416,14 +3416,16 @@ TEST_CASE("Envelope purpose selector publishes bipolar pitch presentation",
     const auto morphLabelBounds = rectangleProperty(state, "morphGroupLabelBounds");
     const auto axisGroupLabelBounds = rectangleProperty(state, "axisGroupLabelBounds");
     REQUIRE(axisGroupLabelBounds.getWidth() == Catch::Approx(24.f));
-    REQUIRE(axisGroupLabelBounds.getY() == Catch::Approx(morphLabelBounds.getY()));
-    REQUIRE_FALSE(state.hasProperty("linkGroupLabelBounds"));
+    const auto linkLabel = rectangleProperty(state, "linkGroupLabelBounds");
+    REQUIRE(axisGroupLabelBounds.getY() == Catch::Approx(linkLabel.getY()));
+    REQUIRE(axisGroupLabelBounds.getRight() < linkLabel.getX());
+    REQUIRE(morphLabelBounds.getY() < axisGroupLabelBounds.getY());
     const auto vertexParameterBounds = rectangleProperty(state, "vertexParameterBounds");
     REQUIRE(vertexParameterBounds.getHeight() >= 210.f);
     const auto planeLabelBounds = rectangleProperty(
             state, "morphPlaneGroupLabelBounds");
     const auto planeBounds = rectangleProperty(state, "morphPlaneBounds");
-    REQUIRE(planeBounds.contains(planeLabelBounds));
+    REQUIRE(planeBounds.getY() > planeLabelBounds.getBottom());
     const auto firstRail = rectangleProperty(parameterRails.getArray()->getReference(0), "bounds");
     const auto secondRail = rectangleProperty(parameterRails.getArray()->getReference(1), "bounds");
     const auto thirdRail = rectangleProperty(parameterRails.getArray()->getReference(2), "bounds");
@@ -4821,7 +4823,7 @@ TEST_CASE("Time Trimesh gain is visible and edits as one undo transaction",
     REQUIRE(parameterValueForNode(*document.graph().findNode("mesh"), "gain") == "0.5");
 }
 
-TEST_CASE("Trimesh signal type and polarity use shared segmented selectors",
+TEST_CASE("Trimesh signal type and magnitude choices preserve the authored mode and polarity",
         "[cycle-v2][editor][trimesh][signal-type]") {
     ScopedJuceInitialiser_GUI juce;
     CurveTableScope curveTables;
@@ -4876,12 +4878,26 @@ TEST_CASE("Trimesh signal type and polarity use shared segmented selectors",
     REQUIRE(mode != nullptr);
     REQUIRE(mode->isVisible());
     REQUIRE(mode->selectedValue() == "spectrum");
+    auto* additive = dynamic_cast<TextButton*>(mode->findChildWithID("trimeshEditor.magnitudeMode.spectrum"));
+    auto* filter = dynamic_cast<TextButton*>(mode->findChildWithID("trimeshEditor.magnitudeMode.filter"));
+    REQUIRE(additive != nullptr);
+    REQUIRE(filter != nullptr);
+    REQUIRE(additive->getButtonText() == "Additive");
+    REQUIRE(filter->getButtonText() == "Filter");
+    filter->onClick();
+    REQUIRE(parameterValueForNode(*document.graph().findNode("mesh"), "magnitudeMode") == "filter");
+    REQUIRE(polaritySelector->selectedValue() == "unipolar");
+    additive->onClick();
+    REQUIRE(parameterValueForNode(*document.graph().findNode("mesh"), "magnitudeMode") == "spectrum");
+    REQUIRE(document.undo());
+    REQUIRE(parameterValueForNode(*document.graph().findNode("mesh"), "magnitudeMode") == "filter");
+    REQUIRE(document.undo());
     REQUIRE(mode->getRight() < polaritySelector->getX());
     auto* dimensions = host.component()->findChildWithID("trimeshEditor.dimensions");
     REQUIRE(dimensions != nullptr);
-    REQUIRE(mode->getX() > dimensions->getRight());
+    REQUIRE(dimensions->getY() > mode->getBottom());
     const Rectangle<int> magnitudeTypeBounds = typeSelector->getBounds();
-    REQUIRE(polaritySelector->getRight() < magnitudeTypeBounds.getX());
+    REQUIRE(magnitudeTypeBounds.getRight() < mode->getX());
 
     time->onClick();
     REQUIRE_FALSE(mode->isVisible());
@@ -5463,7 +5479,8 @@ TEST_CASE("Trimesh keeps inactive properties disabled and its Component selector
                 amplitude->mouseExit(curvePanelMouseEvent(*amplitude, {}, {}, {}, false));
                 REQUIRE(widget.propertyFeedbackId().isEmpty());
                 if (count < 3) {
-                    REQUIRE(componentGuide->getBounds() == previousComponentBounds);
+                    const int offset = count == 0 ? (int) TrimeshLayout::inspectorHeader : 0;
+                    REQUIRE(componentGuide->getBounds() == previousComponentBounds.translated(0, offset));
                 }
                 previousComponentBounds = componentGuide->getBounds();
             }
@@ -5564,6 +5581,7 @@ TEST_CASE("Envelope uses the Trimesh composition and a full width editable curve
         GraphCommandDispatcher dispatcher(document);
         CurveEditorWidget widget(NodeKind::Envelope);
         auto editor = createCurveNodeEditor(NodeKind::Envelope, widget);
+        editor->setVisible(true);
         const auto* factory = NodeEditorFactoryRegistry::instance().find(NodeKind::Envelope);
         for (const int count : { 3, 2, 1, 0 }) {
             REQUIRE(dispatcher.setMeshDimensions("env", count).succeeded());
@@ -5572,8 +5590,7 @@ TEST_CASE("Envelope uses the Trimesh composition and a full width editable curve
             editor->setBounds(bounds.toNearestInt());
             editor->setNode(node);
             const var state = editor->automationState();
-            const auto content = editor->getLocalBounds().toFloat()
-                    .withTrimmedTop(CanvasChromeMetrics::embeddedEditorHeaderHeight).reduced(12.f, 10.f);
+            const auto content = MeshEditorLayout::contentBounds(editor->getLocalBounds().toFloat());
             const MeshEditorLayout layout(content, count);
             const auto curveBounds = rectangleProperty(state, "panelBounds");
             REQUIRE(rectangleProperty(state, "panelFrameBounds") == layout.curve());
@@ -5581,6 +5598,16 @@ TEST_CASE("Envelope uses the Trimesh composition and a full width editable curve
             REQUIRE(rectangleProperty(state, "controlBounds")
                     == layout.controls());
             REQUIRE(rectangleProperty(state, "morphSurfaceBounds") == layout.surface());
+            const MorphControlLayout controls(layout.controls(), count);
+            for (int axis = 0; axis < 3; ++axis) {
+                const auto rail = controls.rail(axis);
+                if (!rail.isEmpty()) {
+                    const auto* target = editor->getComponentAt(rail.getCentre().roundToInt());
+                    REQUIRE(target != nullptr);
+                    const String id = axis == 0 ? "yellow" : axis == 1 ? "red" : "blue";
+                    REQUIRE(target->getComponentID() == "envelopeEditor.morph." + id);
+                }
+            }
             const auto loop = rectangleProperty(state, "loopBounds");
             const auto sustain = rectangleProperty(state, "sustainBounds");
             REQUIRE(curveBounds.contains(loop));
@@ -5667,7 +5694,11 @@ TEST_CASE("Envelope surface coalesces gesture updates and restores authored scal
     const auto zoom = committed.getProperty("zoomControls", {});
     REQUIRE((bool) zoom.getProperty("horizontal", {}).getProperty("visible", false));
     REQUIRE((bool) zoom.getProperty("vertical", {}).getProperty("visible", false));
-    REQUIRE(rectangleProperty(zoom, "viewport") == Rectangle<float>(0.f, 0.f, 388.f, 292.f));
+    const auto ruler = EnvelopeMorphSurfacePreview::rulerBounds(component->getLocalBounds().toFloat());
+    REQUIRE(ruler.getWidth() == Catch::Approx(20.f));
+    REQUIRE(rectangleProperty(zoom, "viewport") == Rectangle<float>(0.f, 0.f, 368.f, 292.f));
+    REQUIRE(surface.valueAtY(ruler.getCentreY()) == Catch::Approx(0.5f).margin(0.01f));
+    REQUIRE(surface.valueAtY(ruler.getY()) > surface.valueAtY(ruler.getBottom()));
     mesh->destroy();
 }
 
@@ -5840,7 +5871,7 @@ TEST_CASE("Envelope cached surfaces retain their prepared mesh until topology ca
     }));
 }
 
-TEST_CASE("Trimesh primary morph colour bars follow the view axis along the surface bottom",
+TEST_CASE("Trimesh primary morph colour bars follow the view axis along the surface top",
         "[cycle-v2][editor][trimesh][morph-surface][regression]") {
     ScopedJuceInitialiser_GUI juce;
     CurveTableScope curves;
@@ -5861,7 +5892,7 @@ TEST_CASE("Trimesh primary morph colour bars follow the view axis along the surf
         REQUIRE(panel.primaryAxisColour()
                 == colourForMorphDimension(static_cast<MorphDimension>(index)));
         REQUIRE(bar.getX() == Catch::Approx(1.f));
-        REQUIRE(bar.getBottom() == Catch::Approx(bounds.getHeight() - 1.f));
+        REQUIRE(bar.getY() == Catch::Approx(1.f));
         REQUIRE(bar.getWidth() == Catch::Approx(bounds.getWidth() - 2.f));
         REQUIRE(bar.getHeight() == Catch::Approx(3.f));
     }
@@ -6283,7 +6314,7 @@ TEST_CASE("Reduced Trimesh diagrams route pointer gestures to live local morph c
         REQUIRE(host.bind(document.graph().findNode("mesh"), owner.getLocalBounds(), document.revision()));
         auto* editor = dynamic_cast<TrimeshExpandedEditorComponent*>(host.component());
         REQUIRE(editor != nullptr);
-        const auto content = editor->getLocalBounds().toFloat().withTrimmedTop(34.f).reduced(10.f, 8.f);
+        const auto content = TrimeshLayout::contentBounds(editor->getLocalBounds().toFloat());
         const auto regions = TrimeshWidget::expandedControlHitRegions(content, true, "gain", count);
         const auto diagram = std::find_if(regions.begin(), regions.end(), [](const auto& region) {
             return region.kind == TrimeshExpandedHitRegionKind::MorphSpace;
@@ -6373,18 +6404,20 @@ TEST_CASE("Reduced Trimesh diagrams route pointer gestures to live local morph c
     }
 }
 
-TEST_CASE("Hosted Trimesh morph rails follow pointer updates without publishing movement",
+TEST_CASE("Hosted Trimesh playhead and morph rails follow pointer updates without publishing movement",
         "[cycle-v2][editor][trimesh][morph-rail][regression][complexity]") {
     ScopedJuceInitialiser_GUI juce;
     CurveTableScope curves;
     const char* ids[] { "yellow", "red", "blue" };
     for (const bool unrelatedState : { false, true }) {
         for (int primary = 0; primary < 3; ++primary) {
-            for (int axis = 0; axis < 3; ++axis) {
+            for (int inputIndex = 0; inputIndex <= 3; ++inputIndex) {
+                const bool playhead = inputIndex == 3;
+                const int axis = playhead ? primary : inputIndex;
                 if (primary != 0 && axis != primary) {
                     continue;
                 }
-                CAPTURE(unrelatedState, primary, axis);
+                CAPTURE(unrelatedState, primary, axis, playhead);
                 Component owner;
                 owner.setSize(1100, 800);
                 owner.addToDesktop(ComponentPeer::windowIsTemporary);
@@ -6431,18 +6464,14 @@ TEST_CASE("Hosted Trimesh morph rails follow pointer updates without publishing 
                 auto* editor = dynamic_cast<TrimeshExpandedEditorComponent*>(host.component());
                 REQUIRE(editor != nullptr);
                 auto& widget = *previews.findTrimeshWidget("mesh");
-                const auto content = editor->getLocalBounds().toFloat().withTrimmedTop(34.f).reduced(10.f, 8.f);
-                const auto regions = TrimeshWidget::expandedControlHitRegions(content, true, "gain", 3);
-                const auto region = std::find_if(regions.begin(), regions.end(), [&](const auto& value) {
-                    return value.kind == TrimeshExpandedHitRegionKind::MorphControl
-                            && value.parameterId == ids[axis];
-                });
-                REQUIRE(region != regions.end());
-                const auto rail = region->bounds.reduced(8.f, 12.f);
+                const auto content = TrimeshLayout::contentBounds(editor->getLocalBounds().toFloat());
+                const TrimeshLayout layout(content, 3);
+                const auto rail = playhead ? layout.ruler : layout.rail(axis);
                 const auto source = rail.getCentre();
                 auto* input = editor->getComponentAt(source.roundToInt());
                 REQUIRE(input != nullptr);
-                REQUIRE(input->getComponentID() == "trimesh.morph." + String(ids[axis]));
+                const String expectedId = playhead ? String("trimesh.primary") : "trimesh.morph." + String(ids[axis]);
+                REQUIRE(input->getComponentID() == expectedId);
                 const auto inputSource = input->getLocalPoint(editor, source);
                 Image image(Image::RGB, editor->getWidth(), editor->getHeight(), true);
                 Graphics graphics(image);
@@ -6587,7 +6616,7 @@ TEST_CASE("Trimesh rail close and document reset preserve the correct local morp
         document.setListener([&](uint64_t, const GraphChangeSet&) { ++publications; });
         auto* editor = dynamic_cast<TrimeshExpandedEditorComponent*>(host.component());
         REQUIRE(editor != nullptr);
-        const auto content = editor->getLocalBounds().toFloat().withTrimmedTop(34.f).reduced(10.f, 8.f);
+        const auto content = TrimeshLayout::contentBounds(editor->getLocalBounds().toFloat());
         const auto regions = TrimeshWidget::expandedControlHitRegions(content, true, "gain", 3);
         const int axis = action == "close-secondary" ? 1 : 0;
         const auto region = std::find_if(regions.begin(), regions.end(), [&](const auto& value) {
@@ -6595,7 +6624,7 @@ TEST_CASE("Trimesh rail close and document reset preserve the correct local morp
                     && value.parameterId == ids[axis];
         });
         REQUIRE(region != regions.end());
-        const auto rail = region->bounds.reduced(8.f, 12.f);
+        const auto rail = TrimeshLayout(content, 3).rail(axis);
         const auto source = rail.getCentre();
         auto* input = editor->getComponentAt(source.roundToInt());
         REQUIRE(input != nullptr);
@@ -6684,7 +6713,7 @@ TEST_CASE("Both mesh editors publish one undoable gesture for each visible cube 
             if (kind == NodeKind::Envelope) {
                 diagram = rectangleProperty(dynamic_cast<EnvelopeEditorComponent*>(editor)->automationState(), "morphPlaneBounds");
             } else {
-                const auto content = editor->getLocalBounds().toFloat().withTrimmedTop(34.f).reduced(10.f, 8.f);
+                const auto content = TrimeshLayout::contentBounds(editor->getLocalBounds().toFloat());
                 diagram = mesh.morphDiagramBounds(content);
             }
             const MorphSpaceLayout space(diagram, MorphDimensions(3));
