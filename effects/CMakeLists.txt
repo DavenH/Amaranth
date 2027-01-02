@@ -60,9 +60,7 @@ add_effect(RingModulator AmRm Modulation MixedInsert.cpp DISPLAY_NAME "Ring Modu
 add_effect(Bitcrusher AmBc Distortion MixedInsert.cpp)
 add_effect(Chorus AmCh Modulation)
 add_effect(Delay AmDl Delay ${core}/Audio/CycleDsp/CycleDelay.cpp)
-set(view_icons "${CMAKE_CURRENT_SOURCE_DIR}/../cycle-v2/resources/ui-icons")
-juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAssets.h SOURCES Ping.wav icons/ping.svg
-    ${view_icons}/referenceCyclogram.svg ${view_icons}/referenceSpectrogram.svg)
+juce_add_binary_data(ReverbAssets NAMESPACE ReverbAssets HEADER_NAME ReverbAssets.h SOURCES Ping.wav)
 set(curve_sources
     ${core}/Inter/CurveReshapeStrategy.cpp
     ${core}/Curve/Curve.cpp ${core}/Curve/HarmonicCurveTable.cpp
@@ -74,7 +72,8 @@ add_effect(Distortion AmDs Distortion DistortionModel.cpp DistortionEditor.cpp I
     ${core}/Binary/Images.cpp TailEnvelope.cpp ${core}/Midi/ControlBend.cpp
     ${curve_sources} ${core}/Audio/WaveshaperTransfer.cpp ${core}/Audio/CycleDsp/IrModel.cpp
     ${core}/Algo/AutoModeller.cpp ${core}/Algo/FirDecimator.cpp ${core}/Algo/Oversampler.cpp ${core}/Algo/FFT.cpp ${core}/Algo/Resampling.cpp)
-add_effect(Reverb AmRv Reverb TailState.cpp TailEditor.cpp TailEnvelope.cpp TailMesh.cpp TailMeshEditor.cpp
+add_effect(Reverb AmRv Reverb TailState.cpp TailSession.cpp TailGainEditor.cpp TailEditor.cpp
+    TailEnvelope.cpp TailMesh.cpp TailRails.cpp TailMeshEditor.cpp
     ${curve_sources}
     ${core}/UI/SignalPreview.cpp
     ${core}/Audio/CycleDsp/ReverbKernel.cpp ${core}/Algo/FFT.cpp ${core}/Algo/ConvReverb.cpp

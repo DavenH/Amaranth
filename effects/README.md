@@ -30,9 +30,8 @@ restore the marked default.
 - **Distortion** pairs an 8× oversampled waveshaper with an editable short
   impulse. Choose which stage runs first beside A/B.
 - **Reverb** synthesizes a stereo noise impulse from a repeatable seed.
-  Density and Spectrogram show the same generated impulse. Length, Room size,
-  Damping and Low cut shape the noise. The curve sets gain before convolution
-  normalization. The response rebuilds asynchronously.
+  Shape each channel’s envelope and spectral EQ over time. The impulse
+  rebuilds in the background and crossfades into playback.
 - **Maximizer** applies Drive before three linked stereo compressors. Attack
   and release are shared. Each band has threshold, ratio and makeup. A linked
   sample-peak limiter adds 2 ms of reported lookahead. Inter-sample peaks
@@ -197,47 +196,48 @@ coordinates are automatable in the host.
 
 ## Editing the reverb tail
 
-Under **Space**, Length sets the duration and Room size controls how soon
-the reflections build up. Variation chooses a repeatable reflection
-pattern, listed as Noise seed in the host. **Tone** groups Damping and
-Low cut. The **Envelope** knobs follow the three anchors on the Gain graph.
+Try **Falling cutoff** and click **Test ping**. The ping runs through the
+current Wet mix and downstream inserts, even with Strata’s transport stopped.
+Set Wet mix to 100% to hear the response alone. Length, Variation (listed as
+Noise seed in the host), Low cut and Wet mix always affect both sides.
 
-Click **Play ping** for a single short test sound through the current Wet mix
-and the inserts downstream. In Strata the transport can stay stopped.
-The sample is embedded in Reverb and is independent of the track's clips.
-Set Wet mix under **Output** to 100% to hear the wet response alone.
+![Reverb time rails and spectral EQ](images/reverb-mesh.png)
 
-Drag the orange points to set Early, Body and Tail. Body starts one quarter
-of the way through the impulse and can also move in time. Click empty space
-to add points. Drag a segment or white grip to bend it, and scroll over the
-grip to adjust sharpness. Right-click to remove an added point, reset an
-anchor level or straighten a segment.
+### Spectral EQ
 
-Log mode interpolates in dB. A straight line from 0 to −40 dB reaches
-−20 dB (10% amplitude) halfway through. Linear mode interpolates amplitude,
-reaching 50.5% on the same segment. The lowest level is −48 dB. Natural mode
-keeps the original built-in decay and applies linear amplitude trim.
-Presets from before the curve editor open in Natural mode. New instances
-start in Log mode.
+- Each upper rail follows one EQ vertex over the length of the impulse.
+  Drag an endpoint vertically to sweep. **Pair next** moves the next higher
+  frequency with the selected vertex, keeping their spacing in octaves.
+  Click the highlighted pair to separate them.
+- Drag a hollow grip to bend the sweep. Scroll on a grip to sharpen the
+  bend or right-click it to straighten the segment.
+- Scrub empty space to see the EQ at that time. Double-click a rail or use
+  **Add time point** to insert a point. Drag it horizontally to retime it.
+  Each rail supports up to 32 time points.
+- Drag a lower vertex to set frequency and gain. Drag the line near a vertex,
+  Option-drag the vertex or scroll over it to change sharpness. Click an
+  inspector value for precise entry. Click empty space to add a vertex.
+  Right-click an interior vertex to remove its rail.
+- **EQ map** shows the boost or cut. **Spectrum** shows the resulting impulse.
 
-Use **Mesh** to shape the spectrum as the impulse decays. The upper strip
-shows the same response as the Gain view. Use the two icons to switch
-between waveform density and the spectrogram.
+### Envelope and stereo
 
-![Reverb mesh and spectrogram in Strata](images/reverb-mesh.png)
+Drag the foot of the attack to set pre-delay. Drag the first peak horizontally
+for attack time and vertically for Early gain. Choose **Attack** to zoom in.
+Move Body in time or gain, adjust Tail, or click to add more decay points.
+Bend a segment with its grip. Right-click added points to remove them.
+Log interpolates in dB and Linear interpolates in amplitude. Both the
+envelope and EQ stay active when switching views.
 
-- Select a time marker or click between markers to add a slice. Drag an
-  interior marker to move it. Right-click it to delete it.
-- Drag a lower point horizontally for frequency and vertically for gain
-  (±18 dB). The two outer frequencies stay at 31.25 Hz and 16 kHz.
-- Drag the curve near a point to change its sharpness. You can also
-  Option-drag the point, use the scroll wheel or use the Sharpness knob.
-- Click empty space to add a frequency point. Right-click an interior
-  point to delete it or an endpoint to reset its gain and sharpness.
-  Adding or deleting a point changes the mesh topology across all slices.
-- Cycle morphs frequency, gain and sharpness between up to 16 time slices.
-  Both Gain and Mesh stay active when switching views. A flat 0 dB mesh
-  bypasses the filter.
+Start **Linked** or try **Stereo bloom**. Choose **L** or **R** to edit
+one side. Dashed curves show the other side. If the sides differ, choose
+which envelope and EQ to use when linking them again. The undo and redo
+arrows cover graph and link edits. Right-channel automation applies while
+split. Linked mode uses the main envelope parameters for both channels.
+
+Older saved Room and Damping values translate to approximate envelope timing
+and spectral attenuation. Existing automation lanes for those two retired
+parameters need reassignment.
 
 ## Install for your macOS account
 

@@ -797,3 +797,8 @@ different scratch inheritance and output help. TestNodeCanvasHitRouter
 expects an envelope layout action instead of output rotation.
 TestNodeCanvasArchitecture expects different Trimesh editor centring and
 a 116 px modulation editor where the registry returns 166 px.
+
+### Reverb toolbar character encoding (resolved)
+
+The first native rail editor snapshot displayed corrupt arrows and raised
+juce_String.cpp:327 on editor creation. Button symbols now use explicit UTF-8.

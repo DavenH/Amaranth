@@ -10,8 +10,8 @@ Use three phase-compensated Linkwitz-Riley bands followed by linked sample
 peak limiting. Keep product parameters and plots outside graph and host code.
 
 Use Cycle 2 property controls and Burnt Alum for response data. Use 680 px
-for the standard editor, 800 px for Chorus, 820 px for Delay and 1020 px
-for Reverb and Distortion.
+for the standard editor, 800 px for Chorus, 820 px for Delay, 1020 px
+for Distortion and 1152 px for Reverb.
 Keep 18 px margins, a dominant response view, aligned 46 px rows and editable values.
 Use a 150 px relative slider drag, Shift for fine movement, arrows and numeric entry
 for values finer than one pixel. Restore state through host parameters.
@@ -50,16 +50,13 @@ watercolour wash to the response fills.
 Reuse Strata's StreamingStft, WaveformHistory and SpectrumHistory on the
 kernel worker with padded edges. Reuse ControlBend evaluation, path, grip
 and segment gestures for editable amplitude over the same time rectangle.
-Retain host IDs and load pre-curve presets with Cycle decay and linear trim. Store
-added points and bends with the plugin state. Never analyze or allocate on
-the audio callback. Check quiet edits, state restore, both views, graph
+Store added points and bends with the plugin state. Never analyze or allocate
+on the audio callback. Check quiet edits, state restore, both views, graph
 geometry, host processing and existing Cycle and Strata tests.
 
-Log mode replaces Cycle's built-in decay while preserving its room onset and
-frequency-dependent damping. Interpolate the curve in decibels and exponentiate
-the gain buffer before applying it to both channels. Linear mode interpolates
-amplitude. A 0 to −40 dB line reaches 0.1 gain at midpoint in Log and 0.505
-in Linear. ReverbEditorTest covers these values and both images, repeated
+Log mode interpolates the envelope in decibels before converting to gain.
+Linear mode interpolates in amplitude. A 0 to −40 dB line reaches 0.1 gain
+at midpoint in Log and 0.505 in Linear. ReverbEditorTest covers these values and both images, repeated
 point edits, bends and state recall. The worker can replace a pending impulse
 while playback is stopped. The callback takes the latest one at a block boundary.
 
@@ -71,40 +68,12 @@ automation test cannot find expanded:mesh.panel3D.
 
 ## Spectral tail editing
 
-Implemented. Use Cycle 2's waveform and spectrum SVGs. Keep descriptive button names for
-accessibility. Name the original decay Natural and retain its saved index.
-Draw tail gain and its hover readout inside the amplitude graph.
-
-Use log-frequency positions and editable time slices. Use Cycle mesh
-cubes with time as morph, frequency as phase and gain as amplitude. Render
-non-cyclic slices through TrilinearMeshRasterizer for both the response line
-and the impulse filter. Apply the same real gain to each channel's complex
-bins with windowed overlap-add on the impulse builder. Keep the amplitude
-curve independent. Bypass flat meshes exactly, including older states. Test
-early and late tones, both channels, gestures, state recall and hosted audio.
-
-Start with ten octave-spaced points with per-vertex sharpness. Limit the
-mesh to 16 slices and cache the selected response path.
-TailMeshEditor owns time selection, gestures and drawing. TailMesh owns
-the model, rasterization adapter, offline filtering and preset representation.
-TailState mediates the worker and editor snapshots.
-
-ReverbEditorTest verifies an unchanged flat mesh and a late 12 dB cut at
-8 kHz with a steady 125 Hz reference. Strata saved and reopened the edited
-four-slice state and rendered the chain with finite audio at both rates.
-The wider controls run reproduced the known Guide popup and mapped morph
-failures in ui-bugs.md. The Cycle visualizer assertion in audio-bugs.md
-also appeared once during chain verification.
-
-## Space for curve editing
-
-Use Cycle 2's small intercepts with a 3 px core and independent hit targets.
-Move reverb view controls into the existing 44 px header. Reserve 8 px at
-the top and 16 px for ticks below. Inside the 382 px reverb plot, use 358 px
-for the gain curve or split the available height into a 126 px time view,
-22 px of ticks and clearance, and 210 px for the editable response.
-Soften the wash by reducing opacity and dropping the smallest blooms. Verify the visible points and plot extents
-in snapshots and exercise drags from outside the painted markers.
+Use log-frequency positions and independent time rails. Render non-cyclic
+frequency slices through TrilinearMeshRasterizer for both the response line
+and the impulse filter. Apply the same real gain to each complex bin pair
+with windowed overlap-add on the impulse worker. Bypass flat meshes exactly.
+The active interaction and migration rules appear under Reverb time rails
+and onset below.
 
 ## Editable maximizer transfer curves
 
@@ -146,10 +115,8 @@ Use the slider parameters and bracket host automation gestures. Give Delay
 a host-synced division choice alongside free milliseconds. Read the host
 clock in processBlock and reserve the longest tap before playback.
 
-Enlarge Reverb to 1020 px with 126 and 210 px mesh views. Restore image
-opacity before painting both previews. Drop instructional popups. Replace
-fixed octave positions with editable phase on Cycle's one-dimensional time
-mesh. Preserve order, interpolate all vertex dimensions and use the same
+Use editable phase on Cycle's one-dimensional time mesh. Preserve order,
+interpolate all vertex dimensions and use the same
 rasterizer for display and filtering. Support direct sharpness gestures.
 Audition the latest edited response from silence without saving a trigger.
 Check state, timing, real editor gestures, signal output and live Strata
@@ -534,13 +501,13 @@ Explain the feedback filter, note-onset ducking and mono sum on hover.
 
 Share the Chorus headings with Reverb and Distortion. Keep headings
 outside the plot hit area and preserve the graph dimensions. Reverb
-groups Space, Tone, Envelope and Output. Align Distortion's Waveshaper
+groups Impulse, Envelope and Output. Align Distortion's Waveshaper
 and Impulse controls with their respective plots and put Output on the
 right. Shorter captions leave automation names and parameter order intact.
 
 ## Reverb time rails and onset
 
-Use the approved 1152 px Reverb mock. Keep the shared preset bar, A/B, dials,
+Implemented. Follow the approved 1152 px Reverb mock. Keep the shared preset bar, A/B, dials,
 Avenir Next typography and output bars. Replace the slice picker with frequency
 rails over time, a vertex inspector and the instantaneous EQ. Pair next moves
 adjacent frequencies together. Use ControlBend, its retained subdivision and
@@ -563,3 +530,10 @@ undo at gesture boundaries, mutate only affected points during movement and
 prepare images outside the audio callback. Verify a fast dip between hops,
 stereo isolation, independent time points, paired bends, onset silence, restore,
 preset comparison, ping and native snapshots.
+
+Native checks cover the 8 ms dip between the previous hops, wet onsets
+at 576 and 1776 samples at 48 kHz, rail subdivision, right-channel automation,
+A/B, undo and legacy preset loading. Convert old Room to pre-delay and attack
+at a 48 kHz reference and approximate Damping with editable high-band loss.
+This changes the sound of older projects and retires the two automation IDs.
+Keep the Cycle 1 kernel onset enabled by default. Only this insert opts out.

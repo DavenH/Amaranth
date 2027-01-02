@@ -15,32 +15,26 @@ struct CurveTable {
 
 class Surface {
 public:
-    explicit Surface(const TailMesh& model) {
+    explicit Surface(const TailMesh& source) : model(source) {
         static const CurveTable table;
-        const auto& slices = model.slices;
-        for (size_t i = 1; i < slices.size(); ++i) {
-            for (size_t band = 0; band < slices[i].points.size(); ++band) {
-                auto* cube = new VertCube(&mesh);
-                mesh.addCube(cube);
-                cube->initLine({ 0, 0, 0 }, slices[i].points[band].phase, 0.5f);
-                for (int pole = 0; pole < 2; ++pole) {
-                    const auto& slice = slices[i - 1 + pole];
-                    const auto& point = slice.points[band];
-                    auto face = cube->getFace(Vertex::Time, pole);
-                    for (int j = 0; j < face.size(); ++j) {
-                        (*face[j])[Vertex::Phase] = point.phase;
-                        (*face[j])[Vertex::Curve] = point.sharpness;
-                        (*face[j])[Vertex::Time] = slice.time;
-                        (*face[j])[Vertex::Amp] = 0.5f + point.db / (2 * TailMesh::range);
-                    }
-                }
-            }
+        for (int i = 0; i < model.size(); ++i) {
+            mesh.addCube(new VertCube(&mesh));
         }
     }
 
     ~Surface() { mesh.destroy(); }
 
     const Rasterization::RenderResult& sample(float time, Buffer<float> positions, Buffer<float> db) {
+        // Evaluate each time rail independently, then rasterize the resulting
+        // frequency slice with Cycle's vertex sharpness and padding.
+        float minimum = 0;
+        for (int i = 0; i < model.size(); ++i) {
+            const auto p = model.at(i, time);
+            const float maximum = 1 - (model.size() - 1 - i) * TailMesh::gap;
+            const float phase = jmin(maximum, jmax(minimum, p.phase));
+            mesh.getCubes()[i]->initLine({ 0, 0, 0 }, phase, 0.5f + p.db / (2 * TailMesh::range), p.sharpness);
+            minimum = phase + TailMesh::gap;
+        }
         Rasterization::RasterizationRequest request;
         request.dimensionCount = 1;
         request.morph = MorphPosition(time, 0, 0);
@@ -55,83 +49,11 @@ public:
     }
 
 private:
+    const TailMesh& model;
     Mesh mesh;
     Rasterization::TrilinearMeshRasterizer rasterizer;
 };
 
-}
-
-TailMesh::TailMesh() {
-    for (float time : { 0.f, 0.5f, 1.f }) {
-        Slice slice { time };
-        for (int i = 0; i <= octaves; ++i) {
-            slice.points.push_back({ (float) i / octaves });
-        }
-        slices.push_back(std::move(slice));
-    }
-}
-
-int TailMesh::selectOrInsert(float time, float tolerance, bool insert) {
-    for (int i = 0; i < (int) slices.size(); ++i) {
-        if (std::abs(slices[i].time - time) <= tolerance) {
-            return i;
-        }
-        if (slices[i].time > time) {
-            if (i == 0 || !insert || slices.size() >= maxSlices) {
-                return -1;
-            }
-            const auto& left = slices[i - 1];
-            const auto& right = slices[i];
-            Slice next { time };
-            const float amount = (time - left.time) / (right.time - left.time);
-            for (size_t j = 0; j < left.points.size(); ++j) {
-                const auto& a = left.points[j];
-                const auto& b = right.points[j];
-                next.points.push_back({ jmap(amount, a.phase, b.phase), jmap(amount, a.db, b.db),
-                        jmap(amount, a.sharpness, b.sharpness) });
-            }
-            slices.insert(slices.begin() + i, next);
-            return i;
-        }
-    }
-    return -1;
-}
-
-int TailMesh::insertPoint(int slice, float phase, float db) {
-    const auto& row = slices[slice].points;
-    if (row.size() >= maxPoints || phase <= 0 || phase >= 1) {
-        return -1;
-    }
-    int index = 1;
-    while (row[index].phase < phase) {
-        ++index;
-    }
-    const float amount = (phase - row[index - 1].phase) / (row[index].phase - row[index - 1].phase);
-    // Split the same span on every time face to keep the mesh connected.
-    for (auto& s : slices) {
-        const float width = s.points[index].phase - s.points[index - 1].phase;
-        if (width * jmin(amount, 1 - amount) < 0.001f) {
-            return -1;
-        }
-    }
-    for (auto& s : slices) {
-        const auto& a = s.points[index - 1];
-        const auto& b = s.points[index];
-        const Pole pole { jmap(amount, a.phase, b.phase), jmap(amount, a.db, b.db) };
-        s.points.insert(s.points.begin() + index, pole);
-    }
-    slices[slice].points[index].db = db;
-    return index;
-}
-
-bool TailMesh::removePoint(int index) {
-    if (index <= 0 || index + 1 >= (int) slices.front().points.size()) {
-        return false;
-    }
-    for (auto& slice : slices) {
-        slice.points.erase(slice.points.begin() + index);
-    }
-    return true;
 }
 
 void TailMesh::response(float time, float* db, int count, std::vector<float>& curveScales) const {
@@ -140,15 +62,15 @@ void TailMesh::response(float time, float* db, int count, std::vector<float>& cu
     Surface surface(*this);
     const auto& result = surface.sample(time, positions, { db, count });
     curveScales.clear();
-    for (size_t i = 0; i < slices.front().points.size(); ++i) {
+    for (size_t i = 0; i < rails.size(); ++i) {
         const size_t index = i + result.paddingSize;
         curveScales.push_back(index < result.curves.size() ? result.curves[index].tp.scaleY : 1.f);
     }
 }
 
 void TailMesh::apply(AudioBuffer<float>& impulse, double sampleRate) const {
-    if (std::all_of(slices.begin(), slices.end(), [](const auto& slice) {
-        return std::all_of(slice.points.begin(), slice.points.end(), [](auto& p) { return p.db == 0; });
+    if (std::all_of(rails.begin(), rails.end(), [](const auto& rail) {
+        return std::all_of(rail.begin(), rail.end(), [](auto& p) { return p.db == 0; });
     })) {
         return;
     }
@@ -189,16 +111,38 @@ void TailMesh::apply(AudioBuffer<float>& impulse, double sampleRate) const {
             Buffer<float>(output, ch).section(begin, count).addProduct(work.section(offset, count), window.section(offset, count));
         }
     }
-    impulse = std::move(output);
+    for (int ch = 0; ch < impulse.getNumChannels(); ++ch) {
+        impulse.copyFrom(ch, 0, output, ch, 0, frames);
+    }
+}
+
+Image TailMesh::map() const {
+    constexpr int width = 260, height = 128;
+    Image image(Image::RGB, width, height, false, SoftwareImageType());
+    Image::BitmapData pixels(image, Image::BitmapData::writeOnly);
+    Surface surface(*this);
+    ScopedAlloc<float> positions(height), db(height);
+    positions.ramp(0, 1.f / (height - 1));
+    const Colour base(0xff12181f), boost(0xff945630), cut(0xff2b507a);
+    for (int i = 0; i < width; ++i) {
+        surface.sample((float) i / (width - 1), positions, db);
+        for (int j = 0; j < height; ++j) {
+            const auto colour = db[j] > 0 ? base.interpolatedWith(boost, db[j] / 10)
+                                          : base.interpolatedWith(cut, -db[j] / range);
+            pixels.setPixelColour(i, height - j - 1, colour);
+        }
+    }
+    return image;
 }
 
 ValueTree TailMesh::save() const {
-    ValueTree tree("TailMesh");
-    for (const auto& slice : slices) {
-        ValueTree item("Slice", { { "time", slice.time } });
-        for (const auto& point : slice.points) {
-            item.appendChild(ValueTree("Band", { { "db", point.db }, { "phase", point.phase },
-                    { "sharpness", point.sharpness } }), nullptr);
+    ValueTree tree("TailMesh", { { "pair", pair } });
+    for (const auto& rail : rails) {
+        ValueTree item("Rail");
+        for (const auto& p : rail) {
+            item.appendChild(ValueTree("Band", { { "db", p.db }, { "phase", p.phase }, { "time", p.time },
+                    { "sharpness", p.sharpness }, { "x", p.bend.elbow.x }, { "y", p.bend.elbow.y },
+                    { "weight", p.bend.weight }, { "bend", p.bend.sharpness } }), nullptr);
         }
         tree.appendChild(item, nullptr);
     }
@@ -206,43 +150,52 @@ ValueTree TailMesh::save() const {
 }
 
 TailMesh TailMesh::load(const ValueTree& tree) {
-    if (tree.getNumChildren() < 2 || tree.getNumChildren() > maxSlices) {
+    const bool old = tree.getChild(0).hasType("Slice");
+    const int count = old ? tree.getChild(0).getNumChildren() : tree.getNumChildren();
+    if (count < 2 || count > maxPoints) {
         return {};
     }
     TailMesh result;
-    const int bands = tree.getChild(0).getNumChildren();
-    if (bands < 2 || bands > maxPoints) {
-        return {};
-    }
-    result.slices.clear();
-    for (auto item : tree) {
-        const float t = item["time"];
-        if (!item.hasType("Slice") || !item.hasProperty("time") || item.getNumChildren() != bands
-                || !(t >= 0 && t <= 1) || (!result.slices.empty() && t - result.slices.back().time < 0.009f)) {
+    result.rails.clear();
+    for (int i = 0; i < count; ++i) {
+        const int keys = old ? tree.getNumChildren() : tree.getChild(i).getNumChildren();
+        if (keys < 2 || keys > maxKeys) {
             return {};
         }
-        Slice slice { t };
-        for (int i = 0; i < bands; ++i) {
-            auto band = item.getChild(i);
-            const float db = band["db"];
-            if (!band.hasType("Band") || !band.hasProperty("db") || !(db >= -range && db <= range)) {
-                return {};
-            }
-            const float phase = band.getProperty("phase", (float) i / (bands - 1));
+        Rail rail;
+        for (int j = 0; j < keys; ++j) {
+            const auto item = tree.getChild(old ? j : i);
+            const auto band = item.getChild(old ? i : j);
+            const float time = (old ? item : band).getProperty("time", -1);
+            const float phase = band.getProperty("phase", (float) i / (count - 1));
+            const float db = band.getProperty("db", -100);
             const float sharpness = band["sharpness"];
-            if (!(sharpness >= 0 && sharpness <= 1) || !(phase >= 0 && phase <= 1)
-                    || (i > 0 && phase - slice.points.back().phase < 0.0005f)) {
+            const double x = band.getProperty("x", 0.5);
+            const double y = band.getProperty("y", 0.5);
+            const double bend = band.getProperty("bend", 0.12);
+            const double weight = band.getProperty("weight", 1.);
+            if (!band.hasType("Band") || !(time >= 0 && time <= 1 && phase >= 0 && phase <= 1
+                    && db >= -range && db <= range && sharpness >= 0 && sharpness <= 1
+                    && x >= 0 && x <= 1 && y >= 0 && y <= 1 && bend >= 0 && bend <= 1
+                    && weight >= 1 && weight <= Amaranth::ControlBend::maximumWeight)
+                    || (!rail.empty() && time <= rail.back().time)
+                    || (i == 0 && phase != 0) || (i == count - 1 && phase != 1)) {
                 return {};
             }
-            slice.points.push_back({ phase, db, sharpness });
+            rail.push_back({ time, phase, db, sharpness, { { x, y }, bend } });
+            rail.back().bend.weight = weight;
         }
-        if (slice.points.front().phase != 0 || slice.points.back().phase != 1) {
+        if (rail.front().time != 0 || rail.back().time != 1) {
             return {};
         }
-        result.slices.push_back(slice);
+        result.rails.push_back(std::move(rail));
     }
-    if (result.slices.front().time != 0 || result.slices.back().time != 1) {
+    if (!result.ordered(0, count - 1)) {
         return {};
+    }
+    const int pair = tree.getProperty("pair", -1);
+    if (pair > 0 && pair < count - 2) {
+        result.pair = pair;
     }
     return result;
 }

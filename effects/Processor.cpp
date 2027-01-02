@@ -113,6 +113,7 @@ ValueTree Processor::snapshot() {
 }
 
 void Processor::recall(ValueTree tree) {
+    migrateState(tree);
     restoreState(tree);
     current = jlimit(0, getNumPrograms() - 1, (int) tree["program"]);
     state.replaceState(tree);
@@ -156,6 +157,7 @@ bool Processor::loadPreset(const File& file) {
         return false;
     }
     auto tree = ValueTree::fromXml(*xml);
+    migrateState(tree);
     for (auto& control : controls) {
         if (!tree.getChildWithProperty("id", control.id).hasProperty("value")) {
             return false;

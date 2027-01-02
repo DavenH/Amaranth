@@ -121,9 +121,10 @@ void Plot::tick(String text, float x) const {
 
 class Dial final : public PropertySliderRow, private MouseListener {
 public:
-    Dial(Component& owner, const Control& c, AudioProcessorValueTreeState& state) :
+    Dial(Component& owner, const Control& c, Processor& effect) :
             PropertySliderRow(owner, c.name)
-        ,   attachment(state, c.id, slider) {
+        ,   control(c) {
+        bind(effect);
         slider.setName(c.name);
         slider.setSliderStyle(Slider::RotaryVerticalDrag);
         slider.setMouseCursor(MouseCursor::UpDownResizeCursor);
@@ -173,6 +174,15 @@ public:
         }, c.initial, c.step, c.step, c.help);
     }
 
+    void bind(Processor& effect) {
+        const auto next = effect.dialParameter(control);
+        if (id != next) {
+            id = next;
+            attachment.reset();
+            attachment = std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(effect.state, id, slider);
+        }
+    }
+
     void setAlpha(float alpha) {
         label.setAlpha(alpha);
         slider.setAlpha(alpha);
@@ -187,7 +197,9 @@ private:
         }
     }
 
-    AudioProcessorValueTreeState::SliderAttachment attachment;
+    const Control& control;
+    String id;
+    std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> attachment;
 };
 
 class DialHeadings final : public DialOverlay {
@@ -589,12 +601,12 @@ public:
                 }
                 continue;
             }
-            auto* dial = dials.add(new Dial(*this, c, effect.state));
+            auto* dial = dials.add(new Dial(*this, c, effect));
             dial->slider.onValueChange = [this] { repaint(graph()); };
         }
         if (headings) {
             headings->attachStages(effect, dials);
-            meter.barsOnly = headings->hasStages();
+            meter.barsOnly = centred();
         }
         const int rows = (dials.size() + effect.columns - 1) / effect.columns;
         setSize(effect.editorWidth(), controlsTop() + rows * dialRowStride + 6);
@@ -607,7 +619,7 @@ public:
         if (compact()) {
             presets.setBounds(graph().getRight() - 210, 10, 210, 24);
             meter.setBounds(dialBounds(dials.size()));
-        } else if (staged()) {
+        } else if (centred()) {
             meter.setBounds(graph().getRight() - 99, 0, 99, 44);
             constexpr int choiceWidth = 184;
             const int width = 260 + (headerChoice ? stageGap + choiceWidth : 0);
@@ -629,7 +641,7 @@ public:
 
     void paint(Graphics& g) override {
         g.fillAll(Chrome::surface);
-        if (staged()) {
+        if (centred()) {
             g.setColour(Colour(0xff1c232c));
             g.fillRect(0, 0, getWidth(), 44);
         }
@@ -652,7 +664,7 @@ public:
         }();
         g.setTiledImageFill(paper, 0, 0, 1.f);
         g.fillRect(bounds);
-        if (staged()) {
+        if (centred()) {
             g.setColour(Colour(0xff303843));
             g.drawHorizontalLine(graph().getY(), 0, (float) getWidth());
         }
@@ -669,6 +681,7 @@ private:
         return { inset, CanvasChromeMetrics::fullEditorHeaderHeight, getWidth() - 2 * inset, effect.plotHeight() };
     }
 
+    bool centred() const { return staged() || effect.centredPresets(); }
     bool staged() const { return headings && headings->hasStages(); }
 
     Rectangle<int> plotBounds() const {
@@ -725,6 +738,9 @@ private:
         presets.refresh();
         if (revision != effect.revision()) {
             revision = effect.revision();
+            for (auto* dial : dials) {
+                dial->bind(effect);
+            }
             repaint();
         }
         meter.update(effect.peak.exchange(0));

@@ -94,6 +94,8 @@ public:
     virtual void draw(const Plot&) {}
     virtual std::unique_ptr<Component> createOverlay(Component&) { return {}; }
     virtual int editorWidth() const { return plotHeight() == 0 ? 388 : 680; }
+    virtual bool centredPresets() const { return false; }
+    virtual String dialParameter(const Control& control) const { return control.id; }
     virtual int dialPosition(int index) const { return index; }
     virtual int plotHeight() const { return 186; }
     const int columns;
@@ -107,6 +109,7 @@ protected:
     using SettingsList = std::initializer_list<std::pair<const char*, float>>;
     void program(String name, SettingsList values, std::initializer_list<ValueTree> models = {});
     virtual void appendState(ValueTree&) const {}
+    virtual void migrateState(ValueTree&) const {}
     virtual void restoreState(ValueTree&) {}
     virtual void process(AudioBuffer<float>&) = 0;
     float value(int index) const { return parameters[index]->load(); }

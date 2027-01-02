@@ -26,7 +26,6 @@ public:
         ,   owner  (ownerToUse)
         ,   index  (indexToUse)
         ,   count  (countToUse)
-        ,   label  (option.label)
         ,   ticks  (option.ticks) {
         if (option.svg != nullptr) {
             if (auto xml = parseXML(option.svg)) {
@@ -66,7 +65,7 @@ public:
         } else {
             graphics.setColour(kText.withAlpha(opacity));
             graphics.setFont(getToggleState() ? owner.selectedFont : owner.normalFont);
-            graphics.drawText(label, getLocalBounds().withTrimmedBottom(ticks.empty() ? 0 : 4), Justification::centred);
+            graphics.drawText(getButtonText(), getLocalBounds().withTrimmedBottom(ticks.empty() ? 0 : 4), Justification::centred);
         }
         const float start = (getWidth() - (float) ticks.size() * 9.f + 3.f) * 0.5f;
         for (size_t tick = 0; tick < ticks.size(); ++tick) {
@@ -105,7 +104,6 @@ private:
     PropertySegmentedSelector& owner;
     int index {};
     int count {};
-    String label;
     std::vector<Colour> ticks;
     std::unique_ptr<Drawable> icon;
 };
