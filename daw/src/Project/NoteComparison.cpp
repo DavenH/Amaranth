@@ -53,9 +53,12 @@ Mark mark(const var& note, Side side) {
             false, -1, readExpression(note["expression"]) };
 }
 
+bool sameTiming(const Mark& a, const Mark& b) {
+    return std::abs(a.beat - b.beat) < 1.e-8 && std::abs(a.duration - b.duration) < 1.e-8;
+}
+
 bool sameNote(const Mark& a, const Mark& b) {
-    return a.expression == b.expression && a.pitch == b.pitch && a.velocity == b.velocity && std::abs(a.beat - b.beat) < 1.e-8
-            && std::abs(a.duration - b.duration) < 1.e-8;
+    return a.pitch == b.pitch && a.velocity == b.velocity && sameTiming(a, b) && a.expression == b.expression;
 }
 
 std::vector<Mark> changes(const var& before, const var& after, NoteComparison& summary) {
@@ -77,6 +80,9 @@ std::vector<Mark> changes(const var& before, const var& after, NoteComparison& s
                 ++summary.modified;
                 note.velocityChanged = note.velocity != prior->second.velocity;
                 prior->second.velocityChanged = note.velocityChanged;
+                const Amaranth::NoteCurve& oldPitch = prior->second.expression;
+                note.pitchCurveChanged = !(oldPitch == note.expression) && (!oldPitch.empty() || !note.expression.empty());
+                prior->second.pitchCurveChanged = note.pitchCurveChanged;
                 note.otherPitch = prior->second.pitch;
                 prior->second.otherPitch = note.pitch;
                 result.push_back(prior->second);
@@ -90,6 +96,19 @@ std::vector<Mark> changes(const var& before, const var& after, NoteComparison& s
         result.push_back(entry.second);
     }
     return result;
+}
+
+String changedField(const Mark& a, const Mark& b) {
+    if (!sameTiming(a, b) || a.expression.modulation != b.expression.modulation) {
+        return {};
+    }
+    if (b.pitchCurveChanged) {
+        return a.pitch == b.pitch && !b.velocityChanged ? "pitchCurve" : String();
+    }
+    if (a.pitch != b.pitch) {
+        return b.velocityChanged ? String() : "pitch";
+    }
+    return b.velocityChanged ? "velocity" : String();
 }
 
 int bar(const Mark& note) {
@@ -154,6 +173,53 @@ double NoteComparison::patternBeat(double projectBeat, bool before) const {
     return -1.;
 }
 
+NoteComparison::Summary NoteComparison::summarize(const var& before, const var& after) {
+    NoteComparison diff;
+    const auto marks = changes(before, after, diff);
+    const int count = diff.added + diff.removed + diff.modified;
+    Summary result;
+    result.count = count;
+    if (count == 0) {
+        return result;
+    }
+    if (diff.added || diff.removed) {
+        if (count == diff.added || count == diff.removed) {
+            result.field = diff.added ? "add" : "remove";
+            if (count == 1) {
+                for (const auto& note : marks) {
+                    if (note.side != Side::Shared) {
+                        (diff.added ? result.after : result.before) = note.pitch;
+                        break;
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    // changes emits each modified event as an adjacent old/new pair.
+    for (size_t i = 0; i < marks.size(); ++i) {
+        if (marks[i].side != Side::Current) {
+            continue;
+        }
+        const auto& a = marks[i];
+        const auto& b = marks[++i];
+        const auto field = changedField(a, b);
+        if (field.isEmpty() || (result.field.isNotEmpty() && field != result.field)) {
+            return { {}, {}, {}, {}, count };
+        }
+        result.field = field;
+        if (count == 1) {
+            result.event = b.id;
+            if (!b.pitchCurveChanged) {
+                result.before = b.velocityChanged ? a.velocity : a.pitch;
+            }
+            result.after = b.velocityChanged ? b.velocity : b.pitch;
+        }
+    }
+    return result;
+}
+
 void NoteComparison::compareNotes(const var& before, const var& after) {
     auto notes = changes(before, after, *this);
     if (!(added || removed || modified)) {
@@ -171,6 +237,12 @@ void NoteComparison::compareNotes(const var& before, const var& after) {
         for (auto& page : passages) {
             page.changedBars = { page.firstBar, page.lastBar + 1 };
             addContext(page, notes);
+            // Passages group note starts, but a pitch edit can be anywhere along a held note.
+            for (const auto& note : page.marks) {
+                if (note.pitchCurveChanged) {
+                    page.lastBar = jmax(page.lastBar, (int) std::ceil((note.beat + note.duration) / 4.) - 1);
+                }
+            }
         }
     }
 }

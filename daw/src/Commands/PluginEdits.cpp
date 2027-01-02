@@ -78,6 +78,7 @@ struct Session::PluginWatch final : AudioProcessorListener {
                     right = String(to, 5);
                 }
                 changes.add(object({ { "name", control->getName(80) }, { "from", from }, { "to", to },
+                        { "continuous", !control->isBoolean() && !control->isDiscrete() },
                         { "original", left.substring(0, 48) }, { "edited", right.substring(0, 48) } }));
             }
         }

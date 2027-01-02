@@ -53,7 +53,8 @@ constexpr Glyph glyphs[] {
     { "Branch from this point", "M3 3 V17 M3 14 C3 9 12 14 12 8 M12 2 V8 M9 5 H15 M1.5 17 H4.5" },
     { "Restore this point", "M2.5 4 V9 H7.5 M3 9 A7.25 7.25 0 1 1 4.5 14.5 M10 6 V10 L13 12" },
     { "Mute", "M2 7 H6 L11 3 V8 M11 13 V17 L6 13 H2 V7 M17 3 L4 17" },
-    { "Solo", "M15 5 C13 1 5 2 5 6 C5 11 15 8 15 14 C15 18 7 19 4.5 15" }
+    { "Solo", "M15 5 C13 1 5 2 5 6 C5 11 15 8 15 14 C15 18 7 19 4.5 15" },
+    { "More actions", "M3 6 L10 11.5 L17 6 V8.5 L10 14 L3 8.5 Z", true }
 };
 static_assert(std::size(glyphs) == (size_t) Icon::Count);
 
@@ -131,7 +132,13 @@ void IconButton::paintButton(Graphics& g, bool over, bool down) {
         g.fillRoundedRectangle(getLocalBounds().reduced(1).toFloat(), 5.f);
     }
     g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.f : 0.4f));
-    paintIcon(g, symbol, getLocalBounds().toFloat().getCentre(), 20.f);
+    const auto centre = getLocalBounds().toFloat().getCentre();
+    if (symbol == Icon::MoreActions && isConnectedOnLeft()) {
+        // A split button's dropdown indicator sits just below the label's midline.
+        paintIcon(g, symbol, centre.translated(0.f, 1.f), 16.f);
+    } else {
+        paintIcon(g, symbol, centre, 20.f);
+    }
 }
 
 void paintIcon(Graphics& g, Icon symbol, Point<float> centre, float size) {

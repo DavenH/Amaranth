@@ -532,7 +532,7 @@ void Workspace::resized() {
         } else {
             auto bounds = area;
             if (review->browsing()) {
-                const int width = jlimit(432, 512, getWidth() * 36 / 100);
+                const int width = jmin(getWidth() / 2 - 1, jlimit(497, 589, getWidth() * 414 / 1000));
                 bounds = getLocalBounds().withTrimmedTop(header).removeFromRight(width);
             }
             review->setBounds(bounds);

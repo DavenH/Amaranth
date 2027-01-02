@@ -23,23 +23,27 @@ namespace {
 
 struct Columns {
     Columns(Rectangle<int> area, int rails) {
-        area.removeFromRight(8);
-        age = area.removeFromRight(60);
-        branch = area.removeFromRight(jlimit(68, 92, area.getWidth() / 6)).reduced(4, 0);
-        const int value = jlimit(66, 78, area.getWidth() / 5);
-        after = area.removeFromRight(value).withTrimmedRight(8);
-        before = area.removeFromRight(value).withTrimmedRight(8);
+        area.removeFromRight(12);
+        age = area.removeFromRight(76);
+        change = area.removeFromRight(jlimit(103, 124, area.getWidth() / 4)).withTrimmedRight(4);
         area.removeFromLeft(rails);
-        icon = area.removeFromLeft(22);
-        edit = area.withTrimmedRight(4);
+        icon = area.removeFromLeft(area.getWidth() >= 310 ? 22 : 0);
+        edit = area.removeFromLeft(area.getWidth() / 2).withTrimmedRight(6);
+        subject = area.withTrimmedRight(6);
     }
 
-    Rectangle<int> label(const HistoryTimeline::Point& point, const HistoryTimeline::Point& start) const {
-        return start.original.isEmpty() && point.edited.isEmpty() ? edit.withRight(after.getRight()) : edit;
-    }
-
-    Rectangle<int> icon, edit, before, after, branch, age;
+    Rectangle<int> icon, edit, subject, change, age;
 };
+
+String caption(const HistoryTimeline::Point& point, bool collapsed) {
+    if (collapsed && point.mixedRun) {
+        return "Edit notes";
+    }
+    if (collapsed && point.property == "gain") {
+        return "Set gain";
+    }
+    return point.caption();
+}
 
 bool clipped(const String& text, int width) {
     return GlyphArrangement::getStringWidthInt(Font(FontOptions(14.f)), text) > width;
@@ -47,16 +51,26 @@ bool clipped(const String& text, int width) {
 
 }
 
+EditHistory::Filter::Filter(const Theme& theme, const String& label) : TextButton(label), palette(theme) {}
+
+void EditHistory::Filter::paintButton(Graphics& g, bool over, bool down) {
+    if (getToggleState() || over || down) {
+        g.setColour(getToggleState() ? palette.areaSelection : palette.rulerSurface);
+        g.fillRoundedRectangle(getLocalBounds().reduced(2).toFloat(), getHeight() * .5f - 2.f);
+    }
+    g.setColour(getToggleState() ? palette.text : palette.mutedText);
+    g.setFont(Theme::boldFont(14.f));
+    g.drawText(getButtonText(), getLocalBounds(), Justification::centred);
+}
+
 String EditHistory::Action::getTooltip() {
-    if (icon == Icon::History) {
+    if (icon == Icon::History || !isEnabled()) {
         return {};
     }
-    const bool travel = icon == Icon::Undo || icon == Icon::Redo;
-    const int width = getWidth() - (travel ? 78 : 36);
-    if (clipped(detail, width)) {
-        return detail;
+    if (icon == Icon::Headphones) {
+        return "Audition selected score\tA";
     }
-    return icon == Icon::Branch ? getButtonText() : String();
+    return detail;
 }
 
 void EditHistory::Action::paintButton(Graphics& g, bool over, bool down) {
@@ -66,25 +80,23 @@ void EditHistory::Action::paintButton(Graphics& g, bool over, bool down) {
     }
     auto area = getLocalBounds().reduced(6, 0);
     g.setColour(!isEnabled() ? palette.mutedText : icon == Icon::History ? palette.copper : palette.text);
+    if (icon == Icon::Earlier || icon == Icon::Later) {
+        paintIcon(g, icon, area.getCentre().toFloat(), 17.f);
+        return;
+    }
+    if (getToggleState()) {
+        g.setColour(palette.master);
+    }
     const auto centre = area.removeFromLeft(22).getCentre().toFloat();
     if (icon == Icon::History) {
         g.drawEllipse(Rectangle<float>(15, 15).withCentre(centre), 2.f);
         g.fillEllipse(Rectangle<float>(6, 6).withCentre(centre));
     } else {
-        // The fork link navigates existing edits. Reserve the plus glyph for creating a branch.
-        paintIcon(g, icon == Icon::Branch ? Icon::History : icon, centre, 20.f);
+        paintIcon(g, icon, centre, 20.f);
     }
     area.removeFromLeft(2);
-    if (icon == Icon::History || icon == Icon::Undo || icon == Icon::Redo) {
-        g.setFont(Theme::boldFont(14.f));
-        g.drawText(getButtonText(), area.removeFromLeft(icon == Icon::History ? area.getWidth() : 42),
-                Justification::centredLeft);
-        g.setColour(palette.mutedText);
-    }
-    g.setFont(FontOptions(14.f));
-    if (icon != Icon::History) {
-        g.drawText(detail, area, Justification::centredLeft);
-    }
+    g.setFont(Theme::boldFont(14.f));
+    g.drawText(getButtonText(), area, Justification::centredLeft);
 }
 
 void EditHistory::paintSubject(Graphics& g, const String& name) const {
@@ -94,8 +106,13 @@ void EditHistory::paintSubject(Graphics& g, const String& name) const {
     g.setColour(palette.border);
     g.fillRect(tools.removeFromTop(1));
     g.setFont(Theme::boldFont(15.f));
-    g.setColour(palette.text);
-    g.drawText(loading ? "Loading..." : name, tools.withLeft(16).withRight(headphones.getX() - 4), Justification::centredLeft);
+    auto label = tools.withLeft(other.getRight() + 6).withRight(restore.getX() - 8);
+    const auto width = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), name);
+    g.setColour(palette.periwinkle);
+    g.drawText(loading ? "Loading..." : name, label.removeFromLeft(loading ? 85 : width + 10), Justification::centredLeft);
+    g.setFont(FontOptions(13.f));
+    g.setColour(palette.mutedText);
+    g.drawText(model.points[after.index].branch, label, Justification::centredLeft);
 }
 
 void EditHistory::paint(Graphics& g) {
@@ -110,7 +127,14 @@ void EditHistory::paint(Graphics& g) {
     g.fillRect(top.withTop(top.getBottom() - 1));
     g.fillRect(0, details().getBottom(), getWidth(), 1);
     g.fillRect(bottom.withHeight(1));
-    g.fillRect(redo.getX(), bottom.getY() + 9, 1, footer - 18);
+    g.setColour(palette.canvasBackground);
+    g.fillRoundedRectangle(all.getBounds().getUnion(saved.getBounds()).toFloat(), all.getHeight() * .5f);
+    g.setFont(FontOptions(14.f));
+    g.setColour(palette.mutedText);
+    if (undo.isEnabled()) {
+        g.drawText(undo.detail, bottom.withLeft(redo.getRight() + 10).withRight(headphones.getX() - 8),
+                Justification::centredLeft);
+    }
     g.setFont(Theme::boldFont(16.f));
     g.setColour(palette.master);
     paintIcon(g, Icon::History, { 22.f, header / 2.f }, 20.f);
@@ -119,9 +143,8 @@ void EditHistory::paint(Graphics& g) {
     g.setColour(palette.mutedText);
     g.setFont(FontOptions(13.f));
     g.drawText("Edit", columns.edit, Justification::centredLeft);
-    g.drawText("Before", columns.before, Justification::centredRight);
-    g.drawText("After", columns.after, Justification::centredRight);
-    g.drawText("Branch", columns.branch, Justification::centredLeft);
+    g.drawText("Object", columns.subject, Justification::centredLeft);
+    g.drawText("Change", columns.change, Justification::centredLeft);
     g.drawText("Age", columns.age, Justification::centredRight);
 }
 
@@ -186,17 +209,19 @@ String EditHistory::TreeView::getTooltip() {
     const auto hidden = [&](Rectangle<int> cell, const String& text) {
         return cell.contains(pointer) && clipped(text, cell.getWidth());
     };
-    const auto label = point.caption();
-    if (hidden(cells.label(point, start).withTrimmedLeft(count.getWidth()), label)) {
+    const auto label = caption(point, owner.nodes[hover].collapsed);
+    if (hidden(cells.edit.withTrimmedLeft(count.getWidth()), label)) {
         return label;
     }
-    if (hidden(cells.before, start.original)) {
-        return start.original;
+    const auto subject = (point.kind + " " + point.subject).trim();
+    if (hidden(cells.subject, subject)) {
+        return subject;
     }
-    if (hidden(cells.after, point.edited)) {
-        return point.edited;
+    const auto change = point.changeFrom(start);
+    if (hidden(cells.change, change)) {
+        return change;
     }
-    if (hidden(cells.branch, point.branch)) {
+    if (pointer.x < owner.railWidth && point.retainedLabel.isEmpty()) {
         return point.branch;
     }
     return pointer.x < owner.railWidth ? point.retainedLabel : String();
@@ -277,12 +302,18 @@ void EditHistory::TreeView::drawRow(Graphics& g, int index, Time now) {
     g.setColour(theme.mutedText);
     g.setFont(FontOptions(13.f));
     g.drawText(HistoryTimeline::age(point.created, now), cells.age, Justification::centredRight);
-    if (point.icon || point.fork) {
+    if (!cells.icon.isEmpty() && (point.icon || point.fork)) {
         paintIcon(g, point.icon.value_or(Icon::History), cells.icon.getCentre().toFloat().translated(-2.f, 0.f), 17.f);
     }
     g.setFont(FontOptions(14.f));
-    g.setColour(ink);
-    g.drawText(point.branch, cells.branch, Justification::centredLeft);
+    auto subject = cells.subject;
+    if (point.kind.isNotEmpty()) {
+        const auto width = GlyphArrangement::getStringWidthInt(g.getCurrentFont(), point.kind);
+        g.setColour(theme.text);
+        g.drawText(point.kind, subject.removeFromLeft(width + 4), Justification::centredLeft);
+    }
+    g.setColour(theme.periwinkle);
+    g.drawText(point.subject, subject, Justification::centredLeft);
     const auto count = disclosure(index);
     if (!count.isEmpty()) {
         g.setColour(theme.mutedText);
@@ -299,11 +330,9 @@ void EditHistory::TreeView::drawRow(Graphics& g, int index, Time now) {
     }
     const auto& start = node.collapsed ? owner.model.points[point.run.getStart()] : point;
     g.setColour(theme.text);
-    g.drawText(point.caption(), cells.label(point, start).withTrimmedLeft(count.getWidth()), Justification::centredLeft);
-    g.setColour(theme.mutedText);
-    g.drawText(start.original, cells.before, Justification::centredRight);
-    g.setColour(theme.text);
-    g.drawText(point.edited, cells.after, Justification::centredRight);
+    g.drawText(caption(point, node.collapsed), cells.edit.withTrimmedLeft(count.getWidth()), Justification::centredLeft);
+    g.setColour(theme.selectionOutline);
+    g.drawText(point.changeFrom(start), cells.change, Justification::centredLeft);
 }
 
 void EditHistory::TreeView::paint(Graphics& g) {

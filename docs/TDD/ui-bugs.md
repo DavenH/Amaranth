@@ -1,5 +1,12 @@
 # UI bug notes
 
+## Strata mixed incremental build (resolved)
+
+On 2027-01-01 the history suite crashed in EditJournal::Review destruction
+during the older recovery job test. EditJournal.h changed during compilation
+of EditJournal.cpp. Rebuilding all dependents cleared the failure in repeated
+history runs. No recovery code changed.
+
 ## Cycle 2 native last key release
 
 On 2026-12-30 the performance waveform smoke test timed out once at
