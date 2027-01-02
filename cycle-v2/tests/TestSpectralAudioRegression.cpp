@@ -553,6 +553,22 @@ TEST_CASE("Prepared spectral reconstruction retains the final active harmonic",
     REQUIRE(magnitudes[(size_t) activeHarmonicCount]
             == Catch::Approx(spectrum->primary.back()).epsilon(0.02).margin(1.0e-9));
     REQUIRE(magnitudes[(size_t) activeHarmonicCount + 1] < 1.0e-8f);
+
+    // A faster lane can put the top of the same authored grid above Nyquist.
+    CycleDsp::UnisonVoiceLayout lanes;
+    lanes.order = 2;
+    lanes.voices[1].detuneCents = 200.f;
+    context.midiNote = midiNote;
+    CycleDsp::SpectralStageCaptureRecorder limited;
+    REQUIRE(limited.prepare(frameSize, 1));
+    voice.spectralStageCapture = &limited;
+    REQUIRE(renderer.renderFrame(frameSize, midiNote, context, 0, 0., 1,
+            { frame.data(), frameSize }, { right.data(), frameSize }, true, nullptr, &lanes));
+    const auto* filtered = limited.record(CycleDsp::SpectralStage::PostLayerSpectrum, 0);
+    REQUIRE(filtered != nullptr);
+    REQUIRE(filtered->primary.size() == activeHarmonicCount);
+    REQUIRE(filtered->primary.normL2() > 0.f);
+    REQUIRE(filtered->primary.back() == 0.f);
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
   #endif
@@ -656,4 +672,52 @@ TEST_CASE("Mind Blinding multiplies both bipolar magnitude operands",
   #else
     SUCCEED("CYCLE_V2_SOURCE_DIR is not defined");
   #endif
+}
+
+TEST_CASE("Playback padding preserves nonlinear spectral coordinates and complex harmonics",
+        "[cycle-v2][runtime][spectral-frame][oversampling]") {
+    const auto plan = loadPresetPlan("organ-2");
+    constexpr int size = 128;
+    const int harmonics = LogRegionMapping(67 + LogRegionMapping::legacyMidiNoteBias).regionSize();
+    CycleDsp::SpectralStageCaptureRecorder reference;
+    REQUIRE(reference.prepare(512, 0));
+    std::array<float, size> base {};
+    for (int factor : { 1, 2, 4 }) {
+        CAPTURE(factor);
+        SpectralFrameTransformStage transforms;
+        SpectralOscillatorFrameRenderer renderer(transforms);
+        REQUIRE(renderer.prepare(plan, plan.oscillatorRegions.front(), 512));
+        CycleDsp::SpectralStageCaptureRecorder padded;
+        REQUIRE(padded.prepare(512, 0));
+        auto& capture = factor == 1 ? reference : padded;
+        AudioVoiceContext voice;
+        voice.spectralStageCapture = &capture;
+        PreparedOscillatorProcessContext context;
+        context.voice = &voice;
+        context.timing.sampleRate = sampleRate;
+        std::array<float, 512> left {}, right {};
+        REQUIRE(renderer.renderFrame(size, 67, context, 0, 0., 1,
+                { left.data(), size * factor }, { right.data(), size * factor }));
+        for (auto stage : { CycleDsp::SpectralStage::MagnitudeRaster,
+                            CycleDsp::SpectralStage::PhaseRaster,
+                            CycleDsp::SpectralStage::PostLayerSpectrum }) {
+            const auto* expected = reference.record(stage, 0);
+            const auto* actual = capture.record(stage, 0);
+            REQUIRE(expected != nullptr);
+            REQUIRE(actual != nullptr);
+            REQUIRE(actual->primary.size() == harmonics);
+            REQUIRE(actual->primary.normDiffL2(expected->primary) == 0.f);
+            if (stage == CycleDsp::SpectralStage::PostLayerSpectrum) {
+                REQUIRE(actual->secondary.size() == harmonics);
+                REQUIRE(actual->secondary.normDiffL2(expected->secondary) == 0.f);
+                REQUIRE(actual->primary.normL2() > 0.f);
+            }
+        }
+        if (factor == 1) {
+            std::copy_n(left.begin(), size, base.begin());
+        }
+        for (int i = 0; i < size; ++i) {
+            REQUIRE(left[(size_t) (i * factor)] == Catch::Approx(base[(size_t) i]).margin(1.e-5));
+        }
+    }
 }

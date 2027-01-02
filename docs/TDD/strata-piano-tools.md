@@ -123,13 +123,19 @@ to the base and clamping. Other hosts do not enable this mapping.
 Targets 1–119 are absolute MIDI CCs on member channels. The receiver must
 handle those controllers independently. With 15 overlapping expressive
 notes the next note falls back to the track channel. A released channel may
-be reused during a release tail. Plug-ins without the negotiated transport
+be reused during a release tail. Cycle 2 captures the final utility offsets
+at note-off and the boundary in the channel event list. Only earlier utility
+events reach that tail, including when reset and reuse share a sample. Keep
+ordinary MIDI controllers live. Plug-ins without the negotiated transport
 retain the utility data offline. Track and global controls are never used
 as a fallback. Cycle 2 receives a two-semitone pitch wheel on each channel.
 
 ### Responsibility review
 
-The runtime renderer grows from 838 to 842 lines for one dispatch case.
+RealtimeGraphRenderer now shares the note, source and hard-stop end path
+(856 to 828 lines). It owns voice lifetimes and records the release boundary
+during ordered event dispatch. MidiControlState supplies fixed-size snapshots
+and filters existing timed events without allocating on the audio thread.
 MidiControlState owns channel state, ModulationSource owns offset evaluation,
 and PatchControls alone classifies utility scope using the compiled graph.
 Workspace (870 to 880 lines) retains binding and command callbacks. Its
@@ -162,7 +168,7 @@ offsets independent. Cycle 2 accepts the 14-bit pitch wheel on each channel,
 combines it with the existing oscillator glide buffer and keeps key tracking and
 note-off identity stable.
 
-RealtimeGraphRenderer grows from 842 to 856 lines. It advances existing
+RealtimeGraphRenderer advances existing
 voice pitch spans at wheel events just as it does on legato transitions.
 RealtimeMidiEventQueue preserves the two wheel bytes. No second oscillator
 or glide path is needed. SequenceNode owns track CC inheritance and releases
@@ -172,3 +178,33 @@ and keeps the live gesture and its rollback in NoteTools.
 Pitch points have a 12 px acquisition radius in Pitch. Scale controls use
 one percentage point per pixel across 199 px of relative drag. Shift gives
 ten pixels per percentage point. Double-click restores the original factor.
+
+## MIDI channel on hover
+
+After 300 ms at rest over a note or pitch handle, show the playback channel
+near the pointer. Keep toolbar tips immediate. Leaving the note or starting
+an edit clears the hint.
+
+SequenceNode records the assigned channel for each expressive event in its
+live clip cache during schedule preparation. Recompute on cache hits because
+a different placement can occupy a voice. Linked clips share event IDs, so
+look up the placement first. Workspace labels independent voices and reports
+when an expressive note uses the track channel because no voice was free.
+Ordinary notes show just the track channel. Hover never schedules playback
+or changes the saved note.
+
+## Expression interaction and precision
+
+Keep the note grid and expression plot as separate keyboard destinations.
+Entering Expression or pressing the lane routes point deletion and nudging
+there until the next grid press. Arrow keys move a marked group by 1% of
+visible duration or utility range (Shift for 0.1%) or by one MIDI CC step.
+Reuse the same constraints, linked edits and publication path as a drag.
+Keep grab offset and choose the nearest point before insertion. A captured
+point supplies its own readout. Apply sensitivity changes to new motion only.
+
+Keep normal pitch framing when changing tools. Allow closer vertical zoom
+for bends in Pitch. At compact heights give the plot additional room and an
+explicit expansion control. Keep the current target visible, expose hidden
+ones and anchor menus to the control. Check both themes and keyboard routing
+after menu dismissal, undo, drag cancellation and fine adjustment.

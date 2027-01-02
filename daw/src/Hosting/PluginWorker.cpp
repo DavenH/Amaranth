@@ -1,5 +1,6 @@
 #include "Hosting/BridgeTransport.h"
 #include "Hosting/EditorWindow.h"
+#include "Hosting/FlStudioState.h"
 #include "Hosting/PluginHosting.h"
 
 #if JUCE_MAC
@@ -71,7 +72,15 @@ private:
         plugin->setNonRealtime(shared.offline);
         MemoryBlock state;
         if (link.directory.getChildFile("state").loadFileAsData(state) && state.getSize()) {
-            plugin->setStateInformation(state.getData(), (int) state.getSize());
+            if (plugin->getPluginDescription().fileOrIdentifier == flIdentifier
+                    && state.getSize() >= 22 && !memcmp(state.getData(), "FLhd", 4)) {
+                if (!loadFlStudioVoice(*plugin, state)) {
+                    fail("Cannot initialise the FL Studio AU program");
+                    return;
+                }
+            } else {
+                plugin->setStateInformation(state.getData(), (int) state.getSize());
+            }
         }
         plugin->setPlayHead(this);
         plugin->enableAllBuses();

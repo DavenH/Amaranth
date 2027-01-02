@@ -12,6 +12,7 @@ public:
             Amaranth::VectorKeyPalette palette = Amaranth::VectorKeyPalette::SmokedSilver);
 
     static String getText(int note);
+    void setPalette(Amaranth::VectorKeyPalette);
     void setHighlightedNote(int note);
     [[nodiscard]] int getHighlightedNote() const { return highlightedNote; }
     void setMidiRange(const Range<int>& range);

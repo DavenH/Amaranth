@@ -4,6 +4,12 @@ namespace Daw {
 
 using namespace juce;
 
+NormalisableRange<double> ClipEditor::gainRange() {
+    NormalisableRange<double> scale(-96., 12., .1);
+    scale.setSkewForCentre(-12.);
+    return scale;
+}
+
 ClipEditor::ClipEditor(Session& owner, AudioPreview& preview) :
         session(owner)
     ,   waveforms(preview) {
@@ -17,8 +23,7 @@ ClipEditor::ClipEditor(Session& owner, AudioPreview& preview) :
     knob.setName("Clip gain");
     knob.setSliderStyle(Slider::RotaryVerticalDrag);
     knob.setTextBoxStyle(Slider::NoTextBox, false, 0, 0);
-    knob.setRange(-96., 12., 0.1);
-    knob.setSkewFactorFromMidPoint(-12.);
+    knob.setNormalisableRange(gainRange());
     knob.setMouseDragSensitivity(300);
     knob.setDoubleClickReturnValue(true, 0.);
     knob.setScrollWheelEnabled(false);

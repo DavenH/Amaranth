@@ -1,10 +1,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <vector>
 
 #include "FixedTimeCyclicFrameCompositor.h"
 
-#include <Algo/Resampling.h>
+#include "Algo/PolyphaseSinc.h"
 
 namespace CycleDsp {
 
@@ -30,6 +31,28 @@ void FixedTimeFrameClock::advance() {
     frontier += (uint64_t) interval;
 }
 
+std::vector<FixedTimeCyclicFrameCompositor::CubicWeights>
+FixedTimeCyclicFrameCompositor::makeCubicWeights(
+        FrameInterpolation interpolation, int intervalSamples) {
+    if (intervalSamples <= 0 || interpolation == FrameInterpolation::RaisedCosine) {
+        return {};
+    }
+
+    std::vector<CubicWeights> weights((size_t) intervalSamples + 1);
+    for (int i = 0; i <= intervalSamples; ++i) {
+        const float u = (float) i / (float) intervalSamples;
+        const float v = 1.f - u;
+        if (interpolation == FrameInterpolation::CatmullRom) {
+            weights[(size_t) i] = { -0.5f * u * v * v,
+                    u * (0.5f + u * (2.f - 1.5f * u)), -0.5f * u * u * v };
+        } else {
+            weights[(size_t) i] = { v * v * v / 6.f,
+                    (1.f + 3.f * u * (1.f + u * v)) / 6.f, u * u * u / 6.f };
+        }
+    }
+    return weights;
+}
+
 bool FixedTimeCyclicFrameCompositor::makeRaisedCosineWeights(
         int intervalSamples,
         Buffer<float> weights) {
@@ -48,49 +71,44 @@ bool FixedTimeCyclicFrameCompositor::makeRaisedCosineWeights(
 
 namespace {
 
-struct PeriodicPosition {
-    int mask;
-    int index;
-    float fraction;
+constexpr int taps = 16;
+using SincTable = Amaranth::PolyphaseSinc<taps, 1024>;
 
-    Resampling::Hermite6 coefficients(Buffer<float> frame) const;
+const SincTable& sincTable() {
+    // A doubled IFFT leaves the upper half of the table spectrum empty.
+    static const auto table = [] {
+        SincTable kernel;
+        kernel.prepare(SincTable::Kaiser(12.5));
+        return kernel;
+    }();
+    return table;
+}
+
+struct PeriodicPosition : SincTable::Position {
     float sample(Buffer<float> frame) const;
-    float sample(const Resampling::Hermite6* table) const;
-
-    template<typename Source>
-    float blend(const Source& previous, const Source& target, float weight) const;
+    float blend(Buffer<float> previous, Buffer<float> target, float weight) const;
 };
 
 PeriodicPosition positionFor(int size, double phaseCycles) {
-    const double position = phaseCycles * size;
-    const int index = (int) position;
-    return { size - 1, index, (float) (position - index) };
-}
-
-Resampling::Hermite6 PeriodicPosition::coefficients(Buffer<float> frame) const {
-    return Resampling::hermite6Coefficients(
-            frame[(index - 2) & mask],
-            frame[(index - 1) & mask],
-            frame[index & mask],
-            frame[(index + 1) & mask],
-            frame[(index + 2) & mask],
-            frame[(index + 3) & mask]);
+    return { sincTable().at(phaseCycles * size) };
 }
 
 float PeriodicPosition::sample(Buffer<float> frame) const {
-    return coefficients(frame).evaluate(fraction);
-}
-
-float PeriodicPosition::sample(const Resampling::Hermite6* table) const {
-    return table[index & mask].evaluate(fraction);
-}
-
-template<typename Source>
-float PeriodicPosition::blend(const Source& previous, const Source& target, float weight) const {
-    const float start = sample(previous);
-    if (weight == 0.f) {
-        return start;
+    const float* samples = frame.get();
+    SincTable::Row wrapped;
+    if (index < 0 || index + taps > frame.size()) {
+        for (int i = 0; i < taps; ++i) {
+            wrapped[(size_t) i] = samples[(index + i) & (frame.size() - 1)];
+        }
+        samples = wrapped.data();
+    } else {
+        samples += index;
     }
+    return apply(samples);
+}
+
+float PeriodicPosition::blend(Buffer<float> previous, Buffer<float> target, float weight) const {
+    const float start = sample(previous);
     return start + weight * (sample(target) - start);
 }
 
@@ -124,38 +142,14 @@ void FixedTimeCyclicFrameCompositor::renderPeriodicFrame(
     }
 }
 
-void FixedTimeCyclicFrameCompositor::prepare(int maximumFrameSize, size_t lookupsPerInterval) {
-    frameSize = 0;
-    // Only precompute when the lanes will make at least one lookup per knot on average.
-    const size_t coefficientCapacity = std::min((size_t) jmax(0, maximumFrameSize), lookupsPerInterval);
-    previousFrame.coefficients.resize(2 * coefficientCapacity);
-    targetFrame.coefficients.resize(2 * coefficientCapacity);
-}
-
-bool FixedTimeCyclicFrameCompositor::Frame::canPrepare(int size) const {
-    return (size_t) size <= coefficients.size() / 2;
-}
-
-const Resampling::Hermite6* FixedTimeCyclicFrameCompositor::Frame::channelCoefficients(
-        size_t channel, int size) const {
-    return coefficients.data() + (mono ? 0 : channel * size);
+void FixedTimeCyclicFrameCompositor::prepare() {
+    (void) sincTable();
 }
 
 void FixedTimeCyclicFrameCompositor::Frame::update(
         const std::array<Buffer<float>, 2>& input, int size) {
-    samples = input;
+    samples = { input[0].withSize(size), input[1].withSize(size) };
     mono = std::memcmp(input[0].get(), input[1].get(), size * sizeof(float)) == 0;
-    if (!canPrepare(size)) {
-        return;
-    }
-
-    for (size_t channel = 0; channel < (mono ? 1u : 2u); ++channel) {
-        auto* table = coefficients.data() + channel * size;
-        for (int i = 0; i < size; ++i) {
-            const PeriodicPosition position { size - 1, i, 0.f };
-            table[i] = position.coefficients(input[channel]);
-        }
-    }
 }
 
 void FixedTimeCyclicFrameCompositor::setFrames(
@@ -169,6 +163,7 @@ void FixedTimeCyclicFrameCompositor::setFrames(
     }
     frameSize = size;
     previousFrame.update(previous, size);
+    oldestFrame = olderFrame = previousFrame;
     targetFrame.update(target, size);
 }
 
@@ -177,7 +172,9 @@ void FixedTimeCyclicFrameCompositor::advanceFrame(const std::array<Buffer<float>
         frameSize = 0;
         return;
     }
-    std::swap(previousFrame, targetFrame);
+    oldestFrame = olderFrame;
+    olderFrame = previousFrame;
+    previousFrame = targetFrame;
     targetFrame.update(target, frameSize);
 }
 
@@ -189,14 +186,27 @@ std::array<float, 2> FixedTimeCyclicFrameCompositor::composeStereo(
     const auto position = positionFor(frameSize, phaseCycles);
     const float weight = jlimit(0.f, 1.f, targetWeight);
     const auto blend = [&](size_t channel) {
-        if (targetFrame.canPrepare(frameSize)) {
-            return position.blend(previousFrame.channelCoefficients(channel, frameSize),
-                    targetFrame.channelCoefficients(channel, frameSize), weight);
-        }
         return position.blend(previousFrame.samples[channel], targetFrame.samples[channel], weight);
     };
     const float left = blend(0);
     return { left, previousFrame.mono && targetFrame.mono ? left : blend(1) };
+}
+
+std::array<float, 2> FixedTimeCyclicFrameCompositor::composeStereo(
+        double phaseCycles, CubicWeights weights) const {
+    if (frameSize == 0) {
+        return {};
+    }
+    const auto position = positionFor(frameSize, phaseCycles);
+    const auto blend = [&](size_t channel) {
+        const float base = position.sample(olderFrame.samples[channel]);
+        return base + weights.first * (position.sample(oldestFrame.samples[channel]) - base)
+                + weights.third * (position.sample(previousFrame.samples[channel]) - base)
+                + weights.fourth * (position.sample(targetFrame.samples[channel]) - base);
+    };
+    const float left = blend(0);
+    const bool mono = oldestFrame.mono && olderFrame.mono && previousFrame.mono && targetFrame.mono;
+    return { left, mono ? left : blend(1) };
 }
 
 float FixedTimeCyclicFrameCompositor::compose(const FixedTimeCyclicFrameSampleRequest& request) {

@@ -1,12 +1,8 @@
 # Semantic Code Map
 
-Use this map to choose the first directory or interface to inspect. It is a
-curated routing index, not a file manifest: this repository has thousands of
-tracked files, and an exhaustive inline inventory would consume context while
-hiding the important ownership boundaries.
+Use this index to choose the first directory or interface to inspect.
 
-Each mapped description states purpose and useful reuse in at most 120
-characters. Run `python3 scripts/check_code_map.py` after editing this file.
+Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Maintenance Contract
 
@@ -27,8 +23,9 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 ## Strata (DAW)
 
+- `daw/src/Import/`, `daw/src/Import/FlpSlides.cpp`, `daw/src/Import/FlpSytrus.cpp`, `daw/src/Hosting/FlStudioState.cpp` — FLP score, slide curves, insert matches, Cycle recall and Sytrus rack discovery and pitch routing.
 - `daw/src/Main.cpp`, `daw/src/UserSettings.h`, `daw/src/Hosting/` — Strata startup, settings, sessions, scans, build selection, relinking, probes and shared-memory plugin helpers.
-- `daw/src/UI/PluginMenu.cpp`, `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Plug-in and build menus, hosted view selection, local preferences and grouped parameter controls.
+- `daw/src/UI/PluginMenu.cpp`, `daw/src/Hosting/EditorWindow.cpp`, `daw/src/UI/ParameterEditor.cpp` — Plug-in and build menus, Inlay discovery, hosted views, local preferences and grouped parameter controls.
 - `daw/src/UI/StepEditor.cpp`, `daw/src/UI/StepView.cpp`, `daw/src/Project/Kit.h`, `daw/src/Playback/StudioKit.cpp` — Steps gestures, velocity, drum lanes, timing, clip previews, built-in voices and per-lane samples.
 - `daw/src/Hosting/VoiceTargets.h`, `daw/src/Hosting/VoiceTargets.cpp`, `daw/src/Hosting/Automation.h`, `daw/src/UI/Automation.cpp` — VST3 state requests, per-voice target discovery, hosted parameter menus and slot-bound automation lanes.
 - `daw/src/UI/AutomationRecorder.h`, `daw/src/Project/AutomationTake.h` — Cursor-synced CC fader, touch recording, reduction and curve splicing.
@@ -36,18 +33,21 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/UI/XYRecorder.h`, `daw/src/Project/AutomationLane.h` — Track volume, pan and CC curves, XY audition and recording across clips and gaps.
 - `daw/src/UI/Trackpad.h`, `daw/src/UI/Trackpad_mac.mm` — Trackpad axis detection for independent time and pitch zoom.
 - `daw/src/Playback/OutputClock.h`, `daw/src/UI/AudioSettings.cpp`, `lib/src/Midi/PlaybackCursor.h` — Output preferences, monitoring and audible cursor timing.
-- `daw/src/UI/Ruler.cpp` — Arrangement time scale, scrubbing, grid snapping and loop range gestures.
-- `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Lane selection and collision-free group movement.
+- `daw/src/UI/Ruler.cpp`, `daw/src/UI/ClipSelection.cpp`, `daw/src/Project/ClipPlacement.cpp` — Scrubbing, snapping, loops, lane selection and collision-free group movement.
 - `daw/src/UI/`, `daw/src/UI/Automation.cpp`, `daw/src/UI/SpectrumLane.cpp`, `daw/src/UI/Versions.cpp`, `daw/src/UI/NoteReview.cpp`, `daw/src/UI/MidiTransferView.cpp`, `daw/src/UI/HistoryTimeline.cpp`, `daw/src/UI/EditHistory.cpp`, `daw/src/UI/HistoryTree.cpp`, `daw/src/UI/HistoryChange.cpp` — Arrangement, automation, channel signals, edit history sidebar, score comparisons and MIDI retrieval.
 - `daw/src/UI/TrackHeader.cpp`, `daw/src/UI/Mixer.cpp`, `daw/src/UI/ConnectionMenu.cpp`, `daw/src/UI/ConnectionPanel.cpp` — Channel layout, gain, meters, inserts, routing editors and playhead CC values.
-- `daw/src/UI/Icons.cpp`, `daw/src/UI/Surface.cpp` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.
+- `daw/src/UI/Icons.cpp`, `lib/src/UI/ToolbarIcons.cpp`, `daw/src/UI/Surface.cpp`, `lib/src/UI/InstrumentTheme.h` — Shared rotary and fader drawing, toolbar icons, Fold and Mesa themes.
 - `daw/AGENTS.md`, `daw/README.md`, `scripts/daw_happy_arp.py` — Composition, mixing, scripting, builds, tests and a linked MIDI pattern demo.
 - `daw/src/Commands/`, `daw/src/Commands/Recovery.cpp`, `daw/src/Commands/HistoryAudition.cpp`, `daw/src/Commands/MidiTransfer.cpp`, `daw/src/Project/`, `daw/src/Project/Connection.h`, `daw/src/Project/RevisionStore.cpp`, `daw/src/Project/History.cpp`, `daw/src/Project/NoteComparison.cpp`, `daw/src/Project/MidiMerge.cpp`, `daw/src/Project/MidiLineage.cpp` — Commands, routing validation, archives, recovery, version history, isolated audition and MIDI comparison and merge.
 - `daw/src/Commands/PluginEdits.cpp`, `daw/src/Project/EditJournal.h`, `daw/src/Project/EditJournal.cpp`, `daw/src/Project/JournalFile.cpp`, `daw/src/Project/HistoryFile.cpp`, `daw/src/Project/HistoryExport.cpp` — Hosted edit capture, per-variation undo, verified local history and export.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
-- `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
+- `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h`, `daw/src/Hosting/SampleTransfer.cpp`, `sdk/sample-editor/ISampleEditor.h`, `inlay/SampleEditor.cpp` — Clip gain, trims, waveforms, audition, kit picker, insertion and native VST3 file, region and folder transfer.
 - `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/src/Playback/Routing.cpp`, `daw/src/Playback/ChannelLink.cpp`, `daw/tests/` — Clip schedules, channel routing, sidechains, Room returns, timing and VST3 tests.
 - `daw/src/Playback/Engine.cpp`, `daw/src/Playback/Render.cpp`, `daw/src/Playback/InstrumentGraph.cpp`, `daw/src/Playback/RenderPool.h`, `daw/src/Playback/DeviceRenderPool.cpp` — Mixer routing, WAV export, independent instrument graphs, batch dispatch and device workers.
+
+## Inlay
+
+- `inlay/Processor.cpp`, `inlay/Instrument.cpp`, `inlay/Playback.cpp`, `inlay/Editor.cpp`, `inlay/EnvelopeEditor.cpp`, `inlay/KeyMap.cpp`, `inlay/Waveform.cpp`, `inlay/Tests.cpp`, `scripts/run_inlay.py` — VST3 sampler, pitch analysis, cycle playback, editable ADSR, key map, native editor tests and launch in Strata.
 
 ## Stereo Effects
 
@@ -55,12 +55,12 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `effects/Chorus.cpp`, `effects/ChorusEngine.h` — Selectable 2–8 voices per side, cross-channel feedback and mono return.
 - `effects/Processor.h`, `effects/MaximizerEditor.cpp`, `effects/GainEditor.h`, `effects/TailEnvelope.cpp` — Dial groups for Chorus, Reverb and Distortion, Maximizer band layout, gain overlays and dB envelopes.
 - `effects/Reverb.cpp`, `effects/TailState.cpp`, `effects/TailRails.cpp`, `effects/TailMesh.cpp`, `effects/TailEditor.cpp`, `effects/TailSession.cpp`, `effects/TailMeshEditor.cpp`, `effects/TailGainEditor.cpp` — Reverb synthesis, stereo linking, offline EQ, paired vertex rails, envelope timing, undo and audition.
-- `lib/src/Algo/AutoModeller.cpp`, `lib/src/Algo/AutoModellerInteractor.cpp`, `effects/DistortionModel.cpp`, `effects/DistortionEditor.cpp`, `effects/DistortionControls.h`, `effects/ImpulseLoadDialog.cpp`, `effects/ShaperInputMeter.h`, `effects/PreparedSlots.h` — Distortion stages, shaper meters, IR import, curve fitting, Cycle interactor adapter and worker publication.
+- `lib/src/Algo/AutoModeller.cpp`, `lib/src/Algo/AutoModellerInteractor.cpp`, `effects/DistortionModel.cpp`, `effects/DistortionEditor.cpp`, `effects/DistortionControls.h`, `effects/ImpulseLoadDialog.cpp`, `effects/ShaperInputMeter.h` — Distortion stages, shaper meters, IR import, curve fitting, Cycle interactor adapter and worker publication.
 
 ## Shared Library
 
 - `lib/src/Automation/SessionTransport.h`, `lib/tests/Support/SocketClient.h` — Local JSON-lines server and test client for Cycle 2 and DAW.
-- `lib/src/UI/GrainWash.h` — Seeded grain for the keyboard and plots, shared effect trace gradient and accent.
+- `lib/src/UI/GrainWash.h`, `lib/src/UI/PlotGrid.h` — Shared plot grids, cached pigment and trace fills for Inlay and effects.
 - `lib/src/UI/Properties/`, `lib/src/UI/Properties/RotaryDial.h` — Property rows, precision sliders, value editing, segmented choices and the Cycle 2, Strata and effects dial.
 - `lib/src/UI/DialogLookAndFeel.h`, `lib/src/UI/ButtonPainting.h`, `lib/src/UI/HeadingFont.h`, `lib/src/UI/HeadphonePan.h` — Shared dialogs, buttons, Avenir Next font weights with system fallback and pan display.
 - `lib/src/Midi/` — Shared MIDI editor, edit history, palette, playback order and controller interpolation.
@@ -69,11 +69,11 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/CMakeLists.txt` — Builds AmaranthLib and its tests; reuse its dependency and platform configuration.
 - `lib/src/Array/Buffer.h` — Primary numeric buffer abstraction; reuse transforms and reductions before scalar loops.
 - `lib/src/Array/VecOps.h` — Platform-vectorized primitives; reuse for bulk math and normalization.
-- `lib/src/Algo/`, `lib/src/Algo/ConvReverb.h` — FFT, resampling, Oversampler, FirDecimator and shared partitioned convolution for Cycle and Reverb.
+- `lib/src/Algo/`, `lib/src/Algo/PolyphaseSinc.h`, `lib/src/Algo/ConvReverb.h` — FFT, polyphase sinc for Cycle and Inlay, streaming FIR decimation and partitioned convolution.
 - `lib/src/Algo/StreamingStft.h`, `lib/src/UI/SpectrumHistory.h`, `lib/src/UI/SignalPreview.h` — Live and offline waveform density, shared Soft Alum colours and STFT views.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
-- `lib/src/Audio/`, `lib/src/Audio/StereoGain.h` — WavePeriodFolding and WavePeriodSpectrum for Cycle 1/2, stereo gain and pan for Strata and Balance.
-- `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and the gain law used by processing and plots.
+- `lib/src/Audio/`, `lib/src/Audio/StereoGain.h`, `lib/src/Audio/SampleStream.h`, `lib/src/Audio/SampleStream.cpp`, `lib/src/Audio/PreparedSlots.h` — Stereo gain and pan, paged playback, audio publication and shared WavePeriodFolding and WavePeriodSpectrum analysis.
+- `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Periodic sinc playback, spectral frame interpolation, linked compression and shared gain law.
 - `lib/src/Audio/CycleHostControls.h`, `lib/src/Audio/HostParameters.h` — Shared JUCE controls, gestures and block delivery.
 - `lib/src/Audio/Filters/` — Filters and delay primitives for node processors.
 - `lib/src/Curve/HarmonicCurveTable.h` — Time-domain oscillator projection and sharpness-dependent knot spacing for both Cycle versions.
@@ -125,7 +125,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/Graph/NodeDefinition.h` — Node types, ports, defaults, constraints, and synthesis capability metadata.
 - `cycle-v2/src/Runtime/GraphRuntime.h`, `cycle-v2/src/Runtime/NodePerformance.h` — Compiled graph lifecycle and sampled per-step CPU costs for audio telemetry and benchmarks.
 - `cycle-v2/src/Runtime/GraphAudioExecutor.h`, `cycle-v2/src/Runtime/SpectralFrameTransformStage.h` — Serial voices share executor FFT scratch. Audio cursors, delay tempo, pre-wet monitoring and PreviewTraversal timing.
-- `cycle-v2/src/Runtime/OscillatorGuideRandom.h`, `cycle-v2/src/Runtime/PreparedCycleEnvelopeBank.h`, `cycle-v2/src/Runtime/SpectralOscillatorFrameRenderer.h` — Note seeds and oscillator noise. Unison shares spectral clocks and frames across matching scratch positions.
+- `cycle-v2/src/Runtime/OscillatorGuideRandom.h`, `cycle-v2/src/Runtime/PreparedCycleEnvelopeBank.h`, `cycle-v2/src/Runtime/SpectralOscillatorFrameRenderer.h` — Note seeds, noise and shared Unison frames. Oversampled time sources feed the original harmonic grid and padded IFFT.
 - `cycle-v2/src/Runtime/GraphPreviewExecutor.h` — Scoped preview extraction, full-band spectrum sizing and view-specific row reduction.
 - `cycle-v2/src/Runtime/SignalProbeWaveformCapture.h` — Snapshot-scoped continuous Spy audition reuse and compatible multi-probe capture.
 - `scripts/test_cycle_v2_gain_spies.py` — Native Gain-to-Spy amplitude and undo regression with exported frames.
@@ -154,13 +154,13 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/UI/NodePalette.h`, `cycle-v2/src/UI/PresetStepper.h`, `cycle-v2/src/UI/GuideCurveShelf.h`, `cycle-v2/src/UI/PresetBrowserPage.h` — Node menus, curve strip, tagged preset menu and modal Presets and Samples tabs in app and plug-in.
 - `scripts/test_cycle_v2_console_sidebar.py`, `scripts/test_cycle_v2_curve_transport_polish.py`, `scripts/test_cycle_v2_pattern_loop.py` — Native menu switching, repaint isolation, node placement, curve strip, browser and audition checks.
 - `cycle-v2/src/UI/ReferenceAssetBrowser.h`, `cycle-v2/src/UI/LibraryThumbnailCache.h`, `cycle-v2/src/UI/SidebarMediaRow.h`, `scripts/test_cycle_v2_asset_previews.py` — Sample folders, shared card layout and visible waveform preview requests.
-- `lib/src/Algo/WaveformDensity.h`, `cycle-v2/src/UI/ReferenceWaveformPreview.h`, `cycle-v2/src/UI/ReferenceWaveformView.h` — Paired waveform density shared with Strata, exact trace masks and cached previews.
+- `lib/src/Algo/WaveformDensity.h`, `lib/src/UI/WaveformImage.h`, `cycle-v2/src/UI/ReferenceWaveformPreview.h`, `cycle-v2/src/UI/ReferenceWaveformView.h` — Paired waveform density, live colour mapping, soft backing, exact trace masks and cached previews.
 - `scripts/fixtures/cycle-v2-agent-spy-waveform-reuse.json` — Checks unchanged tray analysis and presentation invalidation.
 - `cycle-v2/src/UI/WaveformHeatRenderer.h`, `scripts/fixtures/cycle-v2-agent-waveform-zoom-performance.json` — GPU waveform coverage/heat composition and zoom performance workload.
 - `cycle-v2/src/UI/NodePortGeometry.h`, `cycle-v2/src/UI/OutputMeterPresentation.h`, `lib/src/UI/Properties/VerticalDialDrag.h` — Side port offsets, gain dial, peak arc and continuous Shift precision for Gain, MIDI and effect knobs.
 - `lib/src/Automation/CurveSegment.h`, `lib/src/Midi/ControlBend.h`, `lib/src/Midi/ControlCurve.h`, `lib/src/Midi/ControlCurveView.h`, `lib/src/Midi/PresetMidiEditorAutomation.cpp` — Shared rational bend geometry, grip gestures, MIDI editing and incremental previews.
 - `lib/src/Midi/VoiceModulation.h`, `lib/src/Midi/ExpressionLane.h`, `lib/src/Midi/ExpressionLane.cpp`, `lib/src/Midi/ExpressionLaneView.cpp`, `lib/src/Midi/ExpressionLaneEdit.cpp`, `lib/src/Midi/ExpressionClipboard.cpp` — Strata expression targets, voice events, visibility modes, linked edits and cross-project curve transfer.
-- `lib/src/Midi/MidiPatternMiniMap.h`, `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorSelection.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp`, `lib/src/Midi/NoteExpression.h`, `lib/src/Midi/NoteTools.cpp`, `lib/src/Midi/NoteToolsPitch.cpp`, `lib/src/Midi/NoteToolsView.cpp`, `scripts/fixtures/cycle-v2-agent-midi-editor-layout.json` — Piano roll, CC lanes and overview. Strata tools for pitch curves, group timing, length and velocity brush.
+- `lib/src/Midi/MidiPatternMiniMap.h`, `lib/src/Midi/PresetMidiEditor.h`, `lib/src/Midi/PresetMidiEditor.cpp`, `lib/src/Midi/PresetMidiEditorSelection.cpp`, `lib/src/Midi/PresetMidiEditorView.cpp`, `lib/src/Midi/NoteExpression.h`, `lib/src/Midi/NoteTools.cpp`, `lib/src/Midi/NoteToolsPitch.cpp`, `lib/src/Midi/NoteToolsView.cpp`, `scripts/fixtures/cycle-v2-agent-midi-editor-layout.json` — Piano roll, CC lanes, overview, shared pitch contours for editing and history, group timing, length and velocity brush.
 - `cycle-v2/src/UI/PerformanceKeyboard.cpp`, `cycle-v2/src/UI/PerformanceKeyboardKeys.cpp`, `cycle-v2/src/UI/PerformanceKeyboardChrome.cpp`, `cycle-v2/src/UI/NodeCanvasAuditionControllers.cpp`, `lib/src/Midi/PatternPlaybackSchedule.h`, `cycle-v2/src/UI/PerformanceWaveformPreview.h`, `scripts/test_cycle_v2_performance_waveform.py` — Keyboard, waveform, transport, canvas MIDI node layout and note and pattern playback.
 - `cycle-v2/tests/` — Graph, runtime, node, UI, serialization, operation-count, and automation contracts.
 - `cycle-v2/tests/fixtures/editor-interactions.cyclegraph`, `cycle-v2/tests/fixtures/presets/`, `cycle-v2/tests/AudioPresetFixture.h` — Frozen editor and audio inputs for tests, automation and parity checks.

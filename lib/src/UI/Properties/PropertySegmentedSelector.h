@@ -19,6 +19,8 @@ struct PropertySegmentOption {
 
 class PropertySegmentedSelector final : public juce::Component {
 public:
+    enum ColourIds { trackColourId = 0x2a10001, selectionColourId, labelColourId };
+
     explicit PropertySegmentedSelector(std::vector<PropertySegmentOption> options);
     ~PropertySegmentedSelector() override;
 

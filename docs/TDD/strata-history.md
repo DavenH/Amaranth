@@ -305,7 +305,7 @@ versions to their parent versions. Give each variation a named lane even
 before its first edit. Use the active journal baseline for its starting
 point. Fork at sourceEdit when retained or at the recorded parent and
 use a narrow graph beside newest-first rows. Show secondary paths in
-All paths and hide them in Current only. Keep checkpoints and prior
+All paths and hide them in Current path. Keep checkpoints and prior
 scores accessible. Annotate the current position separately from the
 inspected row. Never add an edit for undo or redo. Go to current resumes
 following live changes. Preserve manual inspection by stable ID on refresh.
@@ -314,8 +314,8 @@ Reuse Session's next action descriptions and toolbar commands for travel.
 Store small scalar summary values during the existing review pass. Avoid
 retaining score trees, processor state or arrays in row metadata. Use
 relative minutes and hours for the first 24 hours and a short date after.
-Keep the Change heading and both value columns at fixed positions across
-edit types. Show the selected edit against its logical predecessor even
+Keep the Change column fixed. Combine the two endpoints and show shared
+units once. Show the selected edit against its logical predecessor even
 when another path intervenes. Remove the time axis, pin, draggable
 endpoints and horizontal lanes. Up and Down inspect adjacent rows. Keep
 Left for older and Right for newer. Offer direct navigation to the parent
@@ -333,18 +333,34 @@ Set STRATA_TREE to an absolute PNG path for native workspace captures.
 
 ### Compact review rows
 
-Use one 32-point row per edit. Keep graph markers and operation icons separate.
-Align Edit, Before, After, Branch and Age with a fixed header. Leave absent
-values blank. A collapsed group compares the first input with the last
-output. Keep its disclosure separate from row selection. Preserve the
-current ring and the separate inspection highlight. Only show tooltips
-for clipped fields, hidden information or non-obvious actions.
+Use the By object layout with a 497–589 point overlay at 41.4% of the workspace,
+capped below half the window. Keep nine 32-point edits at default height and
+six at minimum. Align Edit, Object, Change and Age. Reserve 76 points for age.
+Use present-tense actions, name the object type and tint user names. Keep
+checkpoint landmarks distinct. Show the branch beside the inspected subject.
+Keep separate cues for the inspected row, live position and run disclosure.
 
-Reserve six visible edits at minimum height and nine at the default size.
-Use single-line navigation and undo controls. Put the subject in the
-audition toolbar, deduplicate equal clip and track names and keep Change
-fixed above the preview. Give the remaining height to the comparison.
-Check a multi-passage note diff at minimum size and both themes.
+Use event identity during the existing journal review pass to distinguish
+pitch, pitch curves, velocity, additions and removals. Name the affected note
+for a single pitch curve edit. Cache only the summary. Do not pair
+unrelated pitches in collapsed runs. Retain the selected comparison and
+the two navigation arrows. Move variation creation, selective MIDI restore
+and alternative path navigation into the menu beside Return here.
+Keep Undo and Redo bound to the live score and Audition in the footer.
+
+Draw both note states together, with a dashed ghost for Before and solid
+fill for After. Use the piano roll’s pitch contours for both states, including
+a flat note when adding or clearing a bend. Fit both to the same semitone
+scale and draw the ghost last so overlapping edges remain visible.
+The legend in the ruler and the captions above paired
+control previews become selectors during audition. Keep the preview stable
+when switching sides. Use the original dial mapping for rotary controls.
+Record continuous hosted parameters during capture. Show their normalized
+values on dials and keep the exact display strings. Use text for discrete
+parameters and older records without control metadata.
+Remove duplicate captions, the separate change heading and the footer tabs.
+Check compact and wide layouts, both themes, linked clips, grouped and
+individual edits, isolated playback, selective transfer and whole-score recall.
 
 ### Comparing score edits
 
@@ -352,8 +368,7 @@ Match detached score nodes by identity. Compare the actual endpoints,
 including defaults for previously unset controls. Combine read-only
 setting changes with the existing linked MIDI comparisons in a single
 list. Name the track and control in the sidebar. Show which clip placements
-share edits. Show gain, tempo and slider values on aligned read-only
-scales. Capture automatable plug-in values alongside UI-thread state
+share edits. Show paired read-only values with the corresponding control geometry. Capture automatable plug-in values alongside UI-thread state
 captures. Keep the names and formatted values of the first 64 changed
 parameters, the total count and available preset titles with the private
 journal payload. Expose only the review metadata in the log. Draw automation with the arrangement preview on
@@ -439,7 +454,7 @@ two-way browser intact and adds Main, Overlay and Result only during transfer.
 
 ### Native transfer view
 
-Open Retrieve on the selected MIDI row in the history dock or saved
+Open Restore selected notes from the history actions menu or Retrieve in the saved
 comparison. Use the selected side as the incoming endpoint and the other
 as the base. When the selected side is the current journal tip, offer the
 opposite endpoint. Direct comparisons to another variation use ancestry.

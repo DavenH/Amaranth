@@ -128,6 +128,7 @@ private:
         bool active {};
         bool released {};
         VoiceNoteState notes;
+        MidiControlState::UtilityRelease utilityRelease;
         size_t pitchRenderedThrough {};
     };
 
@@ -140,8 +141,8 @@ private:
             VoicePlaybackCapture* playback);
     void capturePlaybackBefore(VoicePlaybackCapture* playback, size_t sampleOffset);
     void applyEvent(const RealtimeMidiEvent& event, size_t sampleOffset);
-    void releaseSource(MidiEventSource source, size_t sampleOffset, int channel = 0);
-    void resetSource(MidiEventSource source, size_t sampleOffset, int channel = 0);
+    void endVoice(Voice& voice, size_t sampleOffset, NoteLifecycleType type);
+    void endSource(MidiEventSource source, size_t sampleOffset, NoteLifecycleType type, int channel = 0);
     Voice& allocateVoice(const RealtimeMidiEvent& event, size_t sampleOffset);
     void retargetVoice(Voice& voice, int noteNumber, size_t sampleOffset);
     void renderPitchThrough(Voice& voice, size_t sampleOffset);

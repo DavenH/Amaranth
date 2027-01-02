@@ -6,6 +6,7 @@
 #include "Runtime/PreparedTrimeshMorphBinding.h"
 #include "Runtime/SpectralFrameGraphCombiner.h"
 
+#include <Audio/CycleDsp/OscillatorLaneCore.h>
 #include <Audio/CycleDsp/SpectralLayerCore.h>
 #include <Audio/CycleDsp/SpectralStageCapture.h>
 #include <Util/LogRegionMapping.h>
@@ -81,8 +82,10 @@ bool SpectralOscillatorFrameRenderer::prepare(
         int maximumFrameSizeToUse,
         const std::vector<NodeAudioProcessor*>& processors,
         int laneCount,
-        const String& pitchEnvelopeNodeId) {
+        const String& pitchEnvelopeNodeId,
+        int timeOversamplingToUse) {
     if (!supports(plan, region)
+            || !CycleDsp::OscillatorLaneCore::supportsOversampling(timeOversamplingToUse)
             || !SpectralFrameTransformStage::supportsFrameSize(
                     maximumFrameSizeToUse)) {
         return false;
@@ -98,6 +101,9 @@ bool SpectralOscillatorFrameRenderer::prepare(
             pitchEnvelopeNodeId)) {
         return false;
     }
+    timeOversampling = 1;
+    slotOffsets.clear();
+    int storageUnits = 0;
     outputSlot = -1;
     hasSpectralMesh = false;
     varyingSources.clear();
@@ -118,6 +124,13 @@ bool SpectralOscillatorFrameRenderer::prepare(
         for (size_t outputIndex = 0;
                 outputIndex < step.outputs.size() && outputIndex < operation.outputs.size();
                 ++outputIndex) {
+            const bool timeSource = step.outputs[outputIndex].domain == PortDomain::TimeSignal
+                    && step.audioRole != AudioModuleRole::Ifft;
+            if (timeSource) {
+                timeOversampling = timeOversamplingToUse;
+            }
+            slotOffsets.push_back(storageUnits);
+            storageUnits += timeSource ? timeOversampling : 1;
             operation.outputs[outputIndex] = slotCount++;
             slotsForStep[(size_t) stepIndex][outputIndex] = operation.outputs[outputIndex];
         }
@@ -166,7 +179,9 @@ bool SpectralOscillatorFrameRenderer::prepare(
             case AudioModuleRole::MeshSource:
             case AudioModuleRole::WaveSource: {
                 operation.source = SpectralFrameSourceRenderer::create(
-                        plan, step, maximumFrameSize, &cycleEnvelopes, laneCount);
+                        plan, step, operation.outputDomain == PortDomain::TimeSignal
+                                ? maximumFrameSize * timeOversampling : maximumFrameSize,
+                        &cycleEnvelopes, laneCount);
                 if (operation.source == nullptr) {
                     return false;
                 }
@@ -208,11 +223,11 @@ bool SpectralOscillatorFrameRenderer::prepare(
         return false;
     }
     heldSourceSlots.assign((size_t) slotCount, 0);
-    slotMemory.resize(2 * slotCount * (maximumFrameSize + 2));
+    slotMemory.resize(2 * storageUnits * (maximumFrameSize + 2));
     // Cover periods down to 24 Hz at 48 kHz without touching the full
     // detuned, pitch-bent capacity of every channel.
     const int warmFrameSize = jmin(maximumFrameSize, 2048);
-    slotMemory.withSize(2 * slotCount * (warmFrameSize + 2)).zero();
+    slotMemory.withSize(2 * storageUnits * (warmFrameSize + 2)).zero();
     const int maximumBinCount = RealFftFullPolarSpectrum::binCountForBufferSize(
             maximumFrameSize);
     if (hasVaryingScratch()) {
@@ -235,7 +250,7 @@ bool SpectralOscillatorFrameRenderer::prepare(
     CycleDsp::SpectralLayerCore::preparePhaseHarmonicScale(
             phaseHarmonicScale.withSize(maximumBinCount - 1));
 
-    if (!transformStage.prepare(maximumFrameSize)) {
+    if (!transformStage.prepare(maximumFrameSize * jmax(2, timeOversampling))) {
         return false;
     }
     reset();
@@ -293,7 +308,8 @@ bool SpectralOscillatorFrameRenderer::renderFrame(
         Buffer<float> left,
         Buffer<float> right,
         bool refreshTimeSources,
-        SpectralFrameSet* targets) {
+        SpectralFrameSet* targets,
+        const CycleDsp::UnisonVoiceLayout* playbackLanes) {
     return renderFrameInternal(
             frameSize,
             midiNote,
@@ -304,7 +320,8 @@ bool SpectralOscillatorFrameRenderer::renderFrame(
             left,
             right,
             refreshTimeSources,
-            targets);
+            targets,
+            playbackLanes);
 }
 
 bool SpectralOscillatorFrameRenderer::renderFrameInternal(
@@ -317,12 +334,14 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
         Buffer<float> left,
         Buffer<float> right,
         bool refreshTimeSources,
-        SpectralFrameSet* targets) {
-    Transform* transform = transformStage.transformFor(frameSize);
-    if (transform == nullptr
+        SpectralFrameSet* targets,
+        const CycleDsp::UnisonVoiceLayout* playbackLanes) {
+    auto* forwardTransform = transformStage.transformFor(frameSize * timeOversampling);
+    auto* inverseTransform = transformStage.transformFor(left.size());
+    if (forwardTransform == nullptr || inverseTransform == nullptr
             || frameSize > maximumFrameSize
-            || left.size() != frameSize
-            || right.size() != frameSize
+            || left.size() < frameSize
+            || right.size() != left.size()
             || outputSlot < 0) {
         left.zero();
         right.zero();
@@ -342,24 +361,47 @@ bool SpectralOscillatorFrameRenderer::renderFrameInternal(
     const int bins = RealFftFullPolarSpectrum::binCountForBufferSize(frameSize);
     const int harmonics = jmin(bins - 1,
             LogRegionMapping(midiNote + LogRegionMapping::legacyMidiNoteBias).regionSize());
+    // Map the authored curves on the original grid. Limit only the resulting playback spectrum.
+    playbackHarmonics = playbackLanes != nullptr && context != nullptr
+            ? playbackLimit(*context, *playbackLanes, blockSampleOffset, bins - 1)
+            : bins - 1;
     SpectralFrameSourceRenderRequest request {
             frameSize, midiNote, harmonics, blockSampleOffset, voiceSamplePosition,
             elapsedSamples, refreshTimeSources, context, &cycleEnvelopes, &guideRandom.noise(),
             nullptr, nullptr, phaseHarmonicScale.withSize(bins - 1)
     };
-    renderRecipe(*transform, request, { left, right }, 0);
+    renderRecipe(*forwardTransform, *inverseTransform, request, { left, right }, 0);
     if (targets != nullptr && hasVaryingScratch()) {
         for (int lane = 1; lane < (int) targets->frames.size(); ++lane) {
             const int owner = matchingLane(lane);
             targets->owners[(size_t) lane] = owner;
             if (owner == lane) {
                 auto& frame = targets->frames[(size_t) lane];
-                renderRecipe(*transform, request,
-                        { frame[0].withSize(frameSize), frame[1].withSize(frameSize) }, lane);
+                renderRecipe(*forwardTransform, *inverseTransform, request,
+                        { frame[0].withSize(left.size()), frame[1].withSize(left.size()) }, lane);
             }
         }
     }
     return true;
+}
+
+int SpectralOscillatorFrameRenderer::playbackLimit(
+        const PreparedOscillatorProcessContext& context,
+        const CycleDsp::UnisonVoiceLayout& lanes,
+        size_t offset,
+        int available) const {
+    const double midiPitch = context.midiPitchAt(offset);
+    const auto envelope = context.pitchEnvelope;
+    const int index = jlimit(0, jmax(0, envelope.size() - 1), (int) (offset - context.blockSampleStart));
+    const float pitch = envelope.empty() ? 0.5f : envelope[index];
+    // The fastest lane sets the safe bandwidth for the shared frame at this frontier.
+    double fastest = 0.;
+    for (int lane = 0; lane < lanes.order; ++lane) {
+        fastest = jmax(fastest, CycleDsp::OscillatorLaneCore::angleDeltaForPitchUnit(
+                midiPitch, lanes[lane].detuneCents, hasPitchEnvelope() ? pitchEnvelopeValue(lane) : pitch,
+                context.timing.sampleRate));
+    }
+    return fastest > 0.0 ? (int) jmin((double) available, 0.5 / fastest) : available;
 }
 
 int SpectralOscillatorFrameRenderer::matchingLane(int lane) const {
@@ -374,7 +416,8 @@ int SpectralOscillatorFrameRenderer::matchingLane(int lane) const {
 }
 
 void SpectralOscillatorFrameRenderer::renderRecipe(
-        Transform& transform,
+        Transform& forwardTransform,
+        Transform& inverseTransform,
         SpectralFrameSourceRenderRequest request,
         StereoBuffer output,
         int lane) {
@@ -385,7 +428,7 @@ void SpectralOscillatorFrameRenderer::renderRecipe(
             renderCount, (uint64_t) request.voiceSamplePosition, request.midiNote);
     request.capture = &frameCapture;
     const int frameSize = request.frameSize;
-    const int binCount = RealFftFullPolarSpectrum::binCountForBufferSize(frameSize);
+    const int timeSize = frameSize * timeOversampling;
     const int activeHarmonicCount = request.activeHarmonicCount;
     const SpectralFrameGraphCombiner graphCombiner(
             frameCapture, activeHarmonicCount);
@@ -416,7 +459,9 @@ void SpectralOscillatorFrameRenderer::renderRecipe(
         AudioPerformanceMetrics::ScopedOscillatorRecipeStage measuredStage(
                 performanceCounts,
                 performanceStage);
-        const int count = valueCount(operation.outputDomain, frameSize);
+        const int count = operation.outputDomain == PortDomain::TimeSignal
+                && operation.type != OperationType::Ifft
+                ? timeSize : valueCount(operation.outputDomain, frameSize);
         auto leftOutput = slot(operation.outputs[0], 0, count);
         auto rightOutput = slot(operation.outputs[0], 1, count);
         switch (operation.type) {
@@ -434,7 +479,11 @@ void SpectralOscillatorFrameRenderer::renderRecipe(
                         : operation.type == OperationType::SpectralTrimesh
                                 ? &performanceCounts->spectralSources
                                 : &performanceCounts->timeSources;
-                const auto result = operation.source->render(request, leftOutput, rightOutput);
+                auto sourceRequest = request;
+                if (operation.source->isTimeSource()) {
+                    sourceRequest.frameSize = timeSize;
+                }
+                const auto result = operation.source->render(sourceRequest, leftOutput, rightOutput);
                 // Slots have one writer. Computed inputs never inherit a source's hold.
                 heldSourceSlots[(size_t) operation.outputs[0]] =
                         result == SpectralFrameSourceRenderer::FrameResult::Held;
@@ -454,58 +503,21 @@ void SpectralOscillatorFrameRenderer::renderRecipe(
 
             case OperationType::Fft: {
                 StereoBuffer magnitude(leftOutput, rightOutput);
-                auto phase = stereoSlot(operation.outputs[1], binCount);
+                auto phase = stereoSlot(operation.outputs[1], count);
                 bool held = heldSourceSlots[(size_t) operation.leftInput] != 0;
                 if (operation.heldSpectra) {
                     held = operation.heldSpectra->restore(lane, held, magnitude, phase);
                 }
-                transformStage.forward(transform, stereoSlot(operation.leftInput, frameSize),
+                transformStage.forward(forwardTransform, stereoSlot(operation.leftInput, timeSize),
                         magnitude, phase, activeHarmonicCount, frameCapture, held);
                 if (operation.heldSpectra && !held) {
                     operation.heldSpectra->save(lane, magnitude.left, phase.left);
                 }
                 break;
             }
-            case OperationType::Ifft: {
-                const bool mono = !operation.leftTransfer.isActive()
-                        && SpectralFrameTransformStage::identicalSpectrum(
-                                stereoSlot(operation.leftInput, binCount),
-                                operation.rightInput < 0
-                                        ? StereoBuffer {}
-                                        : stereoSlot(operation.rightInput, binCount),
-                                hasSpectralMesh ? activeHarmonicCount + 1 : binCount);
-                for (int channel = 0; channel < 2; ++channel) {
-                    auto magnitude = magnitudeScratch.withSize(binCount);
-                    auto phase = phaseScratch.withSize(binCount);
-                    slot(operation.leftInput, channel, binCount).copyTo(magnitude);
-                    if (BinarySignalMath::applyTransfer(
-                            magnitude,
-                            &operation.leftTransfer,
-                            (size_t) channel,
-                            activeHarmonicCount)) {
-                        frameCapture.capture(
-                                CycleDsp::SpectralStage::MagnitudeOperand,
-                                channel,
-                                magnitude.section(1, activeHarmonicCount));
-                    }
-                    if (operation.rightInput < 0) {
-                        phase.zero();
-                    } else {
-                        slot(operation.rightInput, channel, binCount).copyTo(phase);
-                    }
-                    transformStage.inverse(
-                            transform,
-                            magnitude,
-                            phase,
-                            slot(operation.outputs[0], channel, frameSize),
-                            activeHarmonicCount,
-                            hasSpectralMesh,
-                            frameCapture,
-                            channel,
-                            channel == 1 && mono ? leftOutput : Buffer<float> {});
-                }
+            case OperationType::Ifft:
+                reconstruct(inverseTransform, operation, output, request);
                 break;
-            }
 
             case OperationType::Add:
             case OperationType::Multiply: {
@@ -537,9 +549,63 @@ void SpectralOscillatorFrameRenderer::renderRecipe(
         }
     }
 
-    slot(outputSlot, 0, frameSize).copyTo(output.left);
-    slot(outputSlot, 1, frameSize).copyTo(output.right);
     ++renderCount;
+}
+
+void SpectralOscillatorFrameRenderer::reconstruct(
+        Transform& transform,
+        const Operation& operation,
+        StereoBuffer output,
+        const SpectralFrameSourceRenderRequest& request) {
+    const int binCount = RealFftFullPolarSpectrum::binCountForBufferSize(request.frameSize);
+    const int activeHarmonicCount = request.activeHarmonicCount;
+    const auto& frameCapture = *request.capture;
+    const auto stereo = [&](int index) {
+        return StereoBuffer(slot(index, 0, binCount), slot(index, 1, binCount));
+    };
+    const bool mono = !operation.leftTransfer.isActive()
+            && SpectralFrameTransformStage::identicalSpectrum(
+                    stereo(operation.leftInput),
+                    operation.rightInput < 0
+                            ? StereoBuffer {}
+                            : stereo(operation.rightInput),
+                    hasSpectralMesh ? activeHarmonicCount + 1 : binCount);
+    for (int channel = 0; channel < 2; ++channel) {
+        auto magnitude = magnitudeScratch.withSize(binCount);
+        auto phase = phaseScratch.withSize(binCount);
+        slot(operation.leftInput, channel, binCount).copyTo(magnitude);
+        if (BinarySignalMath::applyTransfer(
+                magnitude,
+                &operation.leftTransfer,
+                (size_t) channel,
+                activeHarmonicCount)) {
+            frameCapture.capture(
+                    CycleDsp::SpectralStage::MagnitudeOperand,
+                    channel,
+                    magnitude.section(1, activeHarmonicCount));
+        }
+        if (operation.rightInput < 0) {
+            phase.zero();
+        } else {
+            slot(operation.rightInput, channel, binCount).copyTo(phase);
+        }
+        if (playbackHarmonics < binCount - 1) {
+            CycleDsp::SpectralLayerCore::clearBinsAbove(magnitude, phase, playbackHarmonics + 1);
+        } else if (output.size() > request.frameSize && timeOversampling == 1) {
+            // A real Nyquist endpoint becomes a pair of ordinary conjugate bins.
+            magnitude.back() *= 0.5f;
+        }
+        transformStage.inverse(
+                transform,
+                magnitude,
+                phase,
+                output[channel],
+                activeHarmonicCount,
+                hasSpectralMesh,
+                frameCapture,
+                channel,
+                channel == 1 && mono ? output.left : Buffer<float> {});
+    }
 }
 
 bool SpectralOscillatorFrameRenderer::HeldSpectra::restore(
@@ -580,7 +646,7 @@ Buffer<float> SpectralOscillatorFrameRenderer::slot(
         int channel,
         int valueCount) {
     return {
-            slotMemory.get() + (2 * slotIndex + channel) * slotStride,
+            slotMemory.get() + 2 * slotOffsets[(size_t) slotIndex] * slotStride + channel * valueCount,
             valueCount
     };
 }

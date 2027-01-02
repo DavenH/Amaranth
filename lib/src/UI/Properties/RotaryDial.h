@@ -37,10 +37,15 @@ inline void paintRotaryDial(juce::Graphics& g, juce::Rectangle<float> bounds, fl
     g.setColour(highlighted ? colours.accent : colours.rim);
     g.drawEllipse(dial, scale);
     g.setColour(colours.pointer);
-    const float tip = radius - 6.f * scale;
-    const float start = jmax(4.f * scale, tip * pointerInsetRatio);
-    g.drawLine({ centre.getPointOnCircumference(start, position),
-            centre.getPointOnCircumference(tip, position) }, 2.5f * scale);
+    if (pointerInsetRatio > 0.f) {
+        const float tip = radius - 6.f * scale;
+        const float start = jmax(4.f * scale, tip * pointerInsetRatio);
+        g.drawLine({ centre.getPointOnCircumference(start, position),
+                centre.getPointOnCircumference(tip, position) }, 2.5f * scale);
+    } else {
+        g.drawLine({ centre.getPointOnCircumference(radius - 3.f * scale, position),
+                centre.getPointOnCircumference(radius + 3.f * scale, position) }, 2.f * scale);
+    }
 }
 
 // The marker follows the parameter mapping, including skew and custom ranges.

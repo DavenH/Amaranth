@@ -19,6 +19,9 @@ public:
      */
     void sampleDown(Buffer<float> src, Buffer<float> dest, bool wrapTail = false);
 
+    // Streaming integer-ratio input. Evaluate only the samples retained by decimation.
+    void decimateBlock(Buffer<float> source, Buffer<float> output);
+
     int getLatencySamples();
 
     Buffer<float> getMemoryBuffer(int size);
@@ -29,14 +32,15 @@ public:
 
 private:
     void filter(Buffer<float> samples);
+    Buffer<float> prependHistory(Buffer<float> samples);
 
     int phase {};
     int oversampleFactor { 1 };
     Buffer<float> memoryBuf;
     ScopedAlloc<float> firTaps;
     ScopedAlloc<float> firDownDly;
-#ifdef USE_ACCELERATE
     ScopedAlloc<float> inputScratch;
+#ifdef USE_ACCELERATE
     ScopedAlloc<float> outputScratch;
 #elif defined(USE_IPP)
     ScopedAlloc<Int8u> stateDownBuf;

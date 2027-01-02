@@ -19,6 +19,8 @@ public:
 
     ExpressionLane lane;
     bool expressionMode() const { return mode == Expression; }
+    bool pitchMode() const { return mode == Pitch; }
+    double pitchDetail = 0.;
 
     int height() const;
     void paint(juce::Graphics&) const;
@@ -36,6 +38,8 @@ public:
     void hidePreview();
 
     static bool contains(const NoteExpression&, juce::Rectangle<float>, juce::Point<float>);
+    static juce::Range<float> pitchOffsets(const NoteCurve&);
+    static juce::Path pitchRibbon(const NoteCurve&, juce::Rectangle<float> row);
     static juce::Rectangle<float> extent(const NoteExpression&, juce::Rectangle<float>);
 
 private:
@@ -96,6 +100,7 @@ private:
     double anchor = 0.;
     double span = 0.;
     float initial = 1.f;
+    float scaleTravel = 0.f;
     float scale = 1.f;
     float length = 1.f;
     float velocity = 1.f;

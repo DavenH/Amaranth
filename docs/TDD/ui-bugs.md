@@ -13,6 +13,50 @@ On 2027-01-01 opening the debug Chorus editor asserted at
 `juce_String.cpp:327` when the ASCII constructor received a UTF-8 plus/minus
 sign. The tooltip now describes the pitch spread in words.
 
+## Strata track colour picker timing
+
+On 2027-01-02, running AmaranthDaw_tests '[picker]' during a Release
+build failed once at TestWorkspace.cpp:3328. After the Blue swatch press
+and 60 ms of dispatch, track colour was still empty. JUCE then asserted
+at juce_LookAndFeel.cpp:82. The same suite passed on a separate rerun.
+
+## Inlay velocity separator (resolved)
+
+On 2027-01-02, capturing the debug editor with InlayTests triggered
+juce_String.cpp:327. A UTF-8 dash was passed to JUCE's ASCII constructor.
+Draw the short separator between velocity fields as a line instead.
+
+## Inlay native editor review (resolved)
+
+Rechecked on macOS on 2027-01-01 in the 940 × 635 debug editor.
+
+- Moving MIDI 84 to 83 used to reset the manual lower boundary of MIDI 60
+  from 55 to 58. The boundary now stays at 55 until Auto-map.
+- The 50 ms unpitched `Short_C3.wav` now proposes replacing C3 (MIDI 60),
+  with distinct millisecond ticks, explicit root acceptance and Resample.
+  Tonal samples retain the Cycles preference.
+- A drag from (210, 175) to (245, 175) now auditions the one-second
+  44.1 kHz source without editing. Dragging the left handle by the same
+  distance trims 2,280 frames. Command-Z and Shift-Command-Z round-trip it.
+- After panning the chromatic map to x=850 and widening to 960, the view
+  retains the same notes at x=869. It previously jumped to x=2206.
+
+The initial review harness omitted `editorBeingDeleted` after using
+`createEditorIfNeeded`. Correcting the harness cleared the JUCE teardown
+assertion on repeat runs.
+## FL Studio import report encoding (fixed)
+
+On 2027-01-01 an unmapped Wave Candy insert triggered juce_String.cpp:327 in
+the debug importer. Replaced narrow non-ASCII report literals with ASCII.
+Reopening the same project now reports the missing effect without asserting.
+
+## Strata mixed incremental build (resolved)
+
+On 2027-01-01 the history suite crashed in EditJournal::Review destruction
+during the older recovery job test. EditJournal.h changed during compilation
+of EditJournal.cpp. Rebuilding all dependents cleared the failure in repeated
+history runs. No recovery code changed.
+
 ## Cycle 2 native last key release
 
 On 2026-12-30 the performance waveform smoke test timed out once at
@@ -802,3 +846,14 @@ a 116 px modulation editor where the registry returns 166 px.
 
 The first native rail editor snapshot displayed corrupt arrows and raised
 juce_String.cpp:327 on editor creation. Button symbols now use explicit UTF-8.
+
+## Strata helper Dock icons (fixed)
+
+On macOS, loading an FLP with many isolated voices showed a Strata Dock
+icon for each plug-in child and the headless host. Verified accessory
+activation for a headless host and both FL AU children after loading a
+two-voice project. Regular windows retain their normal activation policy.
+
+The earlier shared debug log from headless FLP trials also contained five
+`juce_String.cpp:327` assertions. The triggering file is unknown. A repeat
+save and reopen of the two-voice project produced no new assertions.

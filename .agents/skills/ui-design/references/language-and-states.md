@@ -17,7 +17,11 @@ Use the product's shared font roles. In Amaranth, look for the shared
   Give excess width to the editable content.
 - Read the rendered copy as a practitioner. Use familiar names and units
   (e.g. `smp` for sample positions in Strata). For pitch intervals use
-  `semis` or `semitones`. Never abbreviate to `st`. Never use slashes as visual
+  `semis` or `semitones`. Never abbreviate to `st`. For fine pitch and tuning,
+  write `cent` or `cents` in full (e.g. `-1 cent`, `0 cents`, `+2 cents`).
+  Avoid `ct` and `cts` in controls, plots and hover readouts. Allow enough
+  width for the sign, value and complete unit.
+- Never use slashes as visual
   separators. Use spacing and alignment for related values and breadcrumbs
   for hierarchy. Preserve literal characters in user content, paths and units.
   Remove redundant headings, sublabels, identifiers and totals that do not
@@ -78,6 +82,15 @@ menu selection. Keep the prompt on the current display, the subject visible
 and destructive actions clear of the initiating click. For keyboard commands
 use the active view or window as the anchor when the pointer is unrelated.
 Test near screen corners and trace the return trip after dismissal.
+
+### Transient notices
+
+Trigger the notice while watching the work area. Can you spot it before
+it disappears and read it without losing your place? Size the surface to
+the message and its importance. Try a short confirmation and a long status
+update over busy content and over a surface close to the notice's own colour.
+Check that the boundary remains clear in each theme. A change in fill,
+a fine outline or a soft shadow can provide separation.
 
 ## Grouping, selection and colour
 

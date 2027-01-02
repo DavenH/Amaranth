@@ -1,4 +1,5 @@
 #include <UI/GrainWash.h>
+#include <UI/PlotGrid.h>
 #include <Midi/CanvasChromePalette.h>
 #include <UI/Properties/PropertyControls.h>
 #include <UI/Properties/PropertySegmentedSelector.h>
@@ -31,14 +32,8 @@ Colour Plot::gridColour(bool major) {
 }
 
 void Plot::grid(int columns, int rows, int majorX, int majorY) const {
-    for (int i = 0; i <= columns; ++i) {
-        g.setColour(gridColour(i % majorX == 0));
-        g.drawVerticalLine(roundToInt(area.getX() + area.getWidth() * i / columns), area.getY(), area.getBottom());
-    }
-    for (int i = 0; i <= rows; ++i) {
-        g.setColour(gridColour(i % majorY == 0));
-        g.drawHorizontalLine(roundToInt(area.getY() + area.getHeight() * i / rows), area.getX(), area.getRight());
-    }
+    const Amaranth::PlotGrid grid { columns, rows, majorX, majorY };
+    grid.draw(g, area, gridColour(false), gridColour(true));
 }
 
 void Plot::frequencyGrid(float upperHz) const {
@@ -64,30 +59,6 @@ Colour Plot::accent(float level) const {
     return Amaranth::effectPlotAccent(level);
 }
 
-// Layer broad, uneven pools and smaller blooms once. Keep the pigment
-// fixed in editor coordinates as the response moves over it.
-static Image pigmentWash() {
-    Image wash(Image::ARGB, 680, 240, true, SoftwareImageType());
-    Graphics brush(wash);
-    Random random(0x45ac12);
-    for (int radius : { 74, 32, 14, 7 }) {
-        const int count = wash.getWidth() * wash.getHeight() / (radius * radius);
-        for (int i = 0; i < count; ++i) {
-            const float x = random.nextFloat() * wash.getWidth();
-            const float y = random.nextFloat() * wash.getHeight();
-            const float r = radius * (0.6f + random.nextFloat());
-            const auto pigment = random.nextBool() ? Colour(0xffffbd71) : Colour(0xff371613);
-            const float strength = radius > 20 ? 0.085f : 0.045f;
-            ColourGradient bloom(pigment.withAlpha(strength), x, y,
-                    pigment.withAlpha(0.f), x + r, y, true);
-            bloom.addColour(0.78, pigment.withAlpha(strength * 0.48f));
-            brush.setGradientFill(bloom);
-            brush.fillEllipse(x - r, y - r, r * 2, r * 2);
-        }
-    }
-    return wash;
-}
-
 void Plot::trace(Path line, float baseline, int textureOffset) const {
     Path fill = line;
     const auto extent = line.getBounds();
@@ -99,11 +70,7 @@ void Plot::trace(Path line, float baseline, int textureOffset) const {
         g.reduceClipRegion(fill);
         g.setGradientFill(Amaranth::effectPlotFill(area));
         g.fillRect(area);
-        static const Image wash = pigmentWash();
-        g.setOpacity(0.31f);
-        const float width = jmax(bounds.getWidth(), (float) wash.getWidth());
-        const float height = jmax(bounds.getHeight(), (float) wash.getHeight());
-        g.drawImage(wash, { (float) -textureOffset, bounds.getY(), width, height }, RectanglePlacement::stretchToFit);
+        Amaranth::paintPigmentWash(g, bounds.withX((float) -textureOffset), 0.31f);
     }
     g.setColour(accent(0.84f));
     g.strokePath(line, PathStrokeType(1.7f));

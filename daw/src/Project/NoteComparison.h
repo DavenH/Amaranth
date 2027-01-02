@@ -16,6 +16,7 @@ struct NoteComparison {
         bool velocityChanged = false;
         int otherPitch = -1;
         Amaranth::NoteExpression expression;
+        bool pitchCurveChanged = false;
     };
     struct Passage {
         int firstBar;
@@ -24,6 +25,13 @@ struct NoteComparison {
         juce::Range<int> changedBars;
     };
 
+    struct Summary {
+        juce::String field, event;
+        juce::var before, after;
+        int count = 0;
+    };
+
+    static Summary summarize(const juce::var& before, const juce::var& after);
     static constexpr size_t maximumMarks = 64;
     static std::vector<NoteComparison> compare(const juce::var& current, const juce::var& incoming);
 

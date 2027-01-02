@@ -1,4 +1,5 @@
 #include "Hosting/Automation.h"
+#include "Hosting/FlStudioState.h"
 #include "Hosting/VoiceTargets.h"
 #include "Playback/AudioClips.h"
 #include "Playback/Engine.h"
@@ -383,7 +384,14 @@ void Engine::connect(Tree root) {
             continue;
         }
         auto source = std::make_unique<SequenceNode>(clock, track.getProperty("channel", 1));
-        source->acceptsUtilities = voiceTargets(plugin(slot["id"])).supported;
+        auto* processor = plugin(slot["id"]);
+        source->acceptsUtilities = voiceTargets(processor).supported;
+      #if JUCE_MAC
+        if (processor && !track.hasProperty("instrumentId")
+                && processor->getPluginDescription().fileOrIdentifier == flIdentifier) {
+            source->expressionChannels = flStudioChannels(slot["state"].getBinaryData());
+        }
+      #endif
         sources[track["id"]] = source.get();
         auto& owner = graphFor(slot);
         auto input = owner.addNode(std::move(source), {}, Update::none);
@@ -485,6 +493,23 @@ void Engine::audition(const String& track, int pitch) {
     if (it != sources.end()) {
         it->second->audition = pitch;
     }
+}
+
+std::optional<int> Engine::expressionChannel(Tree clip, const String& eventId) const {
+    const auto source = sources.find(clip.getParent()["id"]);
+    if (source == sources.end()) {
+        return {};
+    }
+    const auto& clips = source->second->clips;
+    const auto placement = clips.find(clip["id"]);
+    if (placement == clips.end()) {
+        return {};
+    }
+    const auto& channels = placement->second.expressionChannels;
+    if (auto it = channels.find(eventId); it != channels.end()) {
+        return it->second;
+    }
+    return {};
 }
 
 uint64 Engine::channelRevision(const String& id) const {
@@ -664,7 +689,7 @@ void Engine::refresh(Tree root, const ProjectChanges* changes) {
                 return;
             }
             SequenceNode::Schedule prepared(SequenceNode::prepare(track, tempo, rate,
-                    offline ? nullptr : &source.clips, source.acceptsUtilities));
+                    offline ? nullptr : &source.clips, source.acceptsUtilities, source.expressionChannels));
             const SpinLock::ScopedLockType guard(lock);
             source.replace(prepared, change.controllersOnly);
         }

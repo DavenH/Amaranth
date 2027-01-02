@@ -5,7 +5,7 @@
 
 #include <ReverbAssets.h>
 
-#include "PreparedSlots.h"
+#include "Audio/PreparedSlots.h"
 #include "TailEditor.h"
 
 namespace Effects {
@@ -396,7 +396,7 @@ private:
     Image map;
     std::vector<TailMesh::Rail> mappedRails;
 
-    PreparedSlots<std::unique_ptr<Response>> slots;
+    Amaranth::PreparedSlots<std::unique_ptr<Response>> slots;
 };
 
 }

@@ -56,6 +56,12 @@ String AmaranthMidiKeyboard::getText(int note) {
     return note < 12 ? String() : MidiMessage::getMidiNoteName(note, true, true, 3);
 }
 
+void AmaranthMidiKeyboard::setPalette(Amaranth::VectorKeyPalette finish) {
+    palette = finish;
+    setBlackNoteLengthProportion(Amaranth::VectorKeyPainter::accidentalLength(palette));
+    repaint();
+}
+
 void AmaranthMidiKeyboard::setHighlightedNote(int note) {
     const int previousNote = highlightedNote;
     highlightedNote = note;

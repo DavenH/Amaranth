@@ -177,6 +177,24 @@ void Workspace::refreshLanes(Tree root) {
     }
 }
 
+void Workspace::paintAutomationGrid(Graphics& g, Area visible) const {
+    Graphics::ScopedSaveState save(g);
+    const double step = gridStep();
+    const int ticksPerBar = roundToInt(4. / step);
+    const int first = (int) std::ceil(beatAt(visible.getX()) / step);
+    const int last = (int) std::floor(beatAt(visible.getRight() - 1) / step);
+    for (int tick = first; tick <= last; ++tick) {
+        const bool bar = tick % ticksPerBar == 0;
+        g.setColour(palette.grid.withAlpha(bar ? 0.14f : 0.06f));
+        g.drawVerticalLine(xAt(tick * step), (float) visible.getY(), (float) visible.getBottom());
+    }
+    g.setColour(palette.grid.withAlpha(0.055f));
+    for (int level = 1; level < 4; ++level) {
+        g.drawHorizontalLine(visible.getY() + level * visible.getHeight() / 4,
+                (float) visible.getX(), (float) visible.getRight());
+    }
+}
+
 void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colour tint) {
     const auto visible = bounds.getIntersection(timeline.withTrimmedLeft(laneStart()));
     auto& cache = auditionScore.isValid() ? auditionPreviews : previews;
@@ -184,6 +202,7 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colo
     if (visible.isEmpty() || bounds.getWidth() <= 2 || it == cache.end()) {
         return;
     }
+    paintAutomationGrid(g, visible);
     auto& preview = it->second;
     const auto relative = bounds - visible.getPosition();
     const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
@@ -229,17 +248,23 @@ void Workspace::paintAutomationPreview(Graphics& g, Tree clip, Area bounds, Colo
 
 void Workspace::refreshAutomation(bool force) {
     const double start = boundClip["startBeat"];
-    const auto window = Range<double>::withStartAndLength(start, boundLength);
+    const double scale = 60. / boundTempo;
     const int lane = laneOf(boundClip);
     std::vector<Source> sources;
-    for (auto item : boundClip.getParent()) {
-        if (!item.hasType("clip") || laneOf(item) < 0 || (lane >= 0 && item != boundClip)) {
-            continue;
-        }
-        const auto extent = Range<double>::withStartAndLength(item["startBeat"], item["lengthBeats"]);
-        if (window.intersects(extent)) {
-            sources.push_back({ item, item["cc"], window.getIntersectionWith(extent) - start,
-                    extent.getStart() - start - (double) item["offset"] });
+    if (lane >= 0) {
+        roll->setAutomationLimit((availableClipRange(boundClip).getEnd() - start) * scale);
+        sources.push_back({ boundClip, boundClip["cc"], { 0., boundLength }, -(double) boundClip["offset"] });
+    } else {
+        const auto window = Range<double>::withStartAndLength(start, boundLength);
+        for (auto item : boundClip.getParent()) {
+            if (!item.hasType("clip") || laneOf(item) < 0) {
+                continue;
+            }
+            const auto extent = Range<double>::withStartAndLength(item["startBeat"], item["lengthBeats"]);
+            if (window.intersects(extent)) {
+                sources.push_back({ item, item["cc"], window.getIntersectionWith(extent) - start,
+                        extent.getStart() - start - (double) item["offset"] });
+            }
         }
     }
     if (!force && sources == automation) {
@@ -249,7 +274,6 @@ void Workspace::refreshAutomation(bool force) {
     owners.clear();
     std::vector<Control> points;
     std::vector<Region> regions;
-    const double scale = 60. / boundTempo;
     for (size_t i = 0; i < automation.size(); ++i) {
         auto& source = automation[i];
         // A mouse edit refreshes the roll before the asynchronous arrangement
@@ -422,6 +446,12 @@ void Workspace::editControl(int index, const Control* point) {
                     { "controller", point->controller }, { "startBeat", (double) boundClip["startBeat"] + origin },
                     { "lengthBeats", gap.getLength() } });
     cmd.getDynamicObject()->setProperty("cc", events);
+    if (target && target->clip == boundClip && beat > boundLength + 1.e-9) {
+        const double limit = availableClipRange(boundClip).getEnd() - (double) boundClip["startBeat"];
+        const double length = jmin(limit, 4. * std::ceil((beat - 1.e-9) / 4.));
+        auto resize = object({ { "type", "resizeClip" }, { "clipId", boundId }, { "lengthBeats", length } });
+        cmd = object({ { "type", "batch" }, { "commands", Array<var> { resize, cmd } } });
+    }
     cmd.getDynamicObject()->setProperty("keepSelection", true);
     send(cmd);
     refreshAutomation(true);
