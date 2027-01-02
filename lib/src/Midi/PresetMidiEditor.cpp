@@ -398,7 +398,24 @@ int PresetMidiEditor::controlAt(Point<float> point) const {
     return nearest;
 }
 
+String PresetMidiEditor::getTooltip() {
+    if (noteTooltip && hoveredEvent.isNotEmpty()) {
+        // Toolbar tips are immediate. Give the pointer time to settle over a note.
+        return Time::getMillisecondCounter() - noteHoverStart >= 300 ? noteTooltip(hoveredEvent) : String();
+    }
+    return SettableTooltipClient::getTooltip();
+}
+
+void PresetMidiEditor::hoverNote(int index, Point<float> point) {
+    if (index >= 0 && noteTooltip) {
+        hoveredEvent = sequence.notes[index].eventId;
+        noteHoverStart = Time::getMillisecondCounter();
+        tipBounds = Rectangle<int>(2, 24).withCentre(point.roundToInt());
+    }
+}
+
 void PresetMidiEditor::mouseExit(const MouseEvent&) {
+    hoveredEvent.clear();
     if (tools) {
         tools->hover({ -1.f, -1.f });
     }
@@ -412,6 +429,7 @@ void PresetMidiEditor::mouseExit(const MouseEvent&) {
 }
 
 void PresetMidiEditor::mouseMove(const MouseEvent& event) {
+    hoveredEvent.clear();
     if (tools && tools->hover(event.position)) {
         return;
     }
@@ -454,6 +472,7 @@ void PresetMidiEditor::mouseMove(const MouseEvent& event) {
     if (noteGrid().contains(event.position)) {
         const int index = noteAt(event.position);
         if (index >= 0) {
+            hoverNote(index, event.position);
             setMouseCursor(resizeZone(index, event.position.x)
                     ? MouseCursor::LeftRightResizeCursor
                     : MouseCursor::DraggingHandCursor);
@@ -464,6 +483,7 @@ void PresetMidiEditor::mouseMove(const MouseEvent& event) {
 }
 
 void PresetMidiEditor::mouseDown(const MouseEvent& event) {
+    hoveredEvent.clear();
     invalidateHandle(hoveredControl);
     invalidateHandle(selectedControl);
     if (isShowing()) {

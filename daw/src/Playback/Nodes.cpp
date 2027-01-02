@@ -213,7 +213,7 @@ static SequenceNode::ClipEvents expandClip(Tree clip, double tempo) {
         lane.scheduleUntil(sequence.durationSeconds, 0., queue);
     }
     return { clip["notes"], clip["cc"], clip["offset"], clip["lengthBeats"], tempo, swing,
-            humanize, seed, std::move(queue.events), std::move(expressive) };
+            humanize, seed, std::move(queue.events), std::move(expressive), {} };
 }
 
 static MidiMessage voiceValue(int channel, int target, int value) {
@@ -270,19 +270,25 @@ static void scheduleVoice(std::vector<SequenceNode::Event>& result, const Preset
     }
 }
 
+struct PendingExpression {
+    PresetMidiNote note;
+    SequenceNode::ClipEvents* clip;
+};
+
 // Keep the track channel free for unbent notes. Member channels are
 // monophonic so that pitch wheels never leak into another held note.
-static void scheduleExpression(std::vector<SequenceNode::Event>& result, std::vector<PresetMidiNote>& notes,
+static void scheduleExpression(std::vector<SequenceNode::Event>& result, std::vector<PendingExpression>& notes,
         std::vector<PatternPlaybackEvent>& ordinary, int channel, double rate, const Kit& kit,
         const ExpressionChannels& channels) {
     if (notes.empty()) {
         return;
     }
     std::stable_sort(notes.begin(), notes.end(), [](const auto& a, const auto& b) {
-        return a.startSeconds < b.startSeconds;
+        return a.note.startSeconds < b.note.startSeconds;
     });
     std::array<int64, 16> available {};
-    for (const auto& note : notes) {
+    for (const auto& pending : notes) {
+        const auto& note = pending.note;
         const int lane = Kit::lane(note.pitch);
         if (lane >= 0 && kit.silent(lane)) {
             continue;
@@ -296,6 +302,9 @@ static void scheduleExpression(std::vector<SequenceNode::Event>& result, std::ve
         while (member <= 16 && (member == channel || available[member - 1] > at
                 || (channels.limited && !channels.ranges[member - 1]))) {
             ++member;
+        }
+        if (pending.clip && !flat) {
+            pending.clip->expressionChannels[note.eventId] = member > 16 ? channel : member;
         }
         if (flat || member > 16) {
             // Use the normal gate merge so a fallback release cannot cut
@@ -314,7 +323,7 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
         bool utilities, const ExpressionChannels& channels) {
     std::vector<PatternPlaybackEvent> events;
     ClipCache next;
-    std::vector<PresetMidiNote> expressive;
+    std::vector<PendingExpression> expressive;
     std::vector<Tree> clips;
     for (auto clip : track) {
         if (clip.hasType("clip") && laneOf(clip) < trackVolume) {
@@ -336,7 +345,10 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
         for (const auto& event : local.events) {
             events.push_back({ event.timeSeconds + start, event.message });
         }
-        for (auto note : local.expressive) {
+        // Moving another clip can change which channels are free even on a cache hit.
+        auto& placement = cache ? next.emplace(id, std::move(local)).first->second : local;
+        placement.expressionChannels.clear();
+        for (auto note : placement.expressive) {
             note.startSeconds += start;
             if (!utilities) {
                 auto& lanes = note.expression.modulation;
@@ -347,10 +359,7 @@ std::vector<SequenceNode::Event> SequenceNode::prepare(Tree track, double tempo,
                     continue;
                 }
             }
-            expressive.push_back(std::move(note));
-        }
-        if (cache) {
-            next.emplace(id, std::move(local));
+            expressive.push_back({ std::move(note), cache ? &placement : nullptr });
         }
     }
     if (cache) {

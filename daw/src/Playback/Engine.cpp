@@ -495,6 +495,23 @@ void Engine::audition(const String& track, int pitch) {
     }
 }
 
+std::optional<int> Engine::expressionChannel(Tree clip, const String& eventId) const {
+    const auto source = sources.find(clip.getParent()["id"]);
+    if (source == sources.end()) {
+        return {};
+    }
+    const auto& clips = source->second->clips;
+    const auto placement = clips.find(clip["id"]);
+    if (placement == clips.end()) {
+        return {};
+    }
+    const auto& channels = placement->second.expressionChannels;
+    if (auto it = channels.find(eventId); it != channels.end()) {
+        return it->second;
+    }
+    return {};
+}
+
 uint64 Engine::channelRevision(const String& id) const {
     const auto it = levels.find(id);
     return it == levels.end() ? 0 : it->second->revision.value.load();

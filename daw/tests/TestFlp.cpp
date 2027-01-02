@@ -422,12 +422,16 @@ TEST_CASE("Edited Sytrus notes use linked wheels and overflow through ordinary g
     for (int i : { 1, 2, 3 }) {
         phrase.notes[i].expression.points = { { 0.f, 1.f }, { 1.f, 1.f } };
     }
+    phrase.notes[0].eventId = "flat";
+    phrase.notes[1].eventId = "first";
+    phrase.notes[2].eventId = "overlap";
+    phrase.notes[3].eventId = "later";
+    clip.setProperty("notes", events(phrase)["notes"], nullptr);
     SequenceNode::ClipCache cache;
     auto prepare = [&](int members) {
         channel.pitchVoices = members;
         const auto data = Flp::sytrusProject(song, channel);
         const auto routing = Flp::sytrusChannels({ static_cast<const uint8*>(data.getData()), data.getSize() });
-        clip.setProperty("notes", events(phrase)["notes"], nullptr);
         return SequenceNode::Schedule(SequenceNode::prepare(track, 120., 48000., &cache, false, routing));
     };
     size_t index = 0;
@@ -436,6 +440,11 @@ TEST_CASE("Edited Sytrus notes use linked wheels and overflow through ordinary g
     REQUIRE(plain.notes[67] == 95);
 
     const auto edited = prepare(1);
+    const auto& routes = cache.at("phrase").expressionChannels;
+    REQUIRE(routes.count("flat") == 0);
+    REQUIRE(routes.at("first") == 2);
+    REQUIRE(routes.at("overlap") == 1);
+    REQUIRE(routes.at("later") == 2);
     const auto overlap = edited.before(24000, index);
     REQUIRE(overlap.notes[50] == 80);
     REQUIRE(overlap.voices[1].pitch == 64);
@@ -447,14 +456,26 @@ TEST_CASE("Edited Sytrus notes use linked wheels and overflow through ordinary g
     REQUIRE(readExpression(clip["notes"][2]["expression"]) == phrase.notes[2].expression);
 
     const auto independent = prepare(2).before(24000, index);
+    REQUIRE(cache.at("phrase").expressionChannels.at("overlap") == 3);
     REQUIRE(independent.voices[2].pitch == 67);
     REQUIRE(independent.voices[2].wheel == 8875);
     REQUIRE(independent.notes[67] == 0);
 
     phrase.notes[2].pitch = 50;
+    clip.setProperty("notes", events(phrase)["notes"], nullptr);
     const auto sameKey = prepare(1);
     REQUIRE(sameKey.before(40000, index).notes[50] > 0);
     REQUIRE(sameKey.before(96001, index).notes[50] == 0);
+
+    auto repeat = clip.createCopy();
+    repeat.setProperty("id", "repeat", nullptr);
+    track.appendChild(repeat, nullptr);
+    prepare(1);
+    REQUIRE(cache.at("phrase").expressionChannels.at("first") == 2);
+    REQUIRE(cache.at("repeat").expressionChannels.at("first") == 1);
+    repeat.setProperty("startBeat", 4., nullptr);
+    prepare(1);
+    REQUIRE(cache.at("repeat").expressionChannels.at("first") == 2);
 }
 
 }

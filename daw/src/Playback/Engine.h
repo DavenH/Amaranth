@@ -47,6 +47,7 @@ public:
     ChannelLink* connection(const juce::String& id) const;
     void previewMix(const juce::String& track, float gainDb, float pan);
     void audition(const juce::String& track, int pitch);
+    std::optional<int> expressionChannel(Tree clip, const juce::String& eventId) const;
     juce::AudioPluginInstance* plugin(const juce::String& id) const;
     juce::uint64 channelRevision(const juce::String& id) const;
     void programChanged(const juce::String& slot);

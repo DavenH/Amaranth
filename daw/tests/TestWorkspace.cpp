@@ -2213,6 +2213,43 @@ TEST_CASE("Transpose tooltip clears the entire slider from every approach", "[da
     }
 }
 
+TEST_CASE("Piano roll hover shows the scheduled MIDI channel only after a pause", "[daw][ui][expression]") {
+    ScopedJuceInitialiser_GUI gui;
+    TemporaryFile cache(".xml"), recent(".txt");
+    Catalog catalog(cache.getFile());
+    Session session(catalog);
+    auto run = [&](var command) { REQUIRE((bool) session.dispatch(command)["ok"]); };
+    run(object({ { "type", "addTrack" }, { "trackId", "a" }, { "channel", 4 } }));
+    // Keep a live MIDI source without loading a third-party instrument.
+    for (bool steps : { true, false }) {
+        run(object({ { "type", "setSteps" }, { "trackId", "a" }, { "steps", steps } }));
+    }
+    Phrase notes;
+    notes.notes = { { 60, 94, 0., 1. }, { 64, 94, 0., 1. } };
+    notes.notes[1].expression.points = { { 0.f, 0.f }, { 1.f, 2.f } };
+    run(object({ { "type", "createClip" }, { "trackId", "a" }, { "clipId", "part" },
+            { "startBeat", 0 }, { "lengthBeats", 8 }, { "notes", events(notes)["notes"] } }));
+    Workspace window(session, recent.getFile());
+    window.setVisible(true);
+    auto& roll = activeRoll(window);
+    const auto hover = [&](int pitch) {
+        const auto at = roll.pitchRow(pitch).getRelativePoint(.125f, .5f);
+        roll.mouseMove(pointer(roll, at));
+        REQUIRE(roll.getTooltip().isEmpty());
+        MessageManager::getInstance()->runDispatchLoopUntil(330);
+        return roll.getTooltip();
+    };
+    REQUIRE(hover(60) == "MIDI channel 4");
+    REQUIRE(roll.keyPressed(KeyPress('B')));
+    REQUIRE(hover(65) == "MIDI channel 1\tIndependent voice");
+    const auto anchor = window.getLocalPoint(&roll, roll.pitchRow(65).getRelativePoint(.125f, .5f).roundToInt());
+    const auto bounds = window.getLookAndFeel().getTooltipBounds(roll.getTooltip(), anchor, window.getLocalBounds());
+    REQUIRE(bounds.getCentreX() == anchor.x);
+    REQUIRE(bounds.getBottom() < anchor.y);
+    roll.mouseExit(pointer(roll, {}));
+    REQUIRE(roll.getTooltip().isEmpty());
+}
+
 TEST_CASE("Piano roll tips follow the hovered slider and clear the toolbar", "[daw][ui][expression]") {
     ScopedJuceInitialiser_GUI gui;
     TemporaryFile cache(".xml"), recent(".txt");
