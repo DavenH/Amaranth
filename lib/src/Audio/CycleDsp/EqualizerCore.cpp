@@ -10,7 +10,10 @@ namespace CycleDsp {
 
 class EqualizerCore::Band {
 public:
-    Band(int channelCount, int index) : iir(channelCount), index(index) {}
+    Band(int channelCount, int index) :
+            iir(channelCount)
+        ,   index(index)
+        ,   settling(channelCount) {}
 
     void configure(double sampleRate, float frequency, float gainDecibels, float q) {
         if (index == 0) {
@@ -36,6 +39,39 @@ public:
         }
 
         iir.updateFromCascade(*cascade);
+        if (flat && gainDecibels != 0.f && std::all_of(settling.begin(), settling.end(), [](int n) { return n == 0; })) {
+            iir.clear();
+        }
+        flat = gainDecibels == 0.f;
+    }
+
+    void process(int channel, Buffer<float> samples) {
+        auto& remaining = settling[(size_t) channel];
+        if (!flat) {
+            remaining = 2;
+            iir.process(channel, samples);
+            return;
+        }
+        if (remaining == 0) {
+            return;
+        }
+
+        // A gain change leaves a residual in the biquad. Let it decay
+        // until two consecutive outputs follow the input within -160 dB.
+        constexpr float floor = 1.e-8f;
+        const int last = samples.size() - 1;
+        const float previous = last > 0 ? samples[last - 1] : 0.f;
+        const float finalInput = samples[last];
+        iir.process(channel, samples);
+        if (last > 0) {
+            remaining = std::abs(samples[last - 1] - previous) <= floor ? 1 : 2;
+        }
+        remaining = std::abs(samples[last] - finalInput) <= floor ? remaining - 1 : 2;
+    }
+
+    void clear() {
+        iir.clear();
+        std::fill(settling.begin(), settling.end(), 0);
     }
 
     float responseMagnitude(double normalizedFrequency) const {
@@ -50,6 +86,8 @@ public:
     Dsp::Cascade* cascade {};
     IIR iir;
     int index;
+    bool flat = true;
+    std::vector<int> settling;
 };
 
 EqualizerCore::EqualizerCore(int channels) : channelCount(std::max(1, channels)) {
@@ -83,18 +121,18 @@ void EqualizerCore::configureBand(
 }
 
 void EqualizerCore::process(int channel, Buffer<float> samples) {
-    if (channel < 0 || channel >= channelCount) {
+    if (channel < 0 || channel >= channelCount || samples.empty()) {
         return;
     }
 
     for (const auto& band : bands) {
-        band->iir.process(channel, samples);
+        band->process(channel, samples);
     }
 }
 
 void EqualizerCore::clear() {
     for (const auto& band : bands) {
-        band->iir.clear();
+        band->clear();
     }
 }
 
