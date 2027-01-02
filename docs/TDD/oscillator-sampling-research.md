@@ -17,14 +17,15 @@ on layers that previously retained strong upper partials near full sharpness.
   the panel, slices and surface grids.
 - Authored spectral magnitude and phase, envelopes, effects and IRs keep
   their existing tables. The separate two-control saw phase correction
-  remains offline. Segment counts and output samplers are unchanged.
+  remains offline. See [Cycle 2 playback](#cycle-2-playback) for oscillator sampling.
   [Knot spacing](#sharpness-dependent-knot-spacing) now follows each corner.
 
 The Icycle and Organ 2 regressions in `TestGraphAudioExecutor.cpp` use
 frame 32 of the frozen graphs with 512-sample host blocks. Their expected
 sample values come from the new Cycle 2 render. The frame timing, lane,
-length and tolerance checks are unchanged. These two captures alone do
-not establish end-to-end parity with Cycle 1.
+output length and tolerance checks are unchanged. Organ 2 now captures a
+1,024-sample reconstruction for its 512-sample spectral frame. These two
+captures alone do not establish end-to-end parity with Cycle 1.
 
 The initial measurements below used the original tables on an Apple M3 Pro
 in Release with the [shared oversampler change](https://github.com/DavenH/Amaranth/pull/242).
@@ -715,3 +716,52 @@ current span density. The lower-cost 64-knot area case also passed this
 scan. Neither result generalizes to arbitrary pitches or meshes. Keep this
 two-control phase law out of the general table until varying reset widths,
 independent sharpness, moving controls and realtime cost are understood.
+
+## Cycle 2 playback
+
+The Voice factor (1×, 2×, 4× or 8×) applies to time sources. Chained
+regions mix the lanes at that rate. A streaming FIR evaluates one output
+per host sample and channel. It keeps its history between callbacks and
+resets at voice reset. At factors above one this causal filter adds about
+16 samples of group delay. Event and envelope clocks stay at host rate.
+
+In spectral regions a normalized forward FFT of the oversampled time
+frame supplies only the original bins. Pure spectral regions skip this
+work. LogRegionMapping, magnitude scaling, phase coordinates and graph
+order stay on the base grid. At each update the fastest lane sets the
+output Nyquist limit for the shared frame after curve processing.
+This bound can lag rapid pitch changes between updates.
+
+Both spectral clocks use a 2× zero-padded inverse FFT and a shared
+16-tap periodic Kaiser sinc table (β 12.5). Linear interpolation between
+1,025 rows follows each lane's continuous fractional phase. The table
+and scratch storage are prepared before rendering. Distinct detunes and
+time-varying crossfades still require separate reads. Adaptive sizing and
+additional playback quality settings remain separate experiments.
+
+### Verification
+
+The Organ 2 test compares the nonlinear magnitude and phase rasters and
+the complex spectrum across 1×, 2× and 4× reconstruction. The G4 filter-saw
+test verifies 57 authored harmonics and 256 playback samples across all
+Voice factors. A detuned H42 pitch sweep checks the reader against an
+analytic reference at better than −100 dB relative RMS error. See the
+[Basic Lead measurements](audio-bugs.md#cycle-2-spectral-oscillator-images-on-basic-lead)
+for full-graph captures.
+
+On the M3 Pro, Release automation took a median 43.7 → 63.4 ms for PWM-2
+and 43.9 → 43.1 ms for Res Lead per four seconds of Basic Lead audio
+(48 kHz, 256-sample blocks, eight captures after three warm-ups). These
+wall times include command transport, preparation and scheduling on a busy
+machine. They cannot establish a percentage change in audio callback CPU.
+
+A separate Release test timed the production fixed-time compositor with
+the old 128-sample Hermite cache versus the new 256-sample sinc reader.
+Each interval advances a shared mono frame and crossfades 64 samples
+on two lanes (391.3 and 392.7 Hz). Across four runs the median
+thread CPU time per interval went from 0.44 µs to 1.41 µs (range of run
+medians 0.43–0.55 µs and 1.38–1.84 µs). Each run alternated 31 batches
+of 4,096 intervals, excluding warm-up. The
+increase is roughly 0.07% of one core at 48 kHz for one such voice. This
+isolates frame reads, wrapping and crossfades. It excludes FFT, time
+rasterization, effects and the rest of the graph.

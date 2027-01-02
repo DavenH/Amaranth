@@ -13,8 +13,10 @@ bool ChainedOscillatorRegionRuntime::prepare(
         size_t maximumFrameCountToUse,
         int maximumCycleSamplesToUse,
         double sampleRateToUse,
-        const CycleDsp::UnisonVoiceLayout& layoutToUse) {
+        const CycleDsp::UnisonVoiceLayout& layoutToUse,
+        int oversamplingToUse) {
     if (maximumFrameCountToUse == 0
+            || !CycleDsp::OscillatorLaneCore::supportsOversampling(oversamplingToUse)
             || maximumCycleSamplesToUse <= 0
             || sampleRateToUse <= 0.0
             || layoutToUse.order < 1
@@ -23,11 +25,20 @@ bool ChainedOscillatorRegionRuntime::prepare(
     }
 
     maximumFrameCount = maximumFrameCountToUse;
-    maximumCycleSamples = maximumCycleSamplesToUse;
+    oversampling = oversamplingToUse;
+    maximumCycleSamples = maximumCycleSamplesToUse * oversampling;
+    if (oversampling > 1) {
+        for (size_t channel = 0; channel < mix.size(); ++channel) {
+            mix[channel].resize((int) maximumFrameCount * oversampling);
+            // Keep a constant filter span in host samples across quality settings.
+            decimators[channel] = std::make_unique<FirDecimator>(16 * oversampling);
+            decimators[channel]->setOversampleFactor(oversampling);
+        }
+    }
     sampleRate = sampleRateToUse;
     layout = layoutToUse;
     lanes = std::vector<LaneState>((size_t) layout.order);
-    const int laneBufferSize = (int) maximumFrameCountToUse + maximumCycleSamples + 1;
+    const int laneBufferSize = (int) maximumFrameCountToUse * oversampling + maximumCycleSamples + 1;
     laneBufferMemory.resize(
             layout.order * 2 * laneBufferSize);
     scratchMemory.resize(2 * maximumCycleSamples);
@@ -43,6 +54,11 @@ bool ChainedOscillatorRegionRuntime::prepare(
 }
 
 void ChainedOscillatorRegionRuntime::reset() {
+    for (auto& decimator : decimators) {
+        if (decimator) {
+            decimator->resetDelayLine();
+        }
+    }
     for (auto& lane : lanes) {
         lane.clock = {};
         for (auto& buffer : lane.buffers) {
@@ -55,7 +71,6 @@ bool ChainedOscillatorRegionRuntime::process(
         const PreparedOscillatorProcessContext& context,
         OscillatorCycleRenderer& renderer) {
     const float velocity = context.velocity;
-    const Buffer<float> pitchEnvelope = context.pitchEnvelope;
     Buffer<float> left = context.left;
     Buffer<float> right = context.right;
     if (left.size() != right.size()
@@ -65,13 +80,17 @@ bool ChainedOscillatorRegionRuntime::process(
         return false;
     }
 
+    if (oversampling > 1) {
+        left = mix[0].withSize(context.left.size() * oversampling);
+        right = mix[1].withSize(context.right.size() * oversampling);
+    }
     left.zero();
     right.zero();
     const float level = velocity * CycleDsp::UnisonCore::voiceLevelScale(layout.order);
     for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
         if (!renderUntilReady(laneIndex, context, renderer)) {
-            left.zero();
-            right.zero();
+            Buffer<float>(context.left).zero();
+            Buffer<float>(context.right).zero();
             return false;
         }
 
@@ -91,6 +110,10 @@ bool ChainedOscillatorRegionRuntime::process(
                     += AudioPerformanceMetrics::timestampMicroseconds() - mixStartedAt;
             ++context.performanceCounts->mixedLaneCount;
         }
+    }
+    if (oversampling > 1) {
+        decimators[0]->decimateBlock(left, context.left);
+        decimators[1]->decimateBlock(right, context.right);
     }
     return true;
 }
@@ -117,15 +140,16 @@ bool ChainedOscillatorRegionRuntime::renderUntilReady(
         const PreparedOscillatorProcessContext& context,
         OscillatorCycleRenderer& renderer) {
     auto& lane = lanes[(size_t) laneIndex];
-    const size_t frameCount = (size_t) context.left.size();
-    while (!lane.buffers[0].hasDataFor((int) frameCount)) {
-        const long relativeFrontier = lane.clock.sampledFrontier
-                - lane.buffers[0].totalSamplesRead;
+    const int frameCount = context.left.size() * oversampling;
+    while (!lane.buffers[0].hasDataFor(frameCount)) {
+        // The cycle clock counts high-rate samples. Controls and event offsets stay at host rate.
+        const long frontier = lane.clock.sampledFrontier / oversampling;
+        const long relativeFrontier = frontier - lane.buffers[0].totalSamplesRead / oversampling;
         const int pitchIndex = context.pitchEnvelope.empty()
                 ? 0
                 : jlimit(0, context.pitchEnvelope.size() - 1, (int) relativeFrontier);
         const int previousCycleSamples = lane.clock.samplesThisCycle > 0
-                ? lane.clock.samplesThisCycle
+                ? (int) (frontier - (lane.clock.sampledFrontier - lane.clock.samplesThisCycle) / oversampling)
                 : jmax(1, (int) (1.0 / CycleDsp::OscillatorLaneCore::angleDelta(
                         context.midiNote,
                         layout[laneIndex].detuneCents,
@@ -147,8 +171,8 @@ bool ChainedOscillatorRegionRuntime::renderUntilReady(
                 context.midiPitchAt(context.blockSampleStart + (size_t) std::max(0L, relativeFrontier)),
                 layout[laneIndex].detuneCents,
                 pitch,
-                sampleRate);
-        const double cycleStart = lane.clock.cumulativePosition;
+                sampleRate * oversampling);
+        const double cycleStart = lane.clock.cumulativePosition / oversampling;
         CycleDsp::OscillatorLaneCore::advanceChainedCycle(lane.clock, angleDelta);
         if (lane.clock.samplesThisCycle <= 0
                 || lane.clock.samplesThisCycle > maximumCycleSamples) {
@@ -185,7 +209,7 @@ bool ChainedOscillatorRegionRuntime::renderUntilReady(
         lane.buffers[0].write(cycleLeft);
         lane.buffers[1].write(cycleRight);
     }
-    return lane.buffers[1].hasDataFor((int) frameCount);
+    return lane.buffers[1].hasDataFor(frameCount);
 }
 
 }

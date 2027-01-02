@@ -10,6 +10,9 @@ struct ChainedCycleState {
 
 class OscillatorLaneCore {
 public:
+    static constexpr bool supportsOversampling(int factor) {
+        return factor == 1 || factor == 2 || factor == 4 || factor == 8;
+    }
     static double angleDelta(int midiNote, float detuneCents, double sampleRate);
     static double legacyNeutralAngleDelta(int midiNote, double sampleRate);
     static double angleDeltaForPitchUnit(

@@ -2,7 +2,6 @@
 
 #include "Runtime/AudioPerformanceMetrics.h"
 
-#include <Algo/Resampling.h>
 #include <Audio/CycleDsp/CyclicFrameLaneRenderer.h>
 #include <Audio/CycleDsp/SpectralStageCapture.h>
 #include <Util/Arithmetic.h>
@@ -32,8 +31,9 @@ bool SpectralOscillatorRegionRuntime::prepare(
 
     maximumFrameCount = maximumFrameCountToUse;
     maximumCycleSamples = maximumCycleSamplesToUse;
-    maximumFixedFrameSize = maximumFixedFrameSizeToUse;
-    minimumFixedFrameSize = jlimit(0, maximumFixedFrameSize,
+    CycleDsp::FixedTimeCyclicFrameCompositor::prepare();
+    maximumFixedFrameSize = 2 * maximumFixedFrameSizeToUse;
+    minimumFixedFrameSize = jlimit(0, maximumFixedFrameSizeToUse,
             minimumFixedFrameSizeToUse > 0
                     ? Arithmetic::getNextPow2((float) minimumFixedFrameSizeToUse) : 0);
     sampleRate = sampleRateToUse;
@@ -47,9 +47,6 @@ bool SpectralOscillatorRegionRuntime::prepare(
             return false;
         }
         compositors.resize(frameCount);
-        for (auto& compositor : compositors) {
-            compositor.prepare(maximumFixedFrameSize, (size_t) controlIntervalSamples * layout.order / frameCount);
-        }
     }
 
     const int laneBufferSize = (int) maximumFrameCount + maximumCycleSamples + 1;
@@ -124,8 +121,6 @@ void SpectralOscillatorRegionRuntime::reset() {
         auto& lane = lanes[(size_t) laneIndex];
         lane.clock = {};
         lane.cycleCount = 0;
-        lane.padding = {};
-        lane.samplingSpillover = {};
         lane.phaseCycles = layout[laneIndex].phaseCycles;
         for (auto& buffer : lane.buffers) {
             buffer.reset();
@@ -227,9 +222,9 @@ bool SpectralOscillatorRegionRuntime::renderFrames(
     const uint64_t started = context.performanceCounts == nullptr
             ? 0 : AudioPerformanceMetrics::timestampMicroseconds();
     const bool rendered = renderer.renderFrame(
-            fixedFrameSize, midiNote, context, blockOffset, position, elapsed,
+            spectralFrameSize, midiNote, context, blockOffset, position, elapsed,
             target[0].withSize(fixedFrameSize), target[1].withSize(fixedFrameSize),
-            refreshTimeSources, &currentFrames);
+            refreshTimeSources, &currentFrames, &layout);
     if (context.performanceCounts != nullptr) {
         context.performanceCounts->recipeDurationMicroseconds
                 += AudioPerformanceMetrics::timestampMicroseconds() - started;
@@ -241,7 +236,8 @@ bool SpectralOscillatorRegionRuntime::renderFrames(
 bool SpectralOscillatorRegionRuntime::initializeSharedFrames(
         const PreparedOscillatorProcessContext& context,
         SpectralOscillatorFrameRenderer& renderer) {
-    fixedFrameSize = fixedFrameSizeFor(context.midiNote);
+    spectralFrameSize = fixedFrameSizeFor(context.midiNote);
+    fixedFrameSize = 2 * spectralFrameSize;
     if (fixedFrameSize <= 2 || fixedFrameSize > maximumFixedFrameSize) {
         return false;
     }
@@ -296,7 +292,7 @@ bool SpectralOscillatorRegionRuntime::initializeSharedFrames(
         for (int laneIndex = 0; laneIndex < layout.order; ++laneIndex) {
             lanes[(size_t) laneIndex].phaseCycles
                     = CycleDsp::CyclicFrameLaneRenderer::periodicLookupPhase(
-                            fixedFrameSize,
+                            spectralFrameSize,
                             layout[laneIndex].phaseCycles,
                             layout.order > 1);
         }
@@ -574,7 +570,8 @@ bool SpectralOscillatorRegionRuntime::renderLaneCycle(
                     lastSharedFramePosition,
                     cycleStartPosition,
                     sharedFramePeriod);
-    const double sourceToDestRatio = fixedFrameSize * angleDelta;
+    // Keep the authored rotation on the same grid as the fixed-time phase origin.
+    const int shift = (int) (layout[laneIndex].phaseCycles * spectralFrameSize);
     const auto& current = currentFrames.forLane(laneIndex);
     const auto& previous = framesLatched ? current : previousFrames.forLane(laneIndex);
     for (int channel = 0; channel < 2; ++channel) {
@@ -584,7 +581,7 @@ bool SpectralOscillatorRegionRuntime::renderLaneCycle(
                         previous[(size_t) channel].withSize(fixedFrameSize),
                         fadeIn.withSize(fixedFrameSize / 2),
                         fadeOut.withSize(fixedFrameSize / 2),
-                        layout[laneIndex].phaseCycles,
+                        shift / (float) spectralFrameSize,
                         framePortion,
                         firstCycle,
                         layout.order > 1
@@ -605,30 +602,13 @@ bool SpectralOscillatorRegionRuntime::renderLaneCycle(
 
         auto output = resampleScratch[(size_t) channel]
                 .withSize(lane.clock.samplesThisCycle);
-        if (minimumFixedFrameSize > 0) {
-            CycleDsp::FixedTimeCyclicFrameCompositor::renderPeriodicFrame(
-                    composed,
-                    output,
-                    CycleDsp::CyclicFrameLaneRenderer::periodicLookupPhase(
-                            fixedFrameSize, 0.f, false)
-                            + ((double) cycleStart - cycleStartPosition) * angleDelta,
-                    angleDelta);
-        } else {
-            auto& padding = lane.padding[(size_t) channel];
-            Resampling::resample(
-                    composed,
-                    output,
-                    sourceToDestRatio,
-                    padding[0],
-                    padding[1],
-                    padding[2],
-                    padding[3],
-                    padding[4],
-                    padding[5],
-                    padding[6],
-                    lane.samplingSpillover[(size_t) channel],
-                    Resampling::Hermite);
-        }
+        CycleDsp::FixedTimeCyclicFrameCompositor::renderPeriodicFrame(
+                composed,
+                output,
+                CycleDsp::CyclicFrameLaneRenderer::periodicLookupPhase(
+                        spectralFrameSize, 0.f, false)
+                        + ((double) cycleStart - cycleStartPosition) * angleDelta,
+                angleDelta);
         if (context.voice != nullptr
                 && context.voice->spectralStageCapture != nullptr
                 && renderer.frameRenderCount() > 0) {

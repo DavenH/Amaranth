@@ -44,7 +44,7 @@ public:
         if (!preparedRenderer->prepare(
                     plan,
                     region,
-                    maximumCycleSamples,
+                    maximumCycleSamples * context.oversampling,
                     processors,
                     context.lanes.order,
                     context.pitchEnvelopeNodeId)
@@ -52,7 +52,8 @@ public:
                         spec.maximumFrameCount,
                         maximumCycleSamples,
                         spec.sampleRate,
-                        context.lanes)) {
+                        context.lanes,
+                        context.oversampling)) {
             return false;
         }
         renderer = std::move(preparedRenderer);
@@ -114,7 +115,8 @@ public:
                     maximumFixedFrameSize,
                     processors,
                     context.lanes.order,
-                    context.pitchEnvelopeNodeId)
+                    context.pitchEnvelopeNodeId,
+                    context.oversampling)
                 && runtime.prepare(
                         spec.maximumFrameCount,
                         maximumCycleSamples,
@@ -168,6 +170,9 @@ std::unique_ptr<PreparedOscillatorRegion> prepareOscillatorRegion(
         const AudioExecutionSpec& spec,
         int maximumCycleSamples,
         const std::vector<NodeAudioProcessor*>& processors) {
+    if (!CycleDsp::OscillatorLaneCore::supportsOversampling(context.oversampling)) {
+        return nullptr;
+    }
     if (ChainedOscillatorRecipeRenderer::supports(plan, region)) {
         auto prepared = std::make_unique<PreparedChainedOscillatorRegion>();
         return prepared->prepare(

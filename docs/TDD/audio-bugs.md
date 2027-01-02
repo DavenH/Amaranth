@@ -6,8 +6,8 @@ At `4e5f9f13`, open factory `pwm-2` or `res-lead`, expand
 `factory-basic-lead` with `exportPatternSchedule` and pass its events to
 `captureAudio` for 4000 ms (native rate, block 256, voiceDurationSeconds 0,
 randomSeed 34). At 48 kHz each preset produced identical WAV bytes with
-Voice oversampling set to 1x, 2x and 8x. GraphCompiler reads the setting,
-but the spectral playback path does not use it.
+Voice oversampling set to 1x, 2x and 8x. GraphCompiler read the setting,
+but the spectral playback path ignored it.
 
 To isolate G4, disable delay and pitchEnvelope1 and set PWM unison order
 to 1. Measure the left channel from 1.10 to 1.38 s with a coherent-gain
@@ -19,14 +19,35 @@ rate while their source harmonics stay put.
 | pwm-2 | H42, 16464 Hz | 10388 Hz | 14288 Hz | −56.5 dBFS |
 | res-lead | H27, 10584 Hz | 4508 Hz | 8408 Hz | −60.1 dBFS |
 
-SpectralOscillatorRegionRuntime uses 128 samples per G4 frame at both
+SpectralOscillatorRegionRuntime used 128 samples per G4 frame at both
 rates. FixedTimeCyclicFrameCompositor (PWM) and Resampling::resample
-(Res Lead) both use six-point Hermite interpolation. Its first image
+(Res Lead) both used six-point Hermite interpolation. Its first image
 folds to `abs(sampleRate - (128 - h) * f0)`. Predicted image levels
 relative to H42 and H27 are −18.9 and −37.8 dB. Both match within 0.2 dB.
 At 96 kHz the frame doubles to 256 samples and the old 48 kHz peaks
 fall to −85 and −111 dBFS at those frequencies. These measurements
 isolate the mechanism. Audibility in the full mix is unverified.
+
+### Cycle 2 fix and retest
+
+At Voice 2× the new 256-sample G4 reconstruction and 16-tap periodic sinc
+reader reduced the measured 48 kHz peaks at 14,288 Hz to −89.0 dBFS
+(PWM-2) and at 8,408 Hz to −110.3 dBFS (Res Lead). The source harmonics
+changed by less than 1 dB. These numbers describe individual frequencies
+in the isolated render. The preceding D♯4 release also has a harmonic near
+8,400 Hz until about 1.16 s. Playback at 1×, 2× and 8× now produces distinct
+files for each factory preset. At unity output gain PWM-2 peaks at 1.002
+at 8× on this pattern. Leave headroom for fixed-point listening captures.
+
+### Existing runtime test failures
+
+At f35a7da0, CycleV2_tests with
+`[runtime],[oscillator-region],[spectral-frame],[oversampling],[offline-audio]`
+and seed 1681161874 had 14 failing cases (17 assertions) across
+TestGraphRuntime, TestGraphAudioExecutor, TestGraphPreviewExecutor and
+TestNodePreviewProcessor. Examples include a final trace node of
+`globalOutput` versus `out`, silent traversal grids and preview pixels.
+These failures predate the oscillator playback changes.
 
 ## Strata VST3 reopen fixture compared the wrong capture (fixed)
 

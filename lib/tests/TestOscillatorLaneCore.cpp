@@ -325,11 +325,11 @@ TEST_CASE("Fixed-time stereo transitions match independent channel sampling",
     REQUIRE(compositor.composeStereo(0.125, 0.5f) == silence);
 }
 
-TEST_CASE("Fixed-time frame rotation preserves Hermite samples as size and stereo content change",
+TEST_CASE("Fixed-time frame rotation preserves periodic samples as size and stereo content change",
         "[cycle-dsp][oscillator-lane][fixed-time-control][unison][parity]") {
     using Compositor = CycleDsp::FixedTimeCyclicFrameCompositor;
     Compositor compositor;
-    compositor.prepare(32, 16);
+    compositor.prepare();
     float samples[2][2][32] {};
     const auto frame = [&](int slot, int size) {
         return std::array {
@@ -338,7 +338,7 @@ TEST_CASE("Fixed-time frame rotation preserves Hermite samples as size and stere
         };
     };
 
-    // Cross the preparation threshold in both directions with the same backing storage.
+    // Reuse the same backing storage across frame sizes.
     for (int size : { 16, 32, 4, 8 }) {
         auto previous = frame(0, size);
         auto target = frame(1, size);
@@ -441,4 +441,30 @@ TEST_CASE("Periodic frame rendering supports large sampling ratios and a fractio
     }
     REQUIRE(peak > .99f);
     REQUIRE(peak <= 1.0001f);
+}
+
+TEST_CASE("Periodic playback tracks a detuned upper harmonic through pitch bend",
+        "[cycle-dsp][oscillator-lane][fixed-time-control]") {
+    constexpr int size = 256;
+    constexpr double twoPi = juce::MathConstants<double>::twoPi;
+    float data[size];
+    for (int i = 0; i < size; ++i) {
+        data[i] = (float) std::sin(twoPi * 42 * i / size);
+    }
+    for (double cents : { -6., 6. }) {
+        double phase = 0.;
+        double error = 0.;
+        double energy = 0.;
+        for (int i = 0; i < 48000; ++i) {
+            const double bend = 200. * std::sin(twoPi * i / 48000.);
+            phase += 391.99543598 * std::exp2((cents + bend) / 1200.) / 48000.;
+            phase -= std::floor(phase);
+            const double reference = std::sin(twoPi * 42 * phase);
+            const double sample = CycleDsp::FixedTimeCyclicFrameCompositor::samplePeriodicFrame(
+                    { data, size }, phase);
+            error += (reference - sample) * (reference - sample);
+            energy += reference * reference;
+        }
+        REQUIRE(error / energy < 1.e-10);
+    }
 }

@@ -69,11 +69,11 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/CMakeLists.txt` — Builds AmaranthLib and its tests; reuse its dependency and platform configuration.
 - `lib/src/Array/Buffer.h` — Primary numeric buffer abstraction; reuse transforms and reductions before scalar loops.
 - `lib/src/Array/VecOps.h` — Platform-vectorized primitives; reuse for bulk math and normalization.
-- `lib/src/Algo/`, `lib/src/Algo/ConvReverb.h` — FFT, resampling, Oversampler, FirDecimator and shared partitioned convolution for Cycle and Reverb.
+- `lib/src/Algo/`, `lib/src/Algo/ConvReverb.h` — FFT, resampling, streaming FIR decimation and shared partitioned convolution for Cycle and Reverb.
 - `lib/src/Algo/StreamingStft.h`, `lib/src/UI/SpectrumHistory.h`, `lib/src/UI/SignalPreview.h` — Live and offline waveform density, shared Soft Alum colours and STFT views.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
 - `lib/src/Audio/` — Audio/DSP; WavePeriodFolding and WavePeriodSpectrum own shared cycle analysis for Cycle 1/2.
-- `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared Cycle DSP, linked compression and the gain law used by processing and plots.
+- `lib/src/Audio/CycleDsp/`, `lib/src/Audio/CycleDsp/CompressorCurve.h`, `lib/src/UI/CompressorTransfer.h` — Shared periodic sinc playback, linked compression and the gain law used by processing and plots.
 - `lib/src/Audio/CycleHostControls.h`, `lib/src/Audio/HostParameters.h` — Shared JUCE controls, gestures and block delivery.
 - `lib/src/Audio/Filters/` — Filters and delay primitives for node processors.
 - `lib/src/Curve/HarmonicCurveTable.h` — Time-domain oscillator projection and sharpness-dependent knot spacing for both Cycle versions.
@@ -125,7 +125,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 - `cycle-v2/src/Graph/NodeDefinition.h` — Node types, ports, defaults, constraints, and synthesis capability metadata.
 - `cycle-v2/src/Runtime/GraphRuntime.h`, `cycle-v2/src/Runtime/NodePerformance.h` — Compiled graph lifecycle and sampled per-step CPU costs for audio telemetry and benchmarks.
 - `cycle-v2/src/Runtime/GraphAudioExecutor.h`, `cycle-v2/src/Runtime/SpectralFrameTransformStage.h` — Serial voices share executor FFT scratch. Audio cursors, delay tempo, pre-wet monitoring and PreviewTraversal timing.
-- `cycle-v2/src/Runtime/OscillatorGuideRandom.h`, `cycle-v2/src/Runtime/PreparedCycleEnvelopeBank.h`, `cycle-v2/src/Runtime/SpectralOscillatorFrameRenderer.h` — Note seeds and oscillator noise. Unison shares spectral clocks and frames across matching scratch positions.
+- `cycle-v2/src/Runtime/OscillatorGuideRandom.h`, `cycle-v2/src/Runtime/PreparedCycleEnvelopeBank.h`, `cycle-v2/src/Runtime/SpectralOscillatorFrameRenderer.h` — Note seeds, noise and shared Unison frames. Oversampled time sources feed the original harmonic grid and padded IFFT.
 - `cycle-v2/src/Runtime/GraphPreviewExecutor.h` — Scoped preview extraction, full-band spectrum sizing and view-specific row reduction.
 - `cycle-v2/src/Runtime/SignalProbeWaveformCapture.h` — Snapshot-scoped continuous Spy audition reuse and compatible multi-probe capture.
 - `scripts/test_cycle_v2_gain_spies.py` — Native Gain-to-Spy amplitude and undo regression with exported frames.

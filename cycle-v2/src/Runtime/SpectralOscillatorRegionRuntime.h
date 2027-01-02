@@ -48,8 +48,6 @@ private:
         CycleDsp::ChainedCycleState clock;
         long cycleCount {};
         std::array<ReadWriteBuffer, 2> buffers;
-        std::array<std::array<float, 7>, 2> padding {};
-        std::array<double, 2> samplingSpillover {};
         std::array<Buffer<float>, 2> lastLerpHalf;
         double phaseCycles {};
     };
@@ -96,6 +94,7 @@ private:
     int maximumCycleSamples {};
     int maximumFixedFrameSize {};
     int minimumFixedFrameSize {};
+    int spectralFrameSize {};
     int fixedFrameSize {};
     double sampleRate { 44100.0 };
     int controlIntervalSamples { 16 };

@@ -13,8 +13,8 @@ The compositor calculates one wrapped lookup position per lane sample. It
 compares the active left and right samples whenever the runtime writes a
 frame. If both the previous and target frames have bit-identical channels,
 it interpolates once before applying the lane pans. Stereo transitions use
-independent channel values throughout the fade. Both paths keep the existing
-six-point Hermite polynomial and crossfade order.
+independent channel values throughout the fade. Both paths use the shared 16-tap
+periodic sinc reader and keep the existing crossfade order.
 
 The runtime recalculates phase increments at block start, on changes to MIDI
 offsets or external pitch envelopes, and at each spectral frontier when the
@@ -51,7 +51,7 @@ deallocations, locks, or waits.
 Implemented 2026-09-16:
 
 - `FixedTimeFrameClock` owns the pitch-independent absolute voice-sample
-  frontiers, and `FixedTimeCyclicFrameCompositor` owns periodic Hermite lookup,
+  frontiers, and `FixedTimeCyclicFrameCompositor` owns periodic sinc lookup,
   phase-aligned two-frame composition, and complementary raised-cosine weights
   in the shared Cycle DSP library.
 - `SpectralOscillatorRegionRuntime` selects the fixed-time path only when the
