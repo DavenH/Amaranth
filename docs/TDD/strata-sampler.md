@@ -40,14 +40,28 @@ per source during decode and apply the zone tint at paint time. Keep the
 main heat palette and halo unchanged. Spell out cent and cents on both the
 detected pitch and tuning correction.
 
-## Cycles crossfade
+## Envelope and playback
 
-The preview spans one cycle. Teal shows the outgoing gain and copper
+Show the amp envelope over the selected trim in the side panel. Dragging
+an envelope dial also overlays the main plot at the source time scale.
+The illustrative note leaves at least one fifth of the trim for sustain.
+When the entire envelope needs more time, dim the curve past the sample
+end in the side panel. Actual release starts on note-off.
+
+Keep the Light/Dark selector compact. Reserve the full source's digit
+width for each trim readout, with fixed precision and units during drags.
+Stretch the cached density, halo and pitch line through a window resize.
+After 120 ms without a new size and with the mouse released, prepare a
+replacement on the waveform worker. A new source clears the old image.
+
+### Cycles crossfade
+
+The compact preview beside the playback selector spans one cycle. Teal shows the outgoing gain and copper
 shows the incoming gain. Both curves use the playback mix function.
 At 0% the reads switch halfway through the cycle. At 25% and 50% the
 guides enclose one quarter and one half of the cycle, respectively.
 Check the curves during a slider drag in both themes. Resample and
-unpitched sources show a single waveform.
+unpitched sources hide the crossfade setting and its preview.
 
 ## Build and verify
 

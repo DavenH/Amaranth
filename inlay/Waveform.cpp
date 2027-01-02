@@ -17,6 +17,10 @@ void Waveform::setZone(Zone* next) {
         const bool same = sample && source && sample->overview.isValid() && sample->overview == source->overview;
         source = sample;
         if (!same) {
+            stopTimer();
+            image = {};
+            shadow = {};
+            pitch.clear();
             prepare();
         }
     }
@@ -24,7 +28,17 @@ void Waveform::setZone(Zone* next) {
 }
 
 void Waveform::resized() {
-    prepare();
+    // Stretch the previous density and halo until the host finishes resizing.
+    if (source && source->frames) {
+        startTimer(120);
+    }
+}
+
+void Waveform::timerCallback() {
+    if (!ComponentPeer::getCurrentModifiersRealtime().isAnyMouseButtonDown()) {
+        stopTimer();
+        prepare();
+    }
 }
 
 Rectangle<float> Waveform::plotArea() const {
@@ -37,19 +51,23 @@ float Waveform::xAt(int frame) const {
     return plot.getX() + plot.getWidth() * frame / source->frames;
 }
 
-String Waveform::timeLabel(double seconds, double interval) {
+static String formatTime(double seconds, double interval, bool fixed) {
     const bool ms = interval < .1;
     const int decimals = ms && interval >= .001 ? 2 : 3;
-    const auto text = String(ms ? seconds * 1000. : seconds, decimals)
-            .trimCharactersAtEnd("0").trimCharactersAtEnd(".");
-    return text + (ms ? " ms" : " s");
+    const String text(ms ? seconds * 1000. : seconds, decimals);
+    return (fixed ? text : text.trimCharactersAtEnd("0").trimCharactersAtEnd(".")) + (ms ? " ms" : " s");
+}
+
+String Waveform::timeLabel(double seconds, double interval) {
+    return formatTime(seconds, interval, false);
+}
+
+String Waveform::trimLabel(double seconds, double interval) {
+    return formatTime(seconds, interval, true);
 }
 
 void Waveform::prepare() {
     const int serial = ++revision;
-    image = {};
-    shadow = {};
-    pitch.clear();
     const float scale = Component::getApproximateScaleFactorForComponent(this)
             * (getPeer() ? (float) getPeer()->getPlatformScaleFactor() : 1.f);
     const int width = roundToInt(plotArea().getWidth() * scale);
@@ -85,6 +103,83 @@ void Waveform::prepare() {
             }
         });
     });
+}
+
+namespace {
+
+// The sample has no fixed note-off. Leave room to see a held note when
+// the attack, decay and release together outlast the playable region.
+struct EnvelopePlot {
+    EnvelopePlot(const Zone* zone, const ADSR::Parameters& parameters) :
+            duration(zone && zone->sample->frames ? (zone->end - zone->start) / zone->sample->rate : 1.)
+        ,   hold(jmax(.2 * duration, duration - parameters.attack - parameters.decay - parameters.release))
+        ,   span(parameters.attack + parameters.decay + hold + parameters.release)
+        ,   shape(parameters) {}
+
+    void draw(Graphics& g, Rectangle<float> area, double seconds, Colour ink) const {
+        const float base = area.getBottom();
+        const float peak = area.getY();
+        const float level = base - shape.sustain * area.getHeight();
+        const auto x = [&](double time) { return area.getX() + (float) (area.getWidth() * time / seconds); };
+        const double decayEnd = shape.attack + shape.decay;
+        Path curve;
+        curve.startNewSubPath(area.getX(), base);
+        curve.lineTo(x(shape.attack), peak);
+        curve.lineTo(x(decayEnd), level);
+        curve.lineTo(x(decayEnd + hold), level);
+        curve.lineTo(x(span), base);
+        Graphics::ScopedSaveState save(g);
+        g.reduceClipRegion(area.expanded(0.f, 3.f).getSmallestIntegerContainer());
+        g.setColour(Colours::black.withAlpha(.25f));
+        g.strokePath(curve, PathStrokeType(3.5f, PathStrokeType::curved));
+        const PathStrokeType stroke(1.8f, PathStrokeType::curved);
+        if (seconds > duration) {
+            // Show the full setting, but dim the portion beyond the sample.
+            g.setColour(ink.withAlpha(.4f));
+            g.strokePath(curve, stroke);
+            g.reduceClipRegion(area.withRight(x(duration)).expanded(0.f, 3.f).getSmallestIntegerContainer());
+        }
+        g.setColour(ink);
+        g.strokePath(curve, stroke);
+        for (const auto point : { Point<float>(x(shape.attack), peak), Point<float>(x(decayEnd), level),
+                Point<float>(x(decayEnd + hold), level) }) {
+            g.fillEllipse(point.x - 2.5f, point.y - 2.5f, 5.f, 5.f);
+        }
+    }
+
+    double duration, hold, span;
+    ADSR::Parameters shape;
+};
+
+}
+
+void Waveform::paintEnvelope(Graphics& g, Rectangle<float> area) const {
+    g.setColour(theme.canvasBackground);
+    g.fillRoundedRectangle(area, 4.f);
+    const EnvelopePlot preview(zone, synth.amplitudeEnvelope());
+    const auto plot = area.reduced(8.f, 10.f);
+    const float width = plot.getWidth() * (float) (preview.duration / preview.span);
+    g.setColour(theme.border.withAlpha(.55f));
+    g.drawHorizontalLine(roundToInt(plot.getCentreY()), plot.getX(), plot.getRight());
+    if (source && source->overview.isValid()) {
+        const auto& mask = source->overview;
+        const double pixels = mask.getWidth() / (double) source->frames;
+        const int first = (int) (zone->start * pixels);
+        const int last = jmax(first + 1, roundToInt(zone->end * pixels));
+        g.setColour(theme.periwinkle.withAlpha(.8f));
+        g.drawImage(mask, roundToInt(plot.getX()), roundToInt(plot.getY()), jmax(1, roundToInt(width)),
+                roundToInt(plot.getHeight()), first, 0, last - first, mask.getHeight(), true);
+        if (plot.getWidth() - width > 1.f) {
+            g.setColour(theme.border);
+            g.drawVerticalLine(roundToInt(plot.getX() + width), plot.getY(), plot.getBottom());
+        }
+    }
+    preview.draw(g, plot, preview.span, theme.master);
+}
+
+void Waveform::showEnvelope(bool show) {
+    overlay = show;
+    repaint();
 }
 
 void Waveform::paint(Graphics& g) {
@@ -123,6 +218,10 @@ void Waveform::paint(Graphics& g) {
     g.setColour(theme.divider.withAlpha(.62f));
     g.fillRect(body.withRight(a));
     g.fillRect(body.withLeft(b));
+    if (overlay) {
+        const EnvelopePlot preview(zone, synth.amplitudeEnvelope());
+        preview.draw(g, body.withLeft(a).withRight(b).reduced(0.f, 10.f), preview.duration, theme.master);
+    }
     for (auto handle : { Handle::Start, Handle::End }) {
         const float x = handle == Handle::Start ? a : b;
         const bool active = handle == hovered;

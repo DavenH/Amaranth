@@ -290,6 +290,10 @@ void verifyShortSample(const File& dir, Instrument existing) {
     for (int i = 0; i < 8; ++i) {
         labels.addIfNotAlreadyThere(Waveform::timeLabel(i * interval, interval));
     }
+    check(Waveform::trimLabel(.025, interval) == "25.00 ms" && Waveform::trimLabel(.0251, interval) == "25.10 ms",
+            "fixed millisecond trim precision");
+    check(Waveform::trimLabel(1., .125) == "1.000 s" && Waveform::trimLabel(.001, .125) == "0.001 s",
+            "fixed second trim precision across the whole source");
     check(labels.size() == 8 && labels[4] == "25 ms", "distinct short sample ruler ticks");
 
     Processor synth;
@@ -397,7 +401,7 @@ void verifyCrossfade() {
         std::unique_ptr<AudioProcessorEditor> editor(synth.createEditor());
         auto& mode = control<Amaranth::Properties::PropertySegmentedSelector>(*editor, "Playback");
         auto& cross = control<Slider>(*editor, "Crossfade");
-        const auto area = mode.getBounds().withY(mode.getBottom()).withBottom(cross.getY());
+        const auto area = mode.getBounds().withRight(cross.getRight()).withLeft(mode.getRight());
         const Amaranth::InstrumentTheme theme(light);
         auto matches = [](Colour a, Colour b) {
             return std::abs(a.getRed() - b.getRed()) < 32 && std::abs(a.getGreen() - b.getGreen()) < 32
@@ -459,6 +463,57 @@ void verifyIcons() {
 }
 
 #if JUCE_MAC
+void verifyPlots(const Instrument& single) {
+    Processor synth;
+    synth.publish(single);
+    std::unique_ptr<AudioProcessorEditor> editor(synth.createEditor());
+    auto& wave = control<Waveform>(*editor);
+    auto& attack = control<Slider>(*editor, "Attack");
+    auto snapshot = [&] {
+        return wave.createComponentSnapshot(wave.getLocalBounds().withTrimmedTop(30).withTrimmedBottom(60));
+    };
+    auto densityVisible = [&] {
+        const auto image = snapshot();
+        int columns = 0;
+        for (int x = 12; x < image.getWidth() - 12; x += 10) {
+            for (int y = 0; y < image.getHeight(); ++y) {
+                const auto pixel = image.getPixelAt(x, y);
+                if (pixel.getRed() > pixel.getGreen() + 40) {
+                    ++columns;
+                    break;
+                }
+            }
+        }
+        return columns > image.getWidth() / 20;
+    };
+    const auto deadline = Time::getMillisecondCounterHiRes() + 3000.;
+    while (!densityVisible() && Time::getMillisecondCounterHiRes() < deadline) {
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, .02, false);
+    }
+    check(densityVisible(), "initial density plot");
+    for (int width : { 940, 1200, 980 }) {
+        editor->setSize(width, 670);
+        check(densityVisible(), "keep density visible throughout resize");
+    }
+    auto overlayInk = [&] {
+        const auto image = snapshot();
+        const auto accent = Amaranth::InstrumentTheme().master;
+        int count = 0;
+        for (int y = 0; y < image.getHeight(); ++y) {
+            for (int x = 0; x < image.getWidth(); ++x) {
+                count += image.getPixelAt(x, y) == accent;
+            }
+        }
+        return count;
+    };
+    const auto baseline = overlayInk();
+    attack.onDragStart();
+    attack.setValue(140., sendNotificationSync);
+    check(overlayInk() > baseline + 50, "ADSR overlay during envelope drag");
+    attack.onDragEnd();
+    check(overlayInk() == baseline, "release the dial to clear the overlay");
+}
+
 void verifyDrop(const File& file) {
     Processor synth;
     synth.prepareToPlay(44100, 256);
@@ -513,6 +568,7 @@ void run(int argc, char** argv) {
     verifyCrossfade();
     verifyGestures(single.result);
   #if JUCE_MAC
+    verifyPlots(single.result);
     auto cached = single.result;
     cached.zones.front().sample = zone.sample->withAttack(0);
     verifyGestures(cached);

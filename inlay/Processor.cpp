@@ -71,14 +71,17 @@ void Processor::releaseResources() {
     playback.reset(rate);
 }
 
+ADSR::Parameters Processor::amplitudeEnvelope() const {
+    return { attack->get() * .001f, decay->get() * .001f, sustain->get() * .01f, release->get() * .001f };
+}
+
 void Processor::processBlock(AudioBuffer<float>& output, MidiBuffer& midi) {
     const ScopedNoDenormals guard;
     if (prepared.consume()) {
         playback.reset(rate);
     }
     Settings settings;
-    settings.envelope = { attack->get() * .001f, decay->get() * .001f,
-            sustain->get() * .01f, release->get() * .001f };
+    settings.envelope = amplitudeEnvelope();
     settings.cycles = cycles->get();
     settings.offline = isNonRealtime();
     settings.overlap = overlap->get() * .01f;

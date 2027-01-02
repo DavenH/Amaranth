@@ -1,5 +1,4 @@
 #include "Waveform.h"
-#include "Array/Buffer.h"
 #include "UI/Properties/PropertySegmentedSelector.h"
 #include "UI/Properties/RotaryDial.h"
 #include "UI/ToolbarIcons.h"
@@ -53,7 +52,7 @@ public:
             AudioProcessorEditor(processor)
         ,   synth(processor)
         ,   map(processor, current, style.theme)
-        ,   wave(style.theme)
+        ,   wave(processor, style.theme)
         ,   mode({ { "Cycles", "cycles" }, { "Resample", "resample" } })
         ,   skin({ { "Light", "light" }, { "Dark", "dark" } })
         ,   playback(*synth.cycles, [this](float) { updatePlayback(); }) {
@@ -132,7 +131,7 @@ public:
         output.setBounds(top.removeFromRight(116).reduced(0, 4));
         top.removeFromRight(10);
         top.removeFromRight(54);
-        skin.setBounds(top.removeFromRight(130).reduced(0, 11));
+        skin.setBounds(top.removeFromRight(102).reduced(0, 13));
         top.removeFromRight(10);
         redo.setBounds(top.removeFromRight(30).reduced(0, 13));
         undo.setBounds(top.removeFromRight(30).reduced(0, 13));
@@ -156,15 +155,18 @@ public:
         review.setBounds(strip.removeFromRight(116).translated(-12, 0));
         side = body.removeFromRight(252);
         auto panel = side.reduced(16, 10);
-        panel.removeFromTop(30);
-        mode.setBounds(panel.removeFromTop(33));
+        panel.removeFromTop(32);
+        cross.setBounds(panel.removeFromBottom(32).withTrimmedLeft(78));
+        panel.removeFromBottom(4);
+        auto settings = panel.removeFromBottom(30);
+        blend = settings.removeFromRight(60);
+        mode.setBounds(settings.withTrimmedRight(8));
+        panel.removeFromBottom(14);
         auto dials = panel.removeFromBottom(75);
         for (auto& dial : envelope) {
             dial.setBounds(dials.removeFromLeft(55).withTrimmedTop(14));
         }
-        panel.removeFromBottom(34);
-        cross.setBounds(panel.removeFromBottom(32).withTrimmedLeft(78));
-        blend = panel.reduced(0, 9);
+        envelopePlot = panel.withTrimmedBottom(10);
         auto title = body.removeFromTop(44).reduced(12, 8);
         play.setBounds(title.removeFromLeft(30));
         apply.setBounds(title.removeFromRight(86));
@@ -187,13 +189,13 @@ public:
         g.setColour(theme.text);
         g.setFont(theme.boldFont(17.f));
         g.drawText(current.name, 101, 0, open.getX() - 112, 54, Justification::centredLeft);
-        g.drawText("Playback", side.getX() + 16, side.getY() + 8, 180, 30, Justification::centredLeft);
-        g.drawText("Amp envelope", side.getX() + 16, envelope[0].getY() - 48, 200, 30, Justification::centredLeft);
+        g.drawText("Amp envelope", envelopePlot.getX(), side.getY() + 8, 200, 30, Justification::centredLeft);
         g.drawText("Key map", 13, smaller.getY(), 76, 28, Justification::centredLeft);
         g.setFont(theme.boldFont(15.f));
         for (auto& dial : envelope) {
             g.drawText(dial.getName().substring(0, 1), dial.getX(), dial.getY() - 16, 55, 18, Justification::centred);
         }
+        wave.paintEnvelope(g, envelopePlot.toFloat());
         paintBlend(g);
         g.setColour(theme.mutedText);
         g.setFont(FontOptions(14.f));
@@ -205,9 +207,20 @@ public:
             const auto rate = z->sample->rate;
             if (rate > 0) {
                 const double interval = z->sample->frames / (8. * rate);
-                const auto time = [=](int frame) { return Waveform::timeLabel(frame / rate, interval); };
-                g.drawText("Start   " + time(z->start) + "      End   " + time(z->end), timing, Justification::centredLeft);
-                g.drawText("Duration   " + time(z->end - z->start), timing, Justification::centredRight);
+                const Font digits(FontOptions(Font::getDefaultMonospacedFontName(), 14.f, Font::plain));
+                const auto time = [&](int frame) { return Waveform::trimLabel(frame / rate, interval); };
+                const int width = GlyphArrangement::getStringWidthInt(digits, time(z->sample->frames)) + 2;
+                auto readout = [&](Rectangle<int> box, const String& label, int frame) {
+                    g.setFont(FontOptions(14.f));
+                    g.drawText(label, box, Justification::centredLeft);
+                    g.setFont(digits);
+                    g.drawText(time(frame), box.removeFromRight(width), Justification::centredRight);
+                };
+                auto row = timing;
+                readout(row.removeFromLeft(36 + width), "Start", z->start);
+                row.removeFromLeft(24);
+                readout(row.removeFromLeft(30 + width), "End", z->end);
+                readout(row.removeFromRight(60 + width), "Duration", z->end - z->start);
             }
         }
         g.setFont(theme.boldFont(15.f));
@@ -297,37 +310,12 @@ private:
         drawGain(incoming, plot.getRight(), theme.copper);
     }
 
-    void paintResample(Graphics& g, Rectangle<float> area) const {
-        constexpr int points = 169;
-        float values[points], harmonic[points];
-        const float phase = MathConstants<float>::pi / .36f;
-        const float delta = 2.f * phase / (points - 1);
-        Buffer<float> wavelet(values, points), overtone(harmonic, points);
-        overtone.ramp(-2 * phase, 2 * delta).sin();
-        wavelet.ramp(-phase, delta).sin().addProduct(overtone, .28f);
-        Path trace;
-        for (int j = 0; j < points; ++j) {
-            const float x = area.getX() + area.getWidth() * j / (points - 1);
-            const float y = area.getCentreY() - values[j] * area.getHeight() * .32f;
-            if (j == 0) {
-                trace.startNewSubPath(x, y);
-            } else {
-                trace.lineTo(x, y);
-            }
-        }
-        g.setColour(style.theme.master);
-        g.strokePath(trace, PathStrokeType(1.8f));
-    }
-
     void paintBlend(Graphics& g) {
         const auto& theme = style.theme;
-        const auto area = blend.toFloat();
-        g.setColour(theme.canvasBackground);
-        g.fillRoundedRectangle(area, 4.f);
         if (cross.isVisible()) {
-            paintCrossfade(g, area.reduced(8.f, 12.f), (float) cross.getValue() * .01f);
-        } else {
-            paintResample(g, area);
+            g.setColour(theme.canvasBackground);
+            g.fillRoundedRectangle(blend.toFloat(), 4.f);
+            paintCrossfade(g, blend.toFloat().reduced(4.f, 5.f), (float) cross.getValue() * .01f);
         }
         g.setColour(theme.text);
         g.setFont(FontOptions(14.f));
@@ -353,6 +341,16 @@ private:
         bind(envelope[3], synth.release);
         bind(output, synth.gain);
         bind(cross, synth.overlap);
+        for (auto& dial : envelope) {
+            dial.onDragStart = [this] { wave.showEnvelope(true); };
+            dial.onValueChange = [this] {
+                repaint(envelopePlot);
+                if (wave.overlay) {
+                    wave.repaint();
+                }
+            };
+            dial.onDragEnd = [this] { wave.showEnvelope(false); };
+        }
         cross.onValueChange = [this] { repaint(blend); };
         tune.setName("Tune");
         tune.setSliderStyle(Slider::IncDecButtons);
@@ -381,7 +379,10 @@ private:
     }
 
     void setupAudition() {
-        wave.trimMoved = [this] { repaint(timing); };
+        wave.trimMoved = [this] {
+            repaint(timing);
+            repaint(envelopePlot);
+        };
         wave.listen = [this](int frame) {
             if (auto* z = selected()) {
                 synth.audition.store({ Audition::Play, (uint8_t) z->root, (uint8_t) z->velocity, frame });
@@ -756,7 +757,7 @@ private:
     String warning;
     KeyMap map;
     Waveform wave;
-    Rectangle<int> side, timing, blend;
+    Rectangle<int> side, timing, blend, envelopePlot;
     IconButton open { Icon::SampleFiles }, folder { Icon::SampleFolder };
     TextButton cancel { "Cancel" }, apply { "Apply map" }, review;
     TextButton fit { "Fit" }, automap { "Auto-map" };

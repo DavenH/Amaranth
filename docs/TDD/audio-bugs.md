@@ -1,5 +1,14 @@
 # Audio Bug Notes
 
+## Inlay debug session buffer assertion
+
+On 2027-01-02 the log from the interactive Strata session launched by
+`scripts/run_inlay.py` with the plugin-debug builds contained 1,040
+`Buffer.h:165` assertions after opening Inlay. This is the size precondition
+in `Buffer::withSize`. The triggering action, file and caller are unknown.
+The debug import and playback suite and the synthetic chromatic folder
+did not reproduce it. Capture a stack at the assertion on recurrence.
+
 ## Strata VST3 reopen fixture compared the wrong capture (fixed)
 
 On 2026-12-29 the standalone `[plugin-host]` test with a debug CycleV2

@@ -30,6 +30,7 @@ public:
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
 
+    juce::ADSR::Parameters amplitudeEnvelope() const;
     Instrument snapshot(juce::String& warning, int& version);
     void preview(const Instrument&);
     void publish(const Instrument&, bool notify = true, const juce::String& warning = {});
