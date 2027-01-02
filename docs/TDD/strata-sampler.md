@@ -51,6 +51,15 @@ unpitched sources show a single waveform.
 
 ## Build and verify
 
+On macOS choose **inlay-debug** in Conductor's Run menu. The action builds
+Inlay and Strata and runs `python3 scripts/run_inlay.py`. The launcher opens
+a new Strata project with one instrument track and the native Inlay editor.
+It uses the new process's session and a temporary plug-in catalog. The
+workspace VST3 stays in the build directory. Press **B** in Strata to browse
+samples or drop a folder directly onto Inlay.
+
+To build and test manually, run the following from the repository root.
+
 ```sh
 cmake --preset plugin-debug -DBUILD_DAW=ON
 cmake --build build/plugin-debug --parallel 10 --target Inlay InlayTests AmaranthDaw
