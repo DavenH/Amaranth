@@ -29,6 +29,8 @@ public:
     void showNote(int note);
     std::function<void(int)> select;
     std::function<void()> changed;
+    std::function<void()> velocityMoved;
+    int velocityHeight() const { return keys.getY() - 4; }
     std::function<void(bool, bool)> zoomChanged;
     juce::Viewport view;
 
@@ -39,6 +41,7 @@ private:
     float edge(int note) const;
     juce::Rectangle<float> boundsFor(int index) const;
     int boundary(float x) const;
+    int velocityBoundary(juce::Point<float>, bool& lower) const;
 
     Processor& synth;
     Instrument& instrument;
@@ -55,6 +58,8 @@ private:
     int selected {};
     int dragging = -1;
     int original {};
+    bool velocityDrag {};
+    bool lowerEdge {};
     float magnification = 2.f;
 };
 

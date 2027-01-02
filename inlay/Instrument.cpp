@@ -192,7 +192,7 @@ Zone assign(const std::shared_ptr<Sample>& sample) {
             velocity = jmax(velocity, Util::extractVelocityFromFilename(token));
         }
     }
-    zone.velocity = velocity > 0 ? velocity : 127;
+    zone.velocityHint = velocity > 0 ? velocity : 127;
     // Accept an octave correction only with independent spectral and name evidence.
     const int spectral = sample->spectralNote;
     const int difference = roundToInt(sample->pitch) - spectral;
@@ -220,16 +220,43 @@ Zone assign(const std::shared_ptr<Sample>& sample) {
 }
 
 const Zone* Instrument::find(int note, int velocity) const {
-    const Zone* last = nullptr;
     for (const auto& zone : zones) {
-        if (zone.low <= note && note <= zone.high) {
-            last = &zone;
-            if (velocity <= zone.velocity) {
-                break;
-            }
+        if (zone.low <= note && note <= zone.high && zone.velocities.contains(velocity)) {
+            return &zone;
         }
     }
-    return last;
+    return nullptr;
+}
+
+// Each edge can move up to the next edge without erasing either layer.
+// The outer edges can leave silent velocities above or below the stack.
+Range<int> Instrument::velocityChoices(int index, bool lower) const {
+    const auto& zone = zones[index];
+    const int neighbor = index + (lower ? -1 : 1);
+    const bool shared = isPositiveAndBelow(neighbor, (int) zones.size()) && zones[neighbor].root == zone.root;
+    if (lower) {
+        return { shared ? zones[neighbor].velocities.getStart() + 1 : 1, zone.velocities.getEnd() };
+    }
+    return { zone.velocities.getStart(), shared ? zones[neighbor].velocities.getEnd() - 1 : 128 };
+}
+
+void Instrument::setVelocity(int index, bool lower, int value) {
+    const auto range = velocityChoices(index, lower);
+    value = jlimit(range.getStart(), range.getEnd() - 1, value);
+    auto& zone = zones[index];
+    const int neighbor = index + (lower ? -1 : 1);
+    const bool shared = isPositiveAndBelow(neighbor, (int) zones.size()) && zones[neighbor].root == zone.root;
+    if (lower) {
+        zone.velocities.setStart(value);
+        if (shared) {
+            zones[neighbor].velocities.setEnd(value);
+        }
+    } else {
+        zone.velocities.setEnd(value + 1);
+        if (shared) {
+            zones[neighbor].velocities.setStart(value + 1);
+        }
+    }
 }
 
 void Instrument::map(Splits splits) {
@@ -244,7 +271,7 @@ void Instrument::map(Splits splits) {
         }
     }
     std::stable_sort(zones.begin(), zones.end(), [](const Zone& a, const Zone& b) {
-        return std::tie(a.root, a.velocity) < std::tie(b.root, b.velocity);
+        return std::tie(a.root, a.velocityHint) < std::tie(b.root, b.velocityHint);
     });
     int low = 0;
     for (auto first = zones.begin(); first != zones.end();) {
@@ -256,12 +283,22 @@ void Instrument::map(Splits splits) {
                     ? edge - 1 : (first->root + next->root) / 2;
         }
         const bool duplicate = std::adjacent_find(first, next, [](const Zone& a, const Zone& b) {
-            return a.velocity == b.velocity;
+            return a.velocityHint == b.velocityHint;
         }) != next;
+        const bool reset = splits == Splits::Midpoints || duplicate
+                || std::adjacent_find(first, next, [](const Zone& a, const Zone& b) {
+                    return a.velocities.getEnd() != b.velocities.getStart();
+                }) != next;
+        int floor = 1;
         for (auto it = first; it != next; ++it) {
             if (duplicate) {
-                it->velocity = (int) ((it - first + 1) * 127 / (next - first));
+                it->velocityHint = (int) ((it - first + 1) * 127 / (next - first));
                 it->review = true;
+            }
+            if (reset) {
+                const int ceiling = it + 1 == next ? 128 : it->velocityHint + 1;
+                it->velocities = { floor, ceiling };
+                floor = ceiling;
             }
             it->low = low;
             it->high = high;
@@ -375,12 +412,14 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
             zone.end = jlimit(zone.start + 1, zone.end, region.getEnd());
         }
         auto same = std::find_if(result.zones.begin(), result.zones.end(), [&](const Zone& other) {
-            return other.root == zone.root && other.velocity == zone.velocity;
+            return other.root == zone.root && other.velocityHint == zone.velocityHint;
         });
         if (same != result.zones.end() && single) {
             action = Action::Replace;
             zone.low = same->low;
             zone.high = same->high;
+            zone.velocities = same->velocities;
+            zone.gainDb = same->gainDb;
             *same = zone;
         } else {
             if (same != result.zones.end()) {
@@ -397,7 +436,7 @@ void Import::load(const StringArray& paths, const Instrument& current, std::atom
     if (remap) {
         result.map(single ? Instrument::Splits::Preserve : Instrument::Splits::Midpoints);
         for (const auto& zone : result.zones) {
-            if (zone.velocity < 1) {
+            if (zone.velocityHint < 1) {
                 error = "More layers than MIDI velocities at one root";
                 return;
             }
@@ -419,8 +458,9 @@ ValueTree Instrument::save() const {
     ValueTree tree("Inlay", { { "name", name } });
     for (const auto& z : zones) {
         ValueTree item("Zone", { { "file", z.sample->file.getFullPathName() }, { "root", z.root },
-                { "low", z.low }, { "high", z.high }, { "velocity", z.velocity }, { "tune", z.tune },
-                { "start", z.start }, { "end", z.end }, { "pitch", z.sample->pitch } });
+                { "low", z.low }, { "high", z.high }, { "velocity", z.velocityHint }, { "tune", z.tune },
+                { "velocityMin", z.velocities.getStart() }, { "velocityMax", z.velocities.getEnd() - 1 },
+                { "gainDb", z.gainDb }, { "start", z.start }, { "end", z.end }, { "pitch", z.sample->pitch } });
         MemoryOutputStream frames;
         for (const auto& period : z.sample->periods) {
             frames.writeInt(period.frame);
@@ -460,7 +500,16 @@ Instrument Instrument::restore(const ValueTree& state, String& error) {
         z.sample = sample;
         z.review = item["review"];
         z.root = jlimit(0, 127, (int) item["root"]);
-        z.velocity = jlimit(1, 127, (int) item["velocity"]);
+        z.velocityHint = jlimit(1, 127, (int) item["velocity"]);
+        // Earlier patches stored only the upper split, with the outermost
+        // layer extending to 127 regardless of its filename velocity.
+        const int index = (int) result.zones.size();
+        const int floor = index && result.zones.back().root == z.root ? result.zones.back().velocities.getEnd() : 1;
+        const auto next = item.getSibling(1);
+        const int ceiling = next.isValid() && (int) next["root"] == z.root ? z.velocityHint : 127;
+        const int low = jlimit(1, 127, (int) item.getProperty("velocityMin", floor));
+        z.velocities = { low, 1 + jlimit(low, 127, (int) item.getProperty("velocityMax", ceiling)) };
+        z.gainDb = jlimit(-60.f, 12.f, (float) item.getProperty("gainDb", 0.f));
         z.low = jlimit(0, z.root, (int) item["low"]);
         z.high = jlimit(z.root, 127, (int) item["high"]);
         z.tune = jlimit(-99, 99, (int) item["tune"]);

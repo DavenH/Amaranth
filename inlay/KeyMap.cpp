@@ -113,27 +113,24 @@ float KeyMap::edge(int note) const {
 }
 
 Rectangle<float> KeyMap::boundsFor(int index) const {
-    const auto& zones = instrument.zones;
-    const auto& zone = zones[index];
+    const auto& zone = instrument.zones[index];
     const float left = edge(zone.low);
-    int first = index;
-    int last = index;
-    while (first > 0 && zones[first - 1].root == zone.root) {
-        --first;
-    }
-    while (last + 1 < (int) zones.size() && zones[last + 1].root == zone.root) {
-        ++last;
-    }
-    const float height = (keys.getY() - 4.f) / (last - first + 1);
-    return { left, height * (last - index), edge(zone.high + 1) - left, height };
+    const float unit = velocityHeight() / 127.f;
+    return { left, unit * (128 - zone.velocities.getEnd()), edge(zone.high + 1) - left,
+            unit * zone.velocities.getLength() };
 }
 
 void KeyMap::paint(Graphics& g) {
     g.fillAll(theme.canvasBackground);
+    g.setColour(theme.border);
+    for (int i = 1; i < 4; ++i) {
+        g.drawHorizontalLine(roundToInt(velocityHeight() * i / 4.f), 0.f, (float) getWidth());
+    }
     const auto& zones = instrument.zones;
     for (int i = 0; i < (int) zones.size(); ++i) {
         const auto& z = zones[i];
-        auto box = boundsFor(i).reduced(.8f);
+        auto box = boundsFor(i);
+        box = box.reduced(.8f, jmin(.8f, box.getHeight() * .1f));
         if (!box.intersects(g.getClipBounds().toFloat()) || box.isEmpty()) {
             continue;
         }
@@ -145,11 +142,15 @@ void KeyMap::paint(Graphics& g) {
         g.setColour(theme.canvasBackground.interpolatedWith(accent, i == selected ? .35f : .16f));
         g.fillRoundedRectangle(box, 3.f);
         g.setColour(accent);
-        if (i == selected) {
+        if (box.getHeight() < 5.f) {
+            g.fillRect(box);
+            continue;
+        } else if (i == selected) {
             g.drawRoundedRectangle(box.reduced(1.f), 3.f, 2.f);
         } else {
             g.fillRect(box.withHeight(2.f));
         }
+        const auto markerY = box.getBottom();
         if (box.getWidth() >= 30.f && box.getHeight() > 20.f) {
             g.setColour(theme.text);
             g.setFont(theme.boldFont(15.f));
@@ -157,11 +158,11 @@ void KeyMap::paint(Graphics& g) {
         }
         g.setColour(accent);
         const float x = keys.getRectangleForKey(z.root).getCentreX();
-        const float y = box.getBottom();
+        const float y = markerY;
         Path triangle;
         triangle.addTriangle(x - 4, y, x, y - 5, x + 4, y);
         g.fillPath(triangle);
-        const auto plot = box.reduced(jmin(8.f, box.getWidth() * .12f), 8.f);
+        const auto plot = box.reduced(jmin(8.f, box.getWidth() * .12f), jmin(8.f, box.getHeight() * .18f));
         if (!plot.isEmpty() && z.sample->overview.isValid()) {
             g.drawImage(z.sample->overview, plot, RectanglePlacement::stretchToFit, true);
         }
@@ -178,14 +179,44 @@ int KeyMap::boundary(float x) const {
     return -1;
 }
 
+int KeyMap::velocityBoundary(Point<float> point, bool& lower) const {
+    int target = -1;
+    float distance = 4.f;
+    for (int i = 0; i < (int) instrument.zones.size(); ++i) {
+        const auto box = boundsFor(i);
+        if (point.x < box.getX() || point.x >= box.getRight()) {
+            continue;
+        }
+        for (bool bottom : { false, true }) {
+            const float gap = std::abs(point.y - (bottom ? box.getBottom() : box.getY()));
+            if (gap <= distance && (gap < distance || i == selected)) {
+                target = i;
+                distance = gap;
+                lower = bottom;
+            }
+        }
+    }
+    return target;
+}
+
 void KeyMap::mouseMove(const MouseEvent& e) {
-    setMouseCursor(boundary(e.position.x) < 0 ? MouseCursor::NormalCursor : MouseCursor::LeftRightResizeCursor);
+    bool lower {};
+    setMouseCursor(boundary(e.position.x) >= 0 ? MouseCursor::LeftRightResizeCursor
+            : velocityBoundary(e.position, lower) >= 0 ? MouseCursor::UpDownResizeCursor : MouseCursor::NormalCursor);
 }
 
 void KeyMap::mouseDown(const MouseEvent& e) {
     dragging = boundary(e.position.x);
-    if (dragging > 0) {
-        original = instrument.zones[dragging].low;
+    velocityDrag = dragging < 0;
+    if (velocityDrag) {
+        dragging = velocityBoundary(e.position, lowerEdge);
+    }
+    if (dragging >= 0) {
+        const auto& zone = instrument.zones[dragging];
+        original = velocityDrag ? zone.velocityEdge(lowerEdge) : zone.low;
+        if (velocityDrag && selected != dragging) {
+            select(dragging);
+        }
         return;
     }
     for (int i = 0; i < (int) instrument.zones.size(); ++i) {
@@ -197,7 +228,15 @@ void KeyMap::mouseDown(const MouseEvent& e) {
 }
 
 void KeyMap::mouseDrag(const MouseEvent& e) {
-    if (dragging > 0) {
+    if (!isPositiveAndBelow(dragging, (int) instrument.zones.size())) {
+        return;
+    }
+    if (velocityDrag) {
+        const int delta = roundToInt(e.getDistanceFromDragStartY() * 127.f / velocityHeight());
+        instrument.setVelocity(dragging, lowerEdge, original - delta);
+        velocityMoved();
+        repaint();
+    } else {
         int note = 1;
         while (note < 127 && edge(note) + edge(note + 1) < 2.f * e.position.x) {
             ++note;
@@ -208,8 +247,12 @@ void KeyMap::mouseDrag(const MouseEvent& e) {
 }
 
 void KeyMap::mouseUp(const MouseEvent&) {
-    if (dragging > 0 && dragging < (int) instrument.zones.size() && original != instrument.zones[dragging].low) {
-        changed();
+    if (isPositiveAndBelow(dragging, (int) instrument.zones.size())) {
+        const auto& zone = instrument.zones[dragging];
+        const int value = velocityDrag ? zone.velocityEdge(lowerEdge) : zone.low;
+        if (original != value) {
+            changed();
+        }
     }
     dragging = -1;
 }

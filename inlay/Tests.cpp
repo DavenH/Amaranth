@@ -229,10 +229,10 @@ void verifyMap(const File& dir, const File& a, Instrument map) {
     expanded.map();
     check(expanded.find(69, 127)->low == 64, "explicit auto-map restores midpoints");
     auto layer = map.zones[1];
-    layer.velocity = 40;
+    layer.velocityHint = 40;
     map.zones.push_back(layer);
     map.map();
-    check(map.find(69, 40)->velocity == 40 && map.find(69, 41)->velocity == 127, "velocity crossover");
+    check(map.find(69, 40)->velocityHint == 40 && map.find(69, 41)->velocityHint == 127, "velocity crossover");
     check(map.choices(1, true) == Range<int>(58, 70) && map.choices(2, false) == Range<int>(69, 81),
             "permitted splits skip velocity layers");
     check(map.choices(0, true) == Range<int>(0, 1) && map.choices(3, false) == Range<int>(127, 128),
@@ -293,6 +293,68 @@ Control& control(Component& editor, const String& name = {}) {
         }
     }
     throw std::runtime_error(("Control missing " + name).toStdString());
+}
+
+void verifyLayerEditing(Instrument data) {
+    auto soft = data.zones.front();
+    soft.velocityHint = 32;
+    data.zones.push_back(soft);
+    data.map();
+    Processor synth;
+    synth.prepareToPlay(44100, 1024);
+    synth.publish(data);
+    std::unique_ptr<AudioProcessorEditor> editor(synth.createEditor());
+    auto& view = control<Viewport>(*editor);
+    auto& map = dynamic_cast<KeyMap&>(*view.getViewedComponent());
+    auto& keys = control<AmaranthMidiKeyboard>(map);
+    auto& ceiling = control<ComboBox>(*editor, "Maximum velocity");
+    auto& gain = control<Slider>(*editor, "Sample gain");
+    const juce::Point<float> start(keys.getRectangleForKey(69).getCentreX(), map.velocityHeight() * 95.f / 127.f);
+    auto event = [&](float delta) {
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), start.translated(0.f, delta),
+                ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &map, &map, Time::getCurrentTime(),
+                start, Time::getCurrentTime(), 1, delta != 0.f);
+    };
+    map.select(0);
+    const int version = synth.revision.load();
+    map.mouseDown(event(0));
+    map.mouseDrag(event(-20));
+    check(ceiling.getSelectedId() > 50 && synth.revision == version, "velocity split follows actual MIDI height");
+    map.mouseUp(event(-20));
+    check(synth.revision == version + 1, "one edit per boundary drag");
+    check(editor->keyPressed(KeyPress('Z', ModifierKeys::commandModifier, 0)) && ceiling.getSelectedId() == 32,
+            "undo velocity split");
+    ceiling.setSelectedId(63, sendNotificationSync);
+    gain.setValue(-6., sendNotificationSync);
+    auto& minimum = control<ComboBox>(*editor, "Minimum velocity");
+    minimum.setSelectedId(12, sendNotificationSync);
+    String warning;
+    int revision;
+    const auto restored = Instrument::restore(synth.snapshot(warning, revision).save(), warning);
+    check(!restored.find(69, 11) && restored.find(69, 12)->gainDb == -6.f
+            && restored.find(69, 63)->gainDb == -6.f && restored.find(69, 64)->gainDb == 0.f,
+            "saved rectangles match playback and leave outer silence");
+    AudioBuffer<float> block(2, 1024);
+    const auto render = [&](int velocity) {
+        synth.prepareToPlay(44100, 1024);
+        MidiBuffer midi;
+        midi.addEvent(MidiMessage::noteOn(1, 69, (uint8_t) velocity), 0);
+        synth.processBlock(block, midi);
+        return block.getMagnitude(0, 1024) / velocity;
+    };
+    const float low = render(63);
+    const float high = render(64);
+    check(high > 0 && std::abs(low / high - Decibels::decibelsToGain(-6.f)) < .001f, "gain affects just one layer");
+    check(render(11) == 0.f, "unmapped velocities stay silent");
+    auto legacy = data.save();
+    for (auto item : legacy) {
+        item.removeProperty("velocityMin", nullptr);
+        item.removeProperty("velocityMax", nullptr);
+    }
+    legacy.getChild(1).setProperty("velocity", 100, nullptr);
+    const auto previous = Instrument::restore(legacy, warning);
+    check(previous.find(69, 32) == &previous.zones[0] && previous.find(69, 33) == &previous.zones[1]
+            && previous.find(69, 127) == &previous.zones[1], "older maps retain outer coverage");
 }
 
 void verifyShortSample(const File& dir, Instrument existing) {
@@ -684,6 +746,7 @@ void run(int argc, char** argv) {
     verifyIcons();
     verifyDialPointer();
     verifyCrossfade();
+    verifyLayerEditing(single.result);
     verifyRetrigger(single.result);
     verifyGestures(single.result);
   #if JUCE_MAC

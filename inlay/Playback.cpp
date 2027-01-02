@@ -82,7 +82,7 @@ void Playback::trigger(const Instrument& instrument, const Settings& settings, i
     voice.age = ++sequence;
     voice.key = key;
     voice.channel = channel;
-    voice.volume = velocity / 127.f;
+    voice.volume = velocity / 127.f * Decibels::decibelsToGain(z->gainDb, -60.f);
     voice.time = jlimit(z->start, z->end - 1, frame);
     voice.periodIndex = 0;
     voice.phase = 0;

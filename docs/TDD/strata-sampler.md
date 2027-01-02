@@ -11,6 +11,13 @@ Shift-Command-Z redoes it.
 Use the wheel over keys or zones to zoom around the pointer, the scrollbar to pan,
 and **Fit** to see all 128 notes.
 
+Name velocity layers with a matching pitch and an upper velocity token
+such as Key_D3_v63.wav and Glass_D3_v127.wav. Auto-map fills the outer
+edges. Drag horizontal edges or use the two Velocity fields for exact
+limits. Adjacent layers stay connected. Outer edges may leave silent
+velocities. Gain is local to the selected rectangle, from -60 dB (mute)
+to +12 dB. Key splits apply to the entire stack at one root.
+
 ## Editor refinement
 
 Keep local changes local. A Root edit preserves valid splits on surviving

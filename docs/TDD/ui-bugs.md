@@ -1,5 +1,11 @@
 # UI bug notes
 
+## Inlay velocity separator (resolved)
+
+On 2027-01-02, capturing the debug editor with InlayTests triggered
+juce_String.cpp:327. A UTF-8 dash was passed to JUCE's ASCII constructor.
+Draw the short separator between velocity fields as a line instead.
+
 ## Inlay native editor review (resolved)
 
 Rechecked on macOS on 2027-01-01 in the 940 × 635 debug editor.

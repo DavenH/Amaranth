@@ -31,11 +31,17 @@ struct Zone {
     int root = 60;
     int low {};
     int high = 127;
-    int velocity = 127;
+    int velocityHint = 127;
+    juce::Range<int> velocities { 1, 128 };
+    float gainDb {};
     int start {};
     int end {};
     int tune {};
     bool review {};
+
+    int velocityEdge(bool lower) const {
+        return lower ? velocities.getStart() : velocities.getEnd() - 1;
+    }
 };
 
 struct Instrument {
@@ -48,6 +54,8 @@ struct Instrument {
     juce::Range<int> choices(int index, bool lower) const;
     int boundary(int index, bool lower) const;
     void split(int index, int low);
+    juce::Range<int> velocityChoices(int index, bool lower) const;
+    void setVelocity(int index, bool lower, int value);
     juce::ValueTree save() const;
     static Instrument restore(const juce::ValueTree&, juce::String& error);
 };

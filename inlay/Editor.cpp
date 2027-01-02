@@ -132,19 +132,10 @@ public:
     }
 
     void resized() override {
-        auto top = getLocalBounds().removeFromTop(54).reduced(14, 0);
-        output.setBounds(top.removeFromRight(116).reduced(0, 4));
-        top.removeFromRight(10);
-        top.removeFromRight(54);
-        skin.setBounds(top.removeFromRight(102).reduced(0, 13));
-        top.removeFromRight(10);
-        redo.setBounds(top.removeFromRight(30).reduced(0, 13));
-        undo.setBounds(top.removeFromRight(30).reduced(0, 13));
-        top.removeFromRight(8);
-        folder.setBounds(top.removeFromRight(30).reduced(0, 13));
-        open.setBounds(top.removeFromRight(30).reduced(0, 13));
         auto body = getLocalBounds().withTrimmedTop(54);
-        map.layout(body.removeFromBottom(207).reduced(12, 3));
+        auto grid = body.removeFromBottom(207 + (getHeight() - 635) / 3).reduced(12, 3);
+        axis = grid.removeFromLeft(30);
+        map.layout(grid);
         auto strip = body.removeFromBottom(46).reduced(12, 9);
         strip.removeFromLeft(76);
         smaller.setBounds(strip.removeFromLeft(30));
@@ -159,6 +150,19 @@ public:
         }
         review.setBounds(strip.removeFromRight(116).translated(-12, 0));
         side = body.removeFromRight(252);
+        auto top = getLocalBounds().removeFromTop(54).reduced(16, 0);
+        auto tools = top.reduced(0, 13).withTrimmedLeft(78);
+        open.setBounds(tools.removeFromLeft(30));
+        folder.setBounds(tools.removeFromLeft(30));
+        auto history = tools.withSizeKeepingCentre(60, 28).withCentre(top.getCentre());
+        undo.setBounds(history.removeFromLeft(30));
+        redo.setBounds(history);
+        auto confirmation = tools.withSizeKeepingCentre(158, 28).withCentre(top.getCentre());
+        cancel.setBounds(confirmation.removeFromLeft(72).reduced(4, 0));
+        apply.setBounds(confirmation);
+        skin.setBounds(tools.withRight(side.getX() - 16).removeFromRight(102));
+        output.setBounds(top.removeFromRight(116).reduced(0, 4));
+
         auto panel = side.reduced(16, 10);
         panel.removeFromTop(32);
         cross.setBounds(panel.removeFromBottom(32).withTrimmedLeft(78));
@@ -174,8 +178,11 @@ public:
         curve.setBounds(panel.withTrimmedBottom(10));
         auto title = body.removeFromTop(44).reduced(12, 8);
         play.setBounds(title.removeFromLeft(30));
-        apply.setBounds(title.removeFromRight(86));
-        cancel.setBounds(title.removeFromRight(72).reduced(4, 0));
+        sampleGain.setBounds(title.removeFromRight(116));
+        title.removeFromRight(58);
+        maximum.setBounds(title.removeFromRight(60));
+        title.removeFromRight(16);
+        minimum.setBounds(title.removeFromRight(60));
         timing = body.removeFromBottom(36).reduced(15, 0);
         wave.setBounds(body.withTrimmedRight(3));
     }
@@ -186,6 +193,8 @@ public:
         g.setColour(theme.rulerSurface);
         g.fillRect(0, 0, getWidth(), 54);
         g.setColour(theme.divider);
+        g.fillRect(81, 13, 1, 28);
+        g.fillRect(side.getX() - 2, 10, 1, 34);
         g.fillRect(side.getX() - 3, side.getY(), 3, side.getHeight());
         g.fillRect(0, side.getBottom(), getWidth(), 3);
         g.setColour(theme.master);
@@ -193,7 +202,9 @@ public:
         g.drawText("Inlay", 16, 0, 76, 54, Justification::centredLeft);
         g.setColour(theme.text);
         g.setFont(theme.boldFont(17.f));
-        g.drawText(current.name, 101, 0, open.getX() - 112, 54, Justification::centredLeft);
+        const int nameX = folder.getRight() + 14;
+        const int nameEnd = cancel.isVisible() ? cancel.getX() : undo.getX();
+        g.drawText(current.name, nameX, 0, nameEnd - nameX - 14, 54, Justification::centredLeft);
         g.drawText("Amp envelope", curve.getX(), side.getY() + 8, 200, 30, Justification::centredLeft);
         g.drawText("Key map", 13, smaller.getY(), 76, 28, Justification::centredLeft);
         g.setFont(theme.boldFont(15.f));
@@ -206,7 +217,15 @@ public:
         for (auto* field : std::initializer_list<Component*> { &root, &low, &high, &tune }) {
             g.drawText(field->getName(), field->getX() - 45, field->getY(), 40, 28, Justification::centredRight);
         }
-        g.drawText("Output", output.getX() - 54, 0, 54, 54, Justification::centred);
+        g.drawText("Output", output.getX() - 64, 0, 60, 54, Justification::centredRight);
+        g.drawText("Gain", sampleGain.getX() - 42, 54, 38, 44, Justification::centred);
+        g.drawText("Velocity", minimum.getX() - 64, 54, 58, 44, Justification::centredRight);
+        g.drawHorizontalLine(minimum.getBounds().getCentreY(), minimum.getRight() + 4.f, maximum.getX() - 4.f);
+        g.setFont(FontOptions(12.f));
+        for (int velocity : { 1, 64, 127 }) {
+            const int y = (127 - velocity) * (map.velocityHeight() - 14) / 126;
+            g.drawText(String(velocity), axis.getX(), axis.getY() + y, 24, 14, Justification::centredRight);
+        }
         if (auto* z = selected()) {
             const auto rate = z->sample->rate;
             if (rate > 0) {
@@ -228,7 +247,7 @@ public:
             }
         }
         g.setFont(theme.boldFont(15.f));
-        const int right = cancel.isVisible() ? cancel.getX() : side.getX();
+        const int right = minimum.getX() - 64;
         auto caption = Rectangle<int>(52, 54, right - 62, 44);
         if (pending) {
             g.setColour(theme.copper);
@@ -372,8 +391,45 @@ private:
         cancel.onClick = [this] { discard(); };
         undo.onClick = [this] { travel(past, future); };
         redo.onClick = [this] { travel(future, past); };
+        setupLayers();
         setupAudition();
         setupMap();
+    }
+
+    void setupLayers() {
+        addAndMakeVisible(sampleGain);
+        sampleGain.setName("Sample gain");
+        sampleGain.setSliderStyle(Slider::IncDecButtons);
+        sampleGain.setIncDecButtonsMode(Slider::incDecButtonsDraggable_Vertical);
+        sampleGain.setTextBoxStyle(Slider::TextBoxLeft, false, 76, 24);
+        sampleGain.setTextValueSuffix(" dB");
+        sampleGain.setRange(-60., 12., .1);
+        sampleGain.setChangeNotificationOnlyOnRelease(true);
+        sampleGain.onValueChange = [this] {
+            if (auto* zone = selected()) {
+                zone->gainDb = (float) sampleGain.getValue();
+                changed();
+            }
+        };
+        for (auto* menu : { &minimum, &maximum }) {
+            addAndMakeVisible(menu);
+            for (int i = 1; i <= 127; ++i) {
+                menu->addItem(String(i), i);
+            }
+            menu->onChange = [this, menu] {
+                if (selected() && menu->getSelectedId() > 0) {
+                    current.setVelocity(selection, menu == &minimum, menu->getSelectedId());
+                    changed();
+                }
+            };
+        }
+        map.velocityMoved = [this] { showVelocities(); };
+    }
+
+    void showVelocities() {
+        auto* zone = selected();
+        minimum.setSelectedId(zone ? zone->velocityEdge(true) : 0, dontSendNotification);
+        maximum.setSelectedId(zone ? zone->velocityEdge(false) : 0, dontSendNotification);
     }
 
     void setupAudition() {
@@ -382,7 +438,7 @@ private:
         };
         wave.listen = [this](int frame) {
             if (auto* z = selected()) {
-                synth.playback.enqueue({ Audition::Play, (uint8_t) z->root, (uint8_t) z->velocity, frame });
+                synth.playback.enqueue({ Audition::Play, (uint8_t) z->root, (uint8_t) z->velocityEdge(false), frame });
             }
         };
         play.setTooltip({});
@@ -687,6 +743,15 @@ private:
         }
         map.update(selection, reveal);
         wave.setZone(zone);
+        showVelocities();
+        sampleGain.setValue(zone ? zone->gainDb : 0., dontSendNotification);
+        for (auto* menu : { &minimum, &maximum }) {
+            const auto range = zone ? current.velocityChoices(selection, menu == &minimum) : Range<int>();
+            menu->setEnabled(range.getLength() > 1 && !loading);
+            for (int i = 1; i <= 127; ++i) {
+                menu->setItemEnabled(i, range.contains(i));
+            }
+        }
         if (zone) {
             setChoices(low, true);
             setChoices(high, false);
@@ -701,7 +766,7 @@ private:
                 menu->setSelectedId(0, dontSendNotification);
             }
         }
-        for (auto* field : std::initializer_list<Component*> { &root, &tune, &automap }) {
+        for (auto* field : std::initializer_list<Component*> { &root, &tune, &sampleGain, &automap }) {
             field->setEnabled(zone && !loading);
         }
         map.view.setEnabled(!loading);
@@ -711,6 +776,8 @@ private:
         open.show(missing ? Icon::Relink : Icon::SampleFiles);
         cancel.setVisible(pending || loading);
         apply.setVisible(pending && !loading);
+        undo.setVisible(!cancel.isVisible());
+        redo.setVisible(!cancel.isVisible());
         open.setEnabled(!pending && !loading);
         folder.setEnabled(open.isEnabled());
         undo.setEnabled(!past.empty() && open.isEnabled());
@@ -755,14 +822,15 @@ private:
     KeyMap map;
     Waveform wave;
     EnvelopeEditor curve;
-    Rectangle<int> side, timing, blend;
+    Rectangle<int> side, timing, blend, axis;
     IconButton open { Icon::SampleFiles }, folder { Icon::SampleFolder };
     TextButton cancel { "Cancel" }, apply { "Apply map" }, review;
     TextButton fit { "Fit" }, automap { "Auto-map" };
     IconButton undo { Icon::Undo }, redo { Icon::Redo }, play { Icon::Play };
     IconButton smaller { Icon::ZoomOut }, larger { Icon::ZoomIn };
     ComboBox root { "Root" }, low { "Low" }, high { "High" };
-    Slider envelope[4], output, cross, tune;
+    ComboBox minimum { "Minimum velocity" }, maximum { "Maximum velocity" };
+    Slider envelope[4], output, cross, tune, sampleGain;
     PropertySegmentedSelector mode, skin;
     ParameterAttachment playback;
     std::vector<std::unique_ptr<SliderParameterAttachment>> attachments;
