@@ -29,7 +29,16 @@ Share Strata's existing SVG path registry, renderer and button through the
 library. Keep the 30 × 28 target and 20 × 20 canvas (5 horizontal and 4
 vertical inset, 16-unit artwork). Undo and redo use mirrored bent arrows,
 zoom uses magnifiers with minus and plus, and audition uses the accent
-triangle and stop square. Keep product-specific labels in their owners.
+triangle and stop square. Use the same dimensions for a folded page with
+an audio trace (sample files), an open tabbed folder (folder import) and
+linked loops (relink). Give each an accessible action name. Show Light
+and Dark on a shared segmented control. Skin names remain internal.
+
+Replace the miniature peak paths with cached monochrome density images.
+Share Cycle 2's reference heatmap in WaveformImage. Prepare the mask once
+per source during decode and apply the zone tint at paint time. Keep the
+main heat palette and halo unchanged. Spell out cent and cents on both the
+detected pitch and tuning correction.
 
 ## Build and verify
 
