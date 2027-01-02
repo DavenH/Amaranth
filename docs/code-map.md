@@ -69,7 +69,7 @@ Run `python3 scripts/check_code_map.py` after editing this file.
 - `lib/CMakeLists.txt` — Builds AmaranthLib and its tests; reuse its dependency and platform configuration.
 - `lib/src/Array/Buffer.h` — Primary numeric buffer abstraction; reuse transforms and reductions before scalar loops.
 - `lib/src/Array/VecOps.h` — Platform-vectorized primitives; reuse for bulk math and normalization.
-- `lib/src/Algo/`, `lib/src/Algo/ConvReverb.h` — FFT, resampling, streaming FIR decimation and shared partitioned convolution for Cycle and Reverb.
+- `lib/src/Algo/`, `lib/src/Algo/PolyphaseSinc.h`, `lib/src/Algo/ConvReverb.h` — FFT, polyphase sinc for Cycle and Inlay, streaming FIR decimation and partitioned convolution.
 - `lib/src/Algo/StreamingStft.h`, `lib/src/UI/SpectrumHistory.h`, `lib/src/UI/SignalPreview.h` — Live and offline waveform density, shared Soft Alum colours and STFT views.
 - `lib/src/Algo/Pitch/` — Pitch detection and tracking; reused by Oscillo and available to synth features.
 - `lib/src/Audio/`, `lib/src/Audio/SampleStream.h`, `lib/src/Audio/SampleStream.cpp`, `lib/src/Audio/PreparedSlots.h` — Cached attacks, paged playback, audio publication and shared WavePeriodFolding and WavePeriodSpectrum analysis.

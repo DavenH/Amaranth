@@ -4,9 +4,12 @@
 #include <memory>
 #include <vector>
 
+#include "Algo/PolyphaseSinc.h"
 #include "Audio/SampleStream.h"
 
 namespace Inlay {
+
+using SampleKernel = Amaranth::PolyphaseSinc<64, 256>;
 
 struct Period {
     int frame;

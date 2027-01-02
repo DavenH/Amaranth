@@ -1,10 +1,41 @@
 #include "Playback.h"
 
-#include "Algo/Resampling.h"
 
 namespace Inlay {
 
 using namespace juce;
+
+namespace {
+
+// Unlike a doubled oscillator frame, sample files can contain energy up
+// to Nyquist. Narrow the passband when pitching up, including rate changes.
+struct FilterBank {
+    static constexpr int bands = 96;
+    std::array<SampleKernel, bands + 1> kernels;
+
+    FilterBank() {
+        kernels[0].prepare(1., 9.);
+        for (int i = 1; i <= bands; ++i) {
+            kernels[i].prepare(.94 * std::exp2(-i / 24.), 9.);
+        }
+    }
+
+    const SampleKernel& forStep(double step) const {
+        const int index = step <= 1. ? 0 : jmin(bands, (int) std::ceil(24. * std::log2(step)));
+        return kernels[(size_t) index];
+    }
+};
+
+const FilterBank& filters() {
+    static const FilterBank bank;
+    return bank;
+}
+
+}
+
+Playback::Playback() {
+    (void) filters();
+}
 
 void Playback::prepareSources(const Instrument& instrument) {
     std::vector<const Amaranth::CachedAudio*> files;
@@ -48,6 +79,7 @@ void Playback::trigger(const Instrument& instrument, const Settings& settings, i
     voice.phase = 0;
     voice.speed = z->sample->rate / rate;
     voice.shift = std::exp2((key - z->root + .01 * z->tune) / 12.);
+    voice.kernel = &filters().forStep(voice.speed * voice.shift);
     voice.cycles = settings.cycles && !z->sample->periods.empty();
     if (voice.cycles && voice.shift != 1.) {
         const auto& periods = z->sample->periods;
@@ -83,17 +115,20 @@ float Playback::Voice::period() {
     return jmap((float) ((time - a.frame) / (b.frame - a.frame)), a.length, b.length);
 }
 
-static float readSample(const float* data, double position, const Zone& zone, int first) {
-    if (position < zone.start || position >= zone.end) {
+static float readSample(const float* data, const SampleKernel::Position& position, const Zone& zone, int first) {
+    const int begin = position.index;
+    const int end = begin + 2 * SampleKernel::radius;
+    if (begin >= zone.start && end <= zone.end) {
+        return position.apply(data + (begin - first));
+    }
+    SampleKernel::Row padded {};
+    const int from = jmax(begin, zone.start);
+    const int to = jmin(end, zone.end);
+    if (to <= from) {
         return 0.f;
     }
-    const int frame = (int) position;
-    const int i = frame - first;
-    const float fraction = (float) (position - frame);
-    if (frame < zone.start + 2 || frame + 3 >= zone.end) {
-        return jmap(fraction, data[i], data[jmin(i + 1, zone.end - first - 1)]);
-    }
-    return Resampling::hermite6_3(fraction, data[i - 2], data[i - 1], data[i], data[i + 1], data[i + 2], data[i + 3]);
+    std::copy_n(data + (from - first), to - from, padded.data() + (from - begin));
+    return position.apply(padded.data());
 }
 
 void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
@@ -145,10 +180,12 @@ void Playback::Voice::render(AudioBuffer<float>& output, int start, int count,
         if (!window.audio) {
             continue;
         }
+        const auto primary = kernel->at(position);
+        const auto secondary = mix > 0.f ? kernel->at(position - length) : primary;
         for (int ch = 0; ch < 2; ++ch) {
             const auto* input = inputs[ch];
-            const float a = mix < 1.f ? readSample(input, position, *zone, window.first) : 0.f;
-            const float b = mix > 0.f ? readSample(input, position - length, *zone, window.first) : 0.f;
+            const float a = mix < 1.f ? readSample(input, primary, *zone, window.first) : 0.f;
+            const float b = mix > 0.f ? readSample(input, secondary, *zone, window.first) : 0.f;
             channels[ch][i] += gain * jmap(mix, a, b);
         }
     }

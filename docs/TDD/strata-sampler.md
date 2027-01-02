@@ -226,3 +226,20 @@ Exercise rapid retriggers, release tails and replacing a map mid-note.
 Compare both skins at 1× and 2× with one sample, sparse roots and a sample
 per note. Check import, conflict correction, cancel, undo, redo and project
 reopen in Strata. Test native dropping from outside Strata as well.
+
+## Audition, curves and layer editing
+
+Share Cycle's Kaiser sinc rows, fractional lookup and vector dot product.
+Keep oscillator wrapping local. For sample reads constrain support to trim,
+pad stream pages by the filter radius plus period excursion and select a
+prefilter for the actual pitch ratio. Prepare all tables outside rendering.
+Compare alias rejection, stereo timing, page seams and retrigger continuity.
+
+Keyboard and host notes audition without editing selection. Space toggles
+the selected preview. Keep released voices alive across retriggers. Share
+wheel anchoring across keys and zones. Display one interactive envelope
+using Strata automation segment grips, bends and sharpness for both drawing
+and gain. Preserve old parameter order and linear defaults. Edit gain per
+zone and show actual velocity splits on the keyboard map. Check undo, saved
+state, narrow and wide layouts, and both skins. Retire the Hermite fallback,
+duplicate envelope overlay and hard preview voice cut.

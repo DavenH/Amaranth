@@ -68,6 +68,30 @@ void verifyVoice(Processor& synth, int rate, bool cycles, int key) {
     check(std::abs(crossings - 440 * ratio * duration) < 5, "frequency");
 }
 
+void verifyDownsampling(const File& dir) {
+    const auto file = dir.getChildFile("alias.wav");
+    const ScopeGuard remove { [&] { file.deleteFile(); } };
+    tone(file, 15000.);
+    std::atomic<bool> cancel {};
+    Import source;
+    source.load({ file.getFullPathName() }, {}, cancel);
+    source.result.zones.front().root = 60;
+    source.result.zones.front().tune = 0;
+    Processor synth;
+    synth.prepareToPlay(44100, 4096);
+    synth.publish(source.result);
+    *synth.cycles = false;
+    AudioBuffer<float> output(2, 4096);
+    MidiBuffer midi;
+    midi.addEvent(MidiMessage::noteOn(1, 60, 1.f), 0);
+    synth.processBlock(output, midi);
+    check(output.getMagnitude(1024, 3072) > .15f, "pass high frequencies at unity");
+    synth.prepareToPlay(44100, 4096);
+    midi.addEvent(MidiMessage::noteOn(1, 72, 1.f), 0);
+    synth.processBlock(output, midi);
+    check(output.getMagnitude(1024, 3072) < .0001f, "reject folded harmonics when pitching up");
+}
+
 void verifyStorage(const Instrument& single) {
     const auto& toneFile = single.zones.front().sample->file;
     const auto file = toneFile.getSiblingFile("padding.wav");
@@ -563,6 +587,7 @@ void run(int argc, char** argv) {
     check(zone.root == 69 && std::abs(zone.tune) < 5, "pitch tracking");
     const auto& preview = zone.sample->overview;
     check(preview.isValid() && preview.getFormat() == Image::SingleChannel, "cached waveform mask");
+    verifyDownsampling(dir);
     verifyIcons();
     verifyDialPointer();
     verifyCrossfade();

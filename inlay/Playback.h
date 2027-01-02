@@ -33,6 +33,7 @@ static_assert(std::atomic<Audition>::is_always_lock_free);
 
 class Playback {
 public:
+    Playback();
     void prepareSources(const Instrument&);
     void reset(double sampleRate);
     void process(const Instrument&, const Settings&, juce::AudioBuffer<float>&, const juce::MidiBuffer&, Audition);
@@ -45,6 +46,7 @@ public:
 private:
     struct Voice {
         const Zone* zone {};
+        const SampleKernel* kernel {};
         int key {};
         int channel {};
         int periodIndex {};

@@ -32,10 +32,10 @@ AudioBuffer<float> Sample::previewMono() const {
 
 std::shared_ptr<const Sample> Sample::withAttack(int start) const {
     // The two phase-aligned reads can reach one period to either side,
-    // and Hermite interpolation needs three more neighbours.
-    int guard = 4;
+    // plus the support of the sample reconstruction filter.
+    int guard = SampleKernel::radius;
     for (const auto& period : periods) {
-        guard = jmax(guard, (int) period.length + 4);
+        guard = jmax(guard, (int) period.length + SampleKernel::radius + 1);
     }
     auto result = std::make_shared<Sample>();
     if (!result->prepareAttack(*this, start, attackSeconds, guard)) {
