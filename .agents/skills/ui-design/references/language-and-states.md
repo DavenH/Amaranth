@@ -79,6 +79,15 @@ and destructive actions clear of the initiating click. For keyboard commands
 use the active view or window as the anchor when the pointer is unrelated.
 Test near screen corners and trace the return trip after dismissal.
 
+### Transient notices
+
+Trigger the notice while watching the work area. Can you spot it before
+it disappears and read it without losing your place? Size the surface to
+the message and its importance. Try a short confirmation and a long status
+update over busy content and over a surface close to the notice's own colour.
+Check that the boundary remains clear in each theme. A change in fill,
+a fine outline or a soft shadow can provide separation.
+
 ## Grouping, selection and colour
 
 - Keep views of one object on a continuous surface. Use indentation or a
