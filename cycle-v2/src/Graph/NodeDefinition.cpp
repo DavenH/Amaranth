@@ -471,15 +471,15 @@ NodeDefinitionRegistry::NodeDefinitionRegistry() {
                             choice("envelopeModulation", "Envelope Modulation", "latched",
                                     { "latched", "live" }, graph | dsp | reset | presentation),
                             boolean("pitchIndependentSpectralControl",
-                                    "Pitch-independent spectral control", false,
+                                    "Pitch-independent spectral control", true,
                                     dsp | reset | presentation),
                             choice("oversampling", "Oversampling", "1x",
                                     { "1x", "2x", "4x", "8x" },
                                     dsp | reset | presentation),
-                            choice("controlInterval", "Control Interval", "16",
+                            choice("controlInterval", "Control Interval", "64",
                                     { "16", "64", "256", "1024" },
                                     dsp | reset | presentation),
-                            choice("frameInterpolation", "Frame Interpolation", "raisedCosine",
+                            choice("frameInterpolation", "Frame Interpolation", "cubicBSpline",
                                     { "raisedCosine", "catmullRom", "cubicBSpline" },
                                     dsp | reset | presentation)
                     }))

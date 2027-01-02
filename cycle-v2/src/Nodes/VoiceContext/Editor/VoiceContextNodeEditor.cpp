@@ -142,7 +142,7 @@ public:
         node = nextNode;
         const NodeParameterMap parameters(node);
         const String oversamplingValue = parameters.stringValue("oversampling", "1x");
-        const String controlIntervalValue = parameters.stringValue("controlInterval", "16");
+        const String controlIntervalValue = parameters.stringValue("controlInterval", "64");
         oversamplingSelector.setSelectedValue(oversamplingValue);
         controlIntervalSelector.setSelectedValue(controlIntervalValue);
         noteModeSelector.setSelectedValue(parameters.stringValue("noteMode", "polyphonic"));
@@ -152,10 +152,10 @@ public:
                 parameters.boolValue("portamento", false),
                 dontSendNotification);
         pitchIndependentSpectralControl.setToggleState(
-                parameters.boolValue("pitchIndependentSpectralControl", false),
+                parameters.boolValue("pitchIndependentSpectralControl", true),
                 dontSendNotification);
         frameInterpolationSelector.setSelectedValue(
-                parameters.stringValue("frameInterpolation", "raisedCosine"));
+                parameters.stringValue("frameInterpolation", "cubicBSpline"));
         updateFrameInterpolationAvailability();
         octave.bind(node.id, parameters.floatValue("octave", 0.f));
         voiceLength.bind(
@@ -324,7 +324,7 @@ private:
             if (!commands.setNodeParameterText(
                         node.id, "frameInterpolation", "Frame Interpolation", value)) {
                 frameInterpolationSelector.setSelectedValue(
-                        NodeParameterMap(node).stringValue("frameInterpolation", "raisedCosine"));
+                        NodeParameterMap(node).stringValue("frameInterpolation", "cubicBSpline"));
             }
         };
         addAndMakeVisible(frameInterpolationLabel);
@@ -463,7 +463,7 @@ private:
                     "Control Interval",
                     value)) {
             controlIntervalSelector.setSelectedValue(
-                    NodeParameterMap(node).stringValue("controlInterval", "16"));
+                    NodeParameterMap(node).stringValue("controlInterval", "64"));
         }
     }
 

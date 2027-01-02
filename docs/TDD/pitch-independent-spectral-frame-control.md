@@ -2,15 +2,16 @@
 
 ## Status
 
-In progress. The experimental Cycle V2 path is implemented behind the
-`pitchIndependentSpectralControl` Voice Context flag. The legacy path remains
-the default. Cycle 1 integration and the full shipping-quality interval and
-polyphony measurement matrix remain open, so this TDD is not complete.
+New Cycle 2 Voice Contexts use pitch-independent spectral control at 64
+samples with cubic B-spline blending. The clock and blend are causal.
+Explicit settings win on load. Presets without a blend inherit B-spline.
+Graphs saved before the clock switch existed retain pitch-clocked playback.
+Cycle 1 integration and the full interval and polyphony measurements remain open.
 
 ## Voice Context frame interpolation
 
-The fixed-time path offers raised cosine (the existing default), Catmull-Rom
-and uniform cubic B-spline. At control frontier n the cubic modes read
+The fixed-time path offers raised cosine, Catmull-Rom and uniform cubic
+B-spline. At control frontier n the cubic modes read
 frames n-3 through n at one continuous lane phase. They trace the segment
 from n-2 to n-1, adding one interval of timbre delay relative to cosine.
 Catmull-Rom passes through each snapshot and can overshoot. B-spline
@@ -28,7 +29,10 @@ the existing parameter command. Pitch-clocked regions ignore it.
 The shared DSP tests check impulse weights, stereo history and reset.
 The Cycle 2 test reloads the choice and compares 127- and 512-sample blocks.
 The [dry PWM-2 comparison](audio-bugs.md#pwm-2-frame-blend-comparison)
-covers all four intervals. Raised cosine remains the compatibility default.
+covers all four intervals. `NodeDefinition` owns the creation defaults.
+`GraphSerializer` keeps clock compatibility alongside existing field migrations.
+`GraphCompiler` decodes the saved choices into the existing voice plan.
+The runtime still uses the same scheduler and interpolation kernels.
 
 In a release microbenchmark on Apple M3 Pro, the compositor took 1.13 µs
 per interval for raised cosine, 1.85 µs for Catmull-Rom and 1.84 µs for
@@ -474,7 +478,7 @@ For frame size `N`, control interval `H`, harmonic count `K`, and unison order
   serialization, or graph traversal.
 
 Sub-cycle rendering deliberately increases frame-generation work for low
-notes. Before selecting a default interval, measure frame rasterization and FFT
+notes. Before shipping the 64-sample default, measure frame rasterization and FFT
 cost per active voice at the largest supported frame size. The quality setting
 must express an interval in samples or time, not a misleading rate value, and
 must have a bounded worst-case realtime cost.
@@ -557,7 +561,7 @@ guide randomness.
 
 Measure representative static and evolving presets at MIDI 21, 36, 48, 60,
 and 84 with maximum supported polyphony and unison. Compare at least the
-existing 16, 64, 256, and 1024-sample interval choices. Choose defaults only
+existing 16, 64, 256, and 1024-sample interval choices. Ship defaults only
 after recording worst-case frame-generation counts, callback cost, and audible
 transition behavior.
 
@@ -642,19 +646,14 @@ normalize, time-warp, or loosen thresholds to hide a scheduling difference.
 
 ## Open Design Questions
 
-1. Should the first shipping mode use a raised-cosine transition over exactly
-   `H` samples, or a shorter transition followed by a target-only hold?
-2. Should the existing half-frame seam fade remain outside the new compositor,
+1. Should the existing half-frame seam fade remain outside the new compositor,
    be subsumed by it, or apply only to legacy whole-cycle mode?
-3. What maximum FFT/rasterization work per voice is acceptable, and which
+2. What maximum FFT/rasterization work per voice is acceptable, and which
    control intervals satisfy that bound on supported systems?
-4. Should Cycle retain an explicit legacy whole-cycle quality mode for preset
-   compatibility?
-5. When a new target arrives before a prior transition completes under a future
+3. When a new target arrives before a prior transition completes under a future
    variable-hop policy, should the compositor snapshot the audible mixture or
-   retain more than two source frames? The fixed-hop initial implementation
-   should avoid this case by making transition duration no greater than `H`.
-6. Can the existing frame-size and resampling policy remain fixed for the
+   retain unevenly spaced source frames?
+4. Can the existing frame-size and resampling policy remain fixed for the
    lifetime of every note under all supported pitch-envelope ranges?
 
 ## Completion Criteria

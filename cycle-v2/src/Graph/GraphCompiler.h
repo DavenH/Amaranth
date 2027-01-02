@@ -122,10 +122,10 @@ struct CompiledVoiceContext {
     float voiceDurationSeconds { 1.f };
     float pitchSemitones {};
     bool portamento {};
-    bool pitchIndependentSpectralControl {};
+    bool pitchIndependentSpectralControl { true };
     int oversampling { 1 };
-    int controlIntervalSamples { 16 };
-    CycleDsp::FrameInterpolation frameInterpolation { CycleDsp::FrameInterpolation::RaisedCosine };
+    int controlIntervalSamples { 64 };
+    CycleDsp::FrameInterpolation frameInterpolation { CycleDsp::FrameInterpolation::CubicBSpline };
     std::shared_ptr<const INodeDspConfiguration> defaultModulation;
     std::shared_ptr<const INodeDspConfiguration> pitchEnvelope;
     String pitchEnvelopeNodeId;

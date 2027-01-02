@@ -636,18 +636,18 @@ std::vector<CompiledVoiceContext> compileVoiceContexts(
         context.liveEnvelopeMorph = parameters.stringValue("envelopeModulation", "latched") == "live";
         context.pitchIndependentSpectralControl = parameters.boolValue(
                 "pitchIndependentSpectralControl",
-                false);
+                context.pitchIndependentSpectralControl);
         context.oversampling = jmax(
                 1,
                 parameters.stringValue("oversampling", "1x").getIntValue());
         context.controlIntervalSamples = jmax(
                 1,
-                parameters.stringValue("controlInterval", "16").getIntValue());
-        const auto interpolation = parameters.stringValue("frameInterpolation", "raisedCosine");
+                parameters.intValue("controlInterval", context.controlIntervalSamples));
+        const auto interpolation = parameters.stringValue("frameInterpolation");
         if (interpolation == "catmullRom") {
             context.frameInterpolation = CycleDsp::FrameInterpolation::CatmullRom;
-        } else if (interpolation == "cubicBSpline") {
-            context.frameInterpolation = CycleDsp::FrameInterpolation::CubicBSpline;
+        } else if (interpolation == "raisedCosine") {
+            context.frameInterpolation = CycleDsp::FrameInterpolation::RaisedCosine;
         }
         context.defaultModulation = defaultModulation;
         auto unison = defaultUnison;

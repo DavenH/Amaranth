@@ -22,11 +22,11 @@ public:
             int maximumFixedFrameSizeToUse,
             double sampleRateToUse,
             const CycleDsp::UnisonVoiceLayout& layoutToUse,
-            int controlIntervalSamplesToUse = 16,
-            bool pitchIndependentControlToUse = false,
+            int controlIntervalSamplesToUse,
+            bool pitchIndependentControlToUse,
             int minimumFixedFrameSizeToUse = 0,
             bool varyingScratch = false,
-            CycleDsp::FrameInterpolation interpolation = CycleDsp::FrameInterpolation::RaisedCosine);
+            CycleDsp::FrameInterpolation interpolation = CycleDsp::FrameInterpolation::CubicBSpline);
     void reset();
     void setVoiceLayout(const CycleDsp::UnisonVoiceLayout& next) {
         if (layout.order == next.order) {
@@ -98,7 +98,7 @@ private:
     int spectralFrameSize {};
     int fixedFrameSize {};
     double sampleRate { 44100.0 };
-    int controlIntervalSamples { 16 };
+    int controlIntervalSamples {};
     bool pitchIndependentControl {};
     int controlStride { 1 };
     bool initialFramesReady {};
