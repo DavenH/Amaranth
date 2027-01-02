@@ -12,13 +12,19 @@ class MidiControlState {
 public:
     static constexpr int channelCount = 16;
 
+    struct UtilityRelease {
+        std::array<float, Amaranth::VoiceModulation::slots> offsets {};
+        size_t precedingEvents {};
+    };
+
     void prepare(size_t maximumEventsPerChannel);
     void prepareVoice(AudioVoiceContext& voice) const;
     void setController(int controller, float value);
     void beginBlock();
     void offsetUtility(int channel, int slot, int value, size_t sampleOffset);
     void ingest(const MidiMessage& message, size_t sampleOffset);
-    void populateVoice(AudioVoiceContext& voice, int midiChannel) const;
+    UtilityRelease releaseUtilities(int midiChannel) const;
+    void populateVoice(AudioVoiceContext& voice, int midiChannel, const UtilityRelease* release = nullptr) const;
     void reset();
     size_t droppedEventCount() const { return droppedEvents; }
 

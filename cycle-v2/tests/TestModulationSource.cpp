@@ -746,3 +746,34 @@ TEST_CASE("Voice utility offsets follow the assigned channel, slot and sample wi
     state.populateVoice(voice, 2);
     REQUIRE(renderAudio(source, voice, 6) == std::vector<float>(6, .5f));
 }
+
+TEST_CASE("Release tails keep their utility levels when the host resets and reuses a channel",
+        "[cycle-v2][modulation][expression]") {
+    MidiControlState state;
+    state.prepare(12);
+    AudioVoiceContext voice;
+    state.prepareVoice(voice);
+    ModulationSourceConfiguration level;
+    level.mode = ModulationSourceMode::Constant;
+    level.utilitySlot = 1;
+
+    state.beginBlock();
+    state.offsetUtility(2, 1, 48, 1);
+    auto tail = state.releaseUtilities(2);
+    state.offsetUtility(2, 1, 64, 3);
+    state.offsetUtility(2, 1, 80, 3);
+    state.ingest(MidiMessage::controllerEvent(2, 1, 127), 4);
+    state.populateVoice(voice, 2, &tail);
+    CHECK(renderAudio(level, voice, 6) == std::vector<float> { .5f, .25f, .25f, .25f, .25f, .25f });
+    CHECK(renderAudio(*configuration("modWheel"), voice, 6) == std::vector<float> { 0, 0, 0, 0, 1, 1 });
+    state.populateVoice(voice, 2);
+    CHECK(renderAudio(level, voice, 6).back() == Catch::Approx(.5f + 16.f / 63.f));
+
+    state.beginBlock();
+    tail.precedingEvents = 0;
+    state.offsetUtility(2, 1, 64, 0);
+    state.populateVoice(voice, 2, &tail);
+    CHECK(renderAudio(level, voice, 6) == std::vector<float>(6, .25f));
+    state.populateVoice(voice, 2);
+    CHECK(renderAudio(level, voice, 6) == std::vector<float>(6, .5f));
+}

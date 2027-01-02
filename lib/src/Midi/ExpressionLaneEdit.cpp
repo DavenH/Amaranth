@@ -1,5 +1,6 @@
 #include "Midi/ExpressionLane.h"
 #include "Midi/PresetMidiEditor.h"
+#include "Midi/VoiceModulation.h"
 
 namespace Amaranth {
 
@@ -44,37 +45,54 @@ ExpressionLane::Hit ExpressionLane::hit(Point p) const {
     for (auto it = visible.rbegin(); it != visible.rend(); ++it) {
         const auto trace = *it;
         const int note = trace.note;
-        if (!span(note).expanded(6.f, 9.f).contains(p)) {
+        const auto bounds = span(note);
+        if (!bounds.expanded(8.f, 9.f).contains(p)) {
             continue;
         }
         const bool active = primary() == note && trace.id == current();
         const auto& points = curve(trace)->points;
+        Hit found;
+        float nearest = 10.f;
         for (int i = 0; i < (int) points.size(); ++i) {
             const auto a = position(note, points[i]);
-            if (points[i].time >= shape(note).start && points[i].time <= shape(note).end
-                    && a.getDistanceFrom(p) <= 7.f) {
-                return { trace, i };
+            if (points[i].time >= shape(note).start && points[i].time <= shape(note).end) {
+                const float distance = a.getDistanceFrom(p);
+                if (distance <= 8.f && distance <= nearest) {
+                    nearest = distance;
+                    found = { trace, i };
+                }
             }
-            if (i + 1 == (int) points.size()) {
+            if (i + 1 == (int) points.size() || !bounds.expanded(0, 8).contains(p)) {
                 continue;
             }
             const auto b = position(note, points[i + 1]);
-            if (p.x < a.x || p.x > b.x || b.getDistanceFrom(p) <= 7.f || !span(note).expanded(0, 8).contains(p)) {
+            if (p.x < a.x || p.x > b.x) {
                 continue;
             }
             const auto part = ControlCurve::hitSegment(a, b, points[i].bend, p);
             if (active && part == ControlCurve::Hit::Grip) {
-                return { trace, i, true };
+                const auto grip = ControlCurve::grip(a, b, points[i].bend);
+                const float distance = grip.getDistanceFrom(p);
+                if (bounds.expanded(.5f).contains(grip) && distance < nearest) {
+                    nearest = distance;
+                    found = { trace, i, true };
+                }
             }
-            if (part != ControlCurve::Hit::None || (a.y == b.y && std::abs(a.y - p.y) < 5)) {
-                return { trace };
+            if (found.point < 0 && (part != ControlCurve::Hit::None || (a.y == b.y && std::abs(a.y - p.y) < 5))) {
+                found = { trace };
             }
+        }
+        if (found.trace.note >= 0) {
+            return found;
         }
     }
     return {};
 }
 
 bool ExpressionLane::hover(Point p) {
+    if (action != Idle) {
+        return true;
+    }
     const auto strip = bar();
     const bool onStrip = strip.contains(p);
     const bool overCurves = p.y >= strip.getBottom() && focusedController() < 0;
@@ -86,8 +104,21 @@ bool ExpressionLane::hover(Point p) {
         const int y = (int) strip.getY();
         editor.repaint(0, y, editor.getWidth(), redrawCurves ? editor.getHeight() - y : (int) strip.getHeight());
     }
+    String tip;
+    if (onStrip) {
+        for (const auto& tab : tabs()) {
+            if ((tab.id == Expand || tab.id == More) && tab.bounds.contains(p)) {
+                editor.tipBounds = tab.bounds.toNearestInt();
+                tip = tab.label;
+                break;
+            }
+        }
+    }
+    if (editor.getTooltip() != tip) {
+        editor.setTooltip(tip);
+    }
     if (inside) {
-        const auto cursor = divider().contains(p) ? MouseCursor::UpDownResizeCursor
+        const auto cursor = !expanded && divider().contains(p) ? MouseCursor::UpDownResizeCursor
                 : onStrip ? MouseCursor::PointingHandCursor
                 : hovered.point >= 0 ? MouseCursor::DraggingHandCursor : MouseCursor::CrosshairCursor;
         editor.setMouseCursor(cursor);
@@ -96,7 +127,10 @@ bool ExpressionLane::hover(Point p) {
 }
 
 bool ExpressionLane::press(const MouseEvent& event) {
-    origin = pointer = event.position;
+    origin = pointer = last = event.position;
+    travel = {};
+    pendingToggle = -1;
+    ownsKeys = origin.y >= bar().getY();
     changed = preview = false;
     if (origin.y < bar().getY()) {
         select(primary(), current());
@@ -109,19 +143,27 @@ bool ExpressionLane::press(const MouseEvent& event) {
     }
     if (bar().contains(origin)) {
         if (divider().contains(origin)) {
+            if (expanded) {
+                return true;
+            }
             if (event.getNumberOfClicks() == 2) {
                 fraction = defaultFraction;
                 editor.resized();
             } else {
                 action = Resize;
                 initial = fraction;
+                initialHeight = editor.noteGrid().getHeight();
             }
             editor.repaint();
             return true;
         }
         for (const auto& tab : tabs()) {
             if (tab.bounds.contains(origin)) {
-                if (tab.id == Track && !event.mods.isPopupMenu()) {
+                if (tab.id == Expand) {
+                    expanded = !expanded;
+                    editor.setTooltip({});
+                    editor.resized();
+                } else if (tab.id == Track && !event.mods.isPopupMenu() && !tab.arrow().contains(origin)) {
                     trackActive = !trackActive;
                     reset();
                     editor.clearControlGesture();
@@ -131,8 +173,8 @@ bool ExpressionLane::press(const MouseEvent& event) {
                     linked = !linked;
                 } else if (tab.id > 0) {
                     select(primary(), tab.id);
-                } else if (tab.id == Visibility || primary() >= 0 || focusedController() >= 0) {
-                    menu(tab.id, event);
+                } else if (tab.id == Visibility || tab.id == Track || primary() >= 0 || focusedController() >= 0) {
+                    menu(tab);
                 }
                 editor.repaint();
                 break;
@@ -143,7 +185,8 @@ bool ExpressionLane::press(const MouseEvent& event) {
     if (focusedController() >= 0) {
         return false;
     }
-    const auto found = hit(origin);
+    hovered = hit(origin);
+    const auto found = hovered;
     if (found.trace.note >= 0 && (found.trace.note != primary() || found.trace.id != current())) {
         select(found.trace.note, found.trace.id);
         return true;
@@ -174,7 +217,7 @@ bool ExpressionLane::press(const MouseEvent& event) {
             }
             marks.insert(found.point);
         } else if (shift && !right) {
-            marks.erase(found.point);
+            pendingToggle = found.point;
         }
         if (right) {
             erasePoints();
@@ -192,6 +235,7 @@ bool ExpressionLane::press(const MouseEvent& event) {
             lane.points[index].pitch = (bounds.getCentreY() - origin.y) * 2 / bounds.getHeight();
         }
         marks = { index };
+        hovered = { { primary(), target }, index };
         inserted = lane;
         action = Move;
         changed = true;
@@ -219,12 +263,29 @@ void ExpressionLane::restore() {
     }
 }
 
-void ExpressionLane::movePoints(Point delta) {
+void ExpressionLane::nudge(int horizontal, int vertical, bool fine) {
+    target = current();
+    const auto& source = shape(primary());
+    const float step = fine ? .001f : .01f;
+    capture();
+    movePoints(horizontal * step * (source.end - source.start),
+            vertical * (target < VoiceModulation::firstUtility ? 2.f / 127.f : step));
+    const bool edited = !(originals.at(primary()) == ensure(primary()));
+    if (edited) {
+        linkChanges();
+        const int index = marks.count(hovered.point) && !hovered.grip ? hovered.point : *marks.begin();
+        hovered = { { primary(), target }, index };
+        pointer = position(primary(), ensure(primary()).points[index]);
+    }
+    originals.clear();
+    if (edited) {
+        editor.publish(true);
+    }
+}
+
+void ExpressionLane::movePoints(float dt, float dy) {
     const auto& source = shape(primary());
     const auto& before = inserted ? inserted->points : originals.at(primary()).points;
-    const auto bounds = span(primary());
-    float dt = delta.x * (source.end - source.start) / bounds.getWidth();
-    float dy = -delta.y * 2 / bounds.getHeight();
     for (int i : marks) {
         const auto& knot = before[i];
         if (i > 0 && i + 1 < (int) before.size()) {
@@ -255,9 +316,14 @@ bool ExpressionLane::drag(const MouseEvent& event) {
         return false;
     }
     pointer = event.position;
-    const auto delta = (pointer - origin) * (event.mods.isShiftDown() ? .1f : 1.f);
+    travel += (pointer - last) * (event.mods.isShiftDown() ? .1f : 1.f);
+    last = pointer;
+    if (pointer != origin) {
+        pendingToggle = -1;
+    }
     if (action == Resize) {
-        fraction = jlimit(.2f, .8f, initial + delta.y / jmax(1.f, editor.getHeight() - editor.noteGrid().getY()));
+        const float available = jmax(1.f, editor.getHeight() - editor.noteGrid().getY());
+        fraction = jlimit(.2f, .8f, (initialHeight + travel.y) / available);
         editor.resized();
     } else if (action == Box) {
         marks = previous;
@@ -271,12 +337,14 @@ bool ExpressionLane::drag(const MouseEvent& event) {
     } else {
         const auto& before = originals.at(primary());
         if (action == Move) {
-            movePoints(delta);
+            const auto bounds = span(primary());
+            const auto& window = shape(primary());
+            movePoints(travel.x * (window.end - window.start) / bounds.getWidth(), -travel.y * 2 / bounds.getHeight());
         } else {
             const auto& knot = before.points[segment];
             const auto size = position(primary(), before.points[segment + 1]) - position(primary(), knot);
             ControlCurve::dragSegment(ensure(primary()).points[segment].bend, knot.bend,
-                    { size.x, size.y }, delta, changed);
+                    { size.x, size.y }, travel, changed);
         }
         changed = !(before == ensure(primary()));
         linkChanges();
@@ -288,6 +356,13 @@ bool ExpressionLane::drag(const MouseEvent& event) {
 bool ExpressionLane::release() {
     if (action == Idle) {
         return false;
+    }
+    if (pendingToggle >= 0) {
+        marks.erase(pendingToggle);
+        pendingToggle = -1;
+    }
+    if (action == Move || action == Bend) {
+        hovered = hit(pointer);
     }
     action = Idle;
     inserted.reset();

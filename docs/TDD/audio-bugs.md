@@ -8,6 +8,21 @@ On 2027-01-02 the log from the interactive Strata session launched by
 in `Buffer::withSize`. The triggering action, file and caller are unknown.
 The debug import and playback suite and the synthetic chromatic folder
 did not reproduce it. Capture a stack at the assertion on recurrence.
+
+## Cycle 2 utility resets changed releasing voices (fixed)
+
+Crosslight at 96 BPM, 48 kHz, 512 frames. Hold MIDI note 50 for 7.75 beats
+with a per-note offset of −0.34 on a 0.55 voice gain source at the end.
+The host reset at note-off raised gain during the tail even when playing
+that note alone. Holding the final utility offsets reduced the first 80 ms
+peak below 48 Hz from −41 to −67 dBFS in the isolated render. Channel reuse
+and shared CC changes are covered by the modulation release test.
+
+The same release in the full chord shows a short burst below the lowest
+harmonic in build 4838. The burst disappears in build 4839.
+
+![Crosslight at note-off before and after holding per-note offsets](figures/cycle-v2-expression-release.png)
+
 ## Cycle 2 spectral oscillator images on Basic Lead
 
 At `4e5f9f13`, open factory `pwm-2` or `res-lead`, expand

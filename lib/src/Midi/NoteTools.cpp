@@ -11,6 +11,7 @@ int NoteTools::height() const {
 
 void NoteTools::restore(const NoteTools& prior) {
     mode = prior.mode;
+    pitchDetail = prior.pitchDetail;
     range = prior.range;
     radius = prior.radius;
     factor = prior.factor;
@@ -20,9 +21,16 @@ void NoteTools::restore(const NoteTools& prior) {
 void NoteTools::choose(Mode next) {
     preview.reset();
     const bool changeLayout = (next == Expression) != expressionMode();
+    const bool restoreZoom = pitchMode() && next != Pitch && pitchDetail > 0.;
     mode = next;
+    if (restoreZoom) {
+        pitchDetail = 0.;
+        editor.updatePitchRange();
+        editor.viewChanged();
+    }
     if (changeLayout) {
         lane.reset(true);
+        lane.focus();
         editor.clearControlGesture();
         editor.selectedControl = editor.hoveredControl = -1;
         if (expressionMode() && editor.selectedNotes.empty() && !editor.sequence.notes.empty()) {
@@ -244,6 +252,7 @@ bool NoteTools::press(const MouseEvent& event) {
     }
     hidePreview();
     origin = last = event.position;
+    scaleTravel = 0.f;
     const bool right = event.mods.isRightButtonDown();
     if (origin.y < height()) {
         for (const auto& item : toolbar()) {
@@ -340,7 +349,9 @@ bool NoteTools::drag(const MouseEvent& event) {
             break;
         }
         default:
-            transform(jlimit(.01f, 2.f, initial + delta * (event.mods.isShiftDown() ? .001f : .01f)));
+            scaleTravel += (p.x - last.x + last.y - p.y) * (event.mods.isShiftDown() ? .1f : 1.f);
+            last = p;
+            transform(jlimit(.01f, 2.f, initial + scaleTravel * .01f));
             break;
     }
     editor.repaint();

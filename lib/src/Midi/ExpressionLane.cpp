@@ -44,9 +44,11 @@ void PresetMidiEditor::restoreNoteTools(const PresetMidiEditor& prior) {
 }
 
 void ExpressionLane::restoreView(const ExpressionLane& prior) {
+    ownsKeys = prior.ownsKeys;
     view = prior.view;
     target = prior.target;
     fraction = prior.fraction;
+    expanded = prior.expanded;
     linked = prior.linked;
     track = prior.track;
     trackActive = prior.trackActive;
@@ -119,12 +121,18 @@ String ExpressionLane::name(int id) const {
 }
 
 String ExpressionLane::voiceName(int index) const {
-    return index < 0 ? "No note" : MidiMessage::getMidiNoteName(editor.sequence.notes[index].pitch, true, true, 4);
+    return index < 0 ? "No note" : MidiMessage::getMidiNoteName(editor.sequence.notes[index].pitch, true, true, 3);
 }
 
 float ExpressionLane::noteHeight(float available) const {
-    const float limit = jmax(available * .32f, available - 110.f);
-    return (float) roundToInt(jmax(0.f, jmin(available * fraction, limit)));
+    if (expanded || available <= 0.f) {
+        return 0.f;
+    }
+    // Leave 70 px of plot at the compact default and allow a smaller plot on drag.
+    const float limit = jmax(available * .25f, available - 110.f);
+    const float preferred = fraction > 0.f ? fraction * available
+            : jmin(available * .4f, jmax(available * .25f, available - 124.f));
+    return (float) roundToInt(jmin(preferred, limit));
 }
 
 ExpressionLane::Area ExpressionLane::bar() const {
@@ -137,8 +145,10 @@ ExpressionLane::Area ExpressionLane::divider() const {
 
 ExpressionLane::Area ExpressionLane::plot() const {
     const auto grid = editor.noteGrid();
-    const auto y = bar().getBottom() + 12.f;
-    return { grid.getX(), y, grid.getWidth(), jmax(1.f, editor.getHeight() - y - 14.f) };
+    const auto top = bar().getBottom();
+    const bool compact = editor.getHeight() - top < 140.f;
+    const float y = top + (compact ? 9.f : 12.f);
+    return { grid.getX(), y, grid.getWidth(), jmax(1.f, editor.getHeight() - y - (compact ? 9.f : 14.f)) };
 }
 
 ExpressionLane::Area ExpressionLane::span(int index) const {
@@ -157,40 +167,46 @@ std::vector<ExpressionLane::Tab> ExpressionLane::tabs() const {
     auto row = bar().withTrimmedTop(MidiEditorPalette::dividerHeight).reduced(3, 2);
     const bool compact = row.getWidth() < 580;
     items.push_back({ row.removeFromLeft(compact ? 50 : plot().getX() - 4), Voice, voiceName(primary()) });
+    items.push_back({ row.removeFromRight(28), Expand, expanded ? "Restore notes" : "Expand expression" });
     items.push_back({ row.removeFromRight(91), Visibility, modes[view] });
     items.push_back({ row.removeFromRight(55), Edit, "Edit" });
     if (editor.selectedNotes.size() > 1 && row.getWidth() > 155) {
-        auto link = row.removeFromRight(86);
+        auto link = row.removeFromRight(compact ? 56 : 86);
         if (focusedController() < 0) {
-            items.push_back({ link, Link, "Link edits" });
+            items.push_back({ link, Link, compact ? "Link" : "Link edits" });
         }
     }
     const int cc = trackController();
     if (cc >= 0 && (row.getWidth() >= 196 || focusedController() >= 0)) {
-        items.push_back({ row.removeFromRight(106), Track, "Track CC " + String(cc) });
+        items.push_back({ row.removeFromRight(compact ? 89 : 119), Track, (compact ? "CC " : "Track CC ") + String(cc) });
     }
     if (current() >= 0) {
         const Font font(FontOptions(13.f));
-        auto append = [&](int id) {
-            const auto label = name(id);
-            const auto width = jlimit(70.f, 190.f, GlyphArrangement::getStringWidth(font, label) + 30.f);
-            if (row.getWidth() >= width + 30 || id == current()) {
-                items.push_back({ row.removeFromLeft(jmax(0.f, jmin(row.getWidth() - 30, width))), id, label });
-            }
-        };
         const auto& lanes = shape(primary()).modulation;
-        float total = 30;
+        std::vector<Tab> targets;
+        targets.reserve(lanes.size());
+        float total = 30.f;
         for (const auto& [id, _] : lanes) {
-            total += jlimit(70.f, 190.f, GlyphArrangement::getStringWidth(font, name(id)) + 30.f);
+            const auto label = name(id);
+            const float width = jlimit(70.f, 190.f, GlyphArrangement::getStringWidth(font, label) + 30.f);
+            targets.push_back({ row.withWidth(width), id, label });
+            total += width;
         }
         const bool overflow = total > row.getWidth();
+        const float reserve = overflow ? 58.f : 30.f;
         if (overflow) {
-            append(current());
+            const auto active = std::find_if(targets.begin(), targets.end(), [&](const auto& t) { return t.id == current(); });
+            std::rotate(targets.begin(), active, std::next(active));
         }
-        for (const auto& [id, _] : lanes) {
-            if (!overflow || id != current()) {
-                append(id);
+        for (auto& tab : targets) {
+            const float space = jmax(0.f, row.getWidth() - reserve);
+            if (tab.bounds.getWidth() <= space || tab.id == current()) {
+                tab.bounds = row.removeFromLeft(jmin(tab.bounds.getWidth(), space));
+                items.push_back(tab);
             }
+        }
+        if (overflow) {
+            items.push_back({ row.removeFromLeft(28), More, "More curves" });
         }
     }
     items.push_back({ row.removeFromLeft(30), Add, "+" });
@@ -235,7 +251,8 @@ void ExpressionLane::select(int note, int id) {
     editor.repaint();
 }
 
-void ExpressionLane::menu(int button, const MouseEvent& event) {
+void ExpressionLane::menu(const Tab& tab) {
+    const int button = tab.id;
     PopupMenu menu;
     menu.setLookAndFeel(&editor.getLookAndFeel());
     if (button == Track) {
@@ -243,6 +260,10 @@ void ExpressionLane::menu(int button, const MouseEvent& event) {
             if (isPositiveAndBelow(cc, 128)) {
                 menu.addItem(cc + 1, name(cc), true, cc == focusedController());
             }
+        }
+    } else if (button == More) {
+        for (const auto& [id, _] : shape(primary()).modulation) {
+            menu.addItem(id, name(id), true, id == current());
         }
     } else if (button == Add) {
         if (!names.empty()) {
@@ -277,7 +298,7 @@ void ExpressionLane::menu(int button, const MouseEvent& event) {
             PopupMenu::Item item(voiceName(index));
             item.itemID = index + 1;
             item.isTicked = index == primary();
-            item.shortcutKeyDescription = "beat " + String(beats + 1., 2);
+            item.shortcutKeyDescription = "beat " + String(beats + 1., 2).trimCharactersAtEnd("0").trimCharactersAtEnd(".");
             menu.addItem(std::move(item));
         }
     } else {
@@ -285,13 +306,14 @@ void ExpressionLane::menu(int button, const MouseEvent& event) {
         menu.addItem(Copy, "Copy expression", !shared && primary() >= 0);
         menu.addItem(CopyCurve, "Copy curve", shared || current() >= 0);
         menu.addItem(CopyPoints, "Copy selected points", shared ? !editor.boxedControls.empty() : !marks.empty());
-        menu.addItem(Paste, "Paste", shared || primary() >= 0);
+        menu.addItem(Paste, "Paste", canPaste());
         menu.addSeparator();
         menu.addItem(Remove, "Delete selected points", shared ? !editor.boxedControls.empty() : !marks.empty());
         menu.addItem(Clear, "Remove curve", !shared && current() >= 0);
     }
+    const auto anchor = tab.bounds.reduced(2.f, 0.f).toNearestInt();
     const auto options = PopupMenu::Options().withTargetComponent(&editor)
-            .withTargetScreenArea({ event.getScreenX(), event.getScreenY(), 1, 1 });
+            .withTargetScreenArea(editor.localAreaToGlobal(anchor)).withMinimumWidth(anchor.getWidth());
     menu.showMenuAsync(options, [this, button, safe = Component::SafePointer<PresetMidiEditor>(&editor)](int id) {
         if (!safe || !id || !editor.tools->expressionMode()) {
             return;
@@ -301,7 +323,10 @@ void ExpressionLane::menu(int button, const MouseEvent& event) {
             trackActive = true;
             reset();
             editor.clearControlGesture();
+            editor.selectedControl = editor.hoveredControl = -1;
             editor.resized();
+        } else if (button == More && curve({ primary(), id })) {
+            select(primary(), id);
         } else if (button == Visibility) {
             view = (View) (id - 1);
         } else if (button == Voice && editor.isNoteSelected(id - 1)) {

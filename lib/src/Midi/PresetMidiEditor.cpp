@@ -961,21 +961,28 @@ int PresetMidiEditor::pitchSpan(double height) const {
 
 void PresetMidiEditor::updatePitchRange() {
     if (fixedClip && getHeight() > 0) {
-        visiblePitches = pitchSpan(pitchRowHeight);
+        if (tools && tools->pitchDetail > 0.) {
+            visiblePitches = jlimit(6, 128, roundToInt(noteGrid().getHeight() / tools->pitchDetail));
+        } else {
+            visiblePitches = pitchSpan(pitchRowHeight);
+        }
     }
 }
 
 void PresetMidiEditor::zoomPitch(double factor, float y) {
-    if (factor <= 0.) {
+    if (factor <= 0. || noteGrid().isEmpty()) {
         return;
     }
     const auto height = (double) noteGrid().getHeight();
     const int anchor = pitchAt(y);
     const int before = visiblePitches;
-    const double minimum = jmax(6., height / 128.);
-    const double maximum = jmax(minimum, jmin(PianoRollGrid::maximumRowHeight, height / 24.));
-    const double current = jlimit(minimum, maximum, pitchRowHeight);
-    pitchRowHeight = jlimit(minimum, maximum, current * factor);
+    const bool detail = tools && tools->pitchMode();
+    const double minimum = jlimit(height / 128., height / 24., 6.);
+    const double limit = detail ? jmin(80., height / 6.) : jmin(PianoRollGrid::maximumRowHeight, height / 24.);
+    const double maximum = jmax(minimum, limit);
+    auto& row = detail ? tools->pitchDetail : pitchRowHeight;
+    const double current = jlimit(minimum, maximum, row > 0. ? row : height / before);
+    row = jlimit(minimum, maximum, current * factor);
     updatePitchRange();
     if (before != visiblePitches) {
         const int first = lowestPitch() + anchor - pitchAt(y);
