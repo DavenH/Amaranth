@@ -1,11 +1,13 @@
 #include "FileChooserContent.h"
 #include "FileChooser.h"
+#include "../CycleGraphicsUtils.h"
 
 #include <Definitions.h>
 
-ContentComponent::ContentComponent (const String& name,
-                                    const String& instructions_,
-                                    FileBrowserComponent& chooserComponent_)
+ContentComponent::ContentComponent(const String& name,
+                                   const String& instructions_,
+                                   FileBrowserComponent& chooserComponent_,
+                                   const CycleGraphicsUtils& graphics_)
     : 	Component (name)
     ,	chooserComponent(chooserComponent_)
     ,	okButton 		(chooserComponent_.getActionVerb())
@@ -16,7 +18,8 @@ ContentComponent::ContentComponent (const String& name,
     ,	tagsLabel		({}, "Tags")
     , 	packLabel		({}, "Pack")
     , 	detailsLabel	({}, "Comments")
-    , 	instructions 	(instructions_) {
+    ,   graphics        (graphics_)
+    ,   instructions    (instructions_) {
     addAndMakeVisible(&chooserComponent);
     addAndMakeVisible(&okButton);
     addAndMakeVisible(&cancelButton);
@@ -50,7 +53,9 @@ ContentComponent::ContentComponent (const String& name,
     setInterceptsMouseClicks (false, true);
 }
 
-void ContentComponent::paint (Graphics& g) {
+void ContentComponent::paint(Graphics& g) {
+    graphics.fillBlackground(this, g);
+
     g.setColour (getLookAndFeel().findColour (FileChooserDialog::titleTextColourId));
 
     text.draw (g, getLocalBounds().reduced (6).removeFromTop ((int) text.getHeight()).toFloat());

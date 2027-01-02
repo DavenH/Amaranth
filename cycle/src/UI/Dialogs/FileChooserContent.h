@@ -4,10 +4,15 @@
 
 using namespace juce;
 
+class CycleGraphicsUtils;
+
 class ContentComponent  : public Component
 {
 public:
-    ContentComponent (const String& name, const String& instructions_, FileBrowserComponent& chooserComponent_);
+    ContentComponent(const String& name,
+                     const String& instructions,
+                     FileBrowserComponent& chooserComponent,
+                     const CycleGraphicsUtils& graphics);
     void paint (Graphics& g) override;
     void resized() override;
 
@@ -18,6 +23,7 @@ public:
     TextEditor tagsBox, authorBox, packBox, detailsBox;
 
 private:
+    const CycleGraphicsUtils& graphics;
     String instructions;
     TextLayout text;
 };
