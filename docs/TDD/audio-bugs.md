@@ -39,6 +39,44 @@ in the isolated render. The preceding D♯4 release also has a harmonic near
 files for each factory preset. At unity output gain PWM-2 peaks at 1.002
 at 8× on this pattern. Leave headroom for fixed-point listening captures.
 
+### Remaining C5 brightness and PWM sidebands at b898e631
+
+Render both presets with Voice 4× using the same block size, seed and
+voice duration as above. Set output gain to 0.65. Play notes 60, 67, 72
+and 79 at velocity 110 for 940 ms each, with 1,300 ms between onsets.
+Compare 48 kHz with a 192 kHz render low-pass filtered and decimated to
+48 kHz (SciPy resample_poly, Kaiser β 12). Keep effects on. Measure the
+fraction of stereo STFT power above 8 kHz during C5 (2.60–3.54 s,
+50 ms Blackman-Harris windows, 5 ms hop, omit 40 ms at each end).
+
+| Preset | 48 kHz | 192 kHz downsampled | 48 kHz, magnitude range 0.70 → 0.55 |
+| --- | ---: | ---: | ---: |
+| pwm-2 | 20.4% | 20.3% | 5.8% |
+| res-lead | 33.8% | 33.7% | 6.3% |
+
+A single C5 capture near 300 ms shows the filter multiplying PWM H30
+by 10.74 (frame 225) and Res Lead H21 by 14.97 (frame 157). The boost
+already exists before the inverse FFT. Changing range alters the patch.
+These percentages measure brightness and cannot identify aliasing alone.
+
+For a separate PWM check disable delay and pitchEnvelope1, set unison
+order to one and play C5 alone. Sum stereo STFT power below 19 kHz more
+than 115 Hz from the nearest multiple of 523.251 Hz, relative to all
+power. Use 4,096-sample Blackman-Harris windows at 48 kHz, 8,192-point
+FFT, 240-sample hop and omit 12 frames at each end of the held note.
+
+| Voice | 64-sample updates | 16-sample updates |
+| --- | ---: | ---: |
+| 4× | −36.1 dB | −39.2 dB |
+| 8× | −37.4 dB | −45.4 dB |
+
+Matching the time raster length and updates per second at 192 kHz
+(quarter the Voice factor and four times the update interval in samples)
+reproduced all four results within 0.2 dB. With scratchEnvelope1 also
+disabled, the 48 kHz 4× / 64-sample result falls below −85 dB. Moving
+PWM creates real sidebands too. Further work should separate motion
+from control-rate images before changing the playback filter or defaults.
+
 ### Existing runtime test failures
 
 At f35a7da0, CycleV2_tests with
