@@ -666,7 +666,7 @@ void PropertySliderRow::setBounds(
         int gap,
         int requestedValueWidth) {
     if (slider.getSliderStyle() == Slider::RotaryVerticalDrag) {
-        const auto caption = bounds.removeFromTop(16);
+        const auto caption = bounds.removeFromTop(PropertyControlMetrics::dialCaptionHeight);
         const auto readout = bounds.withSizeKeepingCentre(28, 16);
         layout = { true, caption, bounds, readout, {} };
         label.setBounds(layout.label);

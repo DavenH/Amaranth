@@ -1,6 +1,7 @@
 #include <Automation/CurveSegment.h>
 #include <Midi/CanvasChromePalette.h>
 #include <UI/CompressorTransfer.h>
+#include <UI/Properties/PropertyControls.h>
 
 #include "MaximizerBand.h"
 
@@ -294,20 +295,25 @@ public:
             const int width = area.getWidth() / 3;
             return { row.withX(area.getX() + slot % 3 * width).withWidth(width), tints[band] };
         }
-        return { globalDial(slot - 9, row), Chrome::navigationAccent };
+        return { globalDial(slot - 9, row.translated(0, globalInset)), Chrome::navigationAccent };
     }
 
     void paint(Graphics& g) override {
-        const int bottom = getHeight() - dialRowStride;
+        using Amaranth::Properties::PropertyControlMetrics::dialCaptionHeight;
+        const auto lastRow = getLocalBounds().removeFromBottom(dialHeight);
+        const auto bandRow = lastRow.translated(0, -dialRowStride);
         for (int i = 0; i < bands.size(); ++i) {
-            const auto box = bands[i]->getBounds().withHeight(bottom).toFloat();
+            // Both bottom corners share their centres with the outer knobs.
+            const auto dial = placeDial(i * 3, bandRow).bounds.withTrimmedTop(dialCaptionHeight).toFloat();
+            const float radius = dial.getWidth() * 0.5f;
+            const auto box = bands[i]->getBounds().toFloat().withBottom(dial.getCentreY() + radius);
             Path tint;
             tint.addRoundedRectangle(box.getX(), box.getY(), box.getWidth(), box.getHeight(),
-                    10.f, 10.f, false, false, true, true);
+                    radius, radius, false, false, true, true);
             g.setColour(tints[i].withAlpha(0.055f));
             g.fillPath(tint);
         }
-        const auto row = getLocalBounds().removeFromBottom(dialHeight);
+        const auto row = lastRow.translated(0, globalInset);
         g.setFont(FontOptions(16.f, Font::bold));
         g.setColour(Chrome::text);
         g.drawText("Global", row.withWidth(titleWidth), Justification::centred);
@@ -327,6 +333,7 @@ private:
         return row.withX(titleWidth + index * width + globalGroups[index] * space / 3).withWidth(width);
     }
 
+    static constexpr int globalInset = 4;
     static constexpr int titleWidth = 76;
     static constexpr int globalGroups[] { 0, 1, 1, 2, 2, 3 };
     const Colour tints[3] { Colour(0xffffab74), Colour(0xff8ecac2), Chrome::focus };

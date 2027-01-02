@@ -126,7 +126,8 @@ and hard knees, extreme ratios, stereo linking, state and host output.
 Implemented. MaximizerEditor owns the band layout, hit testing and host
 gestures. Low, Mid and High each share a subtle background tint and
 column bounds with their threshold, ratio and makeup knobs. Match each
-knob arc to its band. Round only the bottom corners of each panel.
+knob arc to its band. Centre the bottom corners on the outer
+knobs so the inset stays even. Keep the top corners square.
 The silver Global row groups input drive, crossovers, compressor timing
 and output ceiling in signal order. Keep host parameter order intact.
 The shared CompressorCurve owns the transfer law and interpolation table.

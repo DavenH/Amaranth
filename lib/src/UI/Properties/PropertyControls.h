@@ -21,6 +21,7 @@ constexpr int sectionGap = 16;
 constexpr int compactRowHeight = 50;
 constexpr int minimumUsableTrackWidth = 140;
 constexpr int compactLabelHeight = 18;
+constexpr int dialCaptionHeight = 16;
 constexpr int compactSliderTop = 14;
 constexpr int railContentInset = 12;
 constexpr int groupLabelHeight = 18;
