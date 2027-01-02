@@ -1,4 +1,4 @@
-#include "TailEditor.h"
+#include "State.h"
 
 namespace Effects {
 

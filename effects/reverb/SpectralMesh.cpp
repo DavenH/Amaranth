@@ -1,6 +1,6 @@
 #include <Curve/Rasterization/Rasterizer/TrilinearMeshRasterizer.h>
 
-#include "TailMesh.h"
+#include "SpectralMesh.h"
 
 namespace Effects {
 

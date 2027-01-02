@@ -2,9 +2,9 @@
 
 #include <UI/SignalPreview.h>
 
-#include "Processor.h"
-#include "TailEnvelope.h"
-#include "TailMesh.h"
+#include "../Processor.h"
+#include "../TailEnvelope.h"
+#include "SpectralMesh.h"
 
 namespace Effects {
 
