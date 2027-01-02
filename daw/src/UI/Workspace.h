@@ -49,6 +49,7 @@ public:
     void mouseMagnify(const juce::MouseEvent&, float factor) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed(const juce::KeyPress&) override;
+    bool shouldDropFilesWhenDraggedExternally(const SourceDetails&, juce::StringArray&, bool&) override;
     bool isInterestedInDragSource(const SourceDetails&) override;
     void itemDragMove(const SourceDetails&) override;
     void itemDragExit(const SourceDetails&) override;

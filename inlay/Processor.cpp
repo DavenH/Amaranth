@@ -1,0 +1,121 @@
+#include "Processor.h"
+
+namespace Inlay {
+
+using namespace juce;
+
+Processor::Processor() :
+        AudioProcessor(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true)) {
+    auto parameter = [this](String name, float low, float high, float initial, String unit, float skew = 1.f) {
+        NormalisableRange<float> range(low, high, 1.f, skew);
+        auto* control = new AudioParameterFloat(ParameterID(name.toLowerCase(), 1), name, range, initial,
+                AudioParameterFloatAttributes().withLabel(unit));
+        addParameter(control);
+        return control;
+    };
+    attack = parameter("Attack", 0, 4000, 8, "ms", .3f);
+    decay = parameter("Decay", 0, 4000, 310, "ms", .4f);
+    sustain = parameter("Sustain", 0, 100, 72, "%");
+    release = parameter("Release", 0, 8000, 680, "ms", .4f);
+    gain = parameter("Output", -60, 12, -6, "dB");
+    overlap = parameter("Crossfade", 0, 50, 25, "%");
+    cycles = new AudioParameterBool(ParameterID("cycles", 1), "Cycles", true);
+    addParameter(cycles);
+}
+
+bool Processor::isBusesLayoutSupported(const BusesLayout& layout) const {
+    return layout.getMainOutputChannelSet() == AudioChannelSet::stereo();
+}
+
+const String Processor::getProgramName(int) {
+    const ScopedLock guard(lock);
+    return committed.name;
+}
+
+Instrument Processor::snapshot(String& warning, int& version) {
+    const ScopedLock guard(lock);
+    warning = message;
+    version = revision.load();
+    return committed;
+}
+
+void Processor::preview(const Instrument& instrument) {
+    const ScopedLock guard(lock);
+    prepared.next() = instrument;
+    prepared.publish();
+}
+
+void Processor::publish(const Instrument& instrument, bool notify, const String& warning) {
+    {
+        const ScopedLock guard(lock);
+        committed = instrument;
+        message = warning;
+        preview(committed);
+        ++revision;
+    }
+    if (notify) {
+        updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    }
+}
+
+void Processor::prepareToPlay(double sampleRate, int) {
+    rate = sampleRate;
+    playback.reset(rate);
+    level.reset(rate, .01);
+    level.setCurrentAndTargetValue(Decibels::decibelsToGain(gain->get(), -60.f));
+}
+
+void Processor::releaseResources() {
+    playback.reset(rate);
+}
+
+void Processor::processBlock(AudioBuffer<float>& output, MidiBuffer& midi) {
+    const ScopedNoDenormals guard;
+    if (prepared.consume()) {
+        playback.reset(rate);
+    }
+    Settings settings;
+    settings.envelope = { attack->get() * .001f, decay->get() * .001f,
+            sustain->get() * .01f, release->get() * .001f };
+    settings.cycles = cycles->get();
+    settings.overlap = overlap->get() * .01f;
+    playback.process(prepared.current(), settings, output, midi, audition.load());
+    level.setTargetValue(Decibels::decibelsToGain(gain->get(), -60.f));
+    level.applyGain(output, output.getNumSamples());
+    midi.clear();
+}
+
+void Processor::getStateInformation(MemoryBlock& data) {
+    const ScopedLock guard(lock);
+    auto state = committed.save();
+    for (auto* control : getParameters()) {
+        state.setProperty(control->getName(32), control->getValue(), nullptr);
+    }
+    MemoryOutputStream stream(data, false);
+    state.writeToStream(stream);
+}
+
+void Processor::setStateInformation(const void* data, int size) {
+    if (!data || size <= 0) {
+        return;
+    }
+    const auto state = ValueTree::readFromData(data, (size_t) size);
+    if (!state.hasType("Inlay")) {
+        return;
+    }
+    String error;
+    auto instrument = Instrument::restore(state, error);
+    for (auto* control : getParameters()) {
+        const float value = state.getProperty(control->getName(32), control->getDefaultValue());
+        if (value >= 0 && value <= 1) {
+            control->setValueNotifyingHost(value);
+        }
+    }
+    publish(instrument, false, error);
+}
+
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
+    return new Inlay::Processor();
+}

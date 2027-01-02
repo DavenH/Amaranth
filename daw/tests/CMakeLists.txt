@@ -30,6 +30,7 @@ add_executable(AmaranthDaw_tests
     ../src/Hosting/PluginHosting.cpp
     ../src/Hosting/PluginLoader.cpp
     ../src/Hosting/VoiceTargets.cpp
+    ../src/Hosting/SampleTransfer.cpp
     ../src/Hosting/EditorWindow.cpp
     ../src/UI/ParameterEditor.cpp
     ../src/UI/ParameterControl.cpp

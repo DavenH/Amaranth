@@ -1,0 +1,50 @@
+#pragma once
+
+#include "Processor.h"
+#include "UI/InstrumentTheme.h"
+#include "UI/Widgets/AmaranthMidiKeyboard.h"
+
+namespace Inlay {
+
+juce::String noteName(int note);
+
+class KeyMap final :
+        public juce::Component
+    ,   private juce::MidiKeyboardState::Listener {
+public:
+    KeyMap(Processor&, Instrument&, const Amaranth::InstrumentTheme&);
+    ~KeyMap() override;
+
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseMove(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void zoom(float factor, int anchor = -1);
+    void update(int index, bool reveal);
+    void showNote(int note);
+    std::function<void(int)> select;
+    std::function<void()> changed;
+    juce::Viewport view;
+
+private:
+    void handleNoteOn(juce::MidiKeyboardState*, int, int, float) override;
+    void handleNoteOff(juce::MidiKeyboardState*, int, int, float) override;
+    float edge(int note) const;
+    juce::Rectangle<float> boundsFor(int index) const;
+    int boundary(float x) const;
+
+    Processor& synth;
+    Instrument& instrument;
+    const Amaranth::InstrumentTheme& theme;
+    juce::MidiKeyboardState state;
+    AmaranthMidiKeyboard keys;
+    int selected {};
+    int dragging = -1;
+    int original {};
+    float magnification = 2.f;
+};
+
+}

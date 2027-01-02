@@ -41,9 +41,13 @@ Run `python3 scripts/check_code_map.py` after editing this file.
 - `daw/src/Commands/`, `daw/src/Commands/Recovery.cpp`, `daw/src/Commands/HistoryAudition.cpp`, `daw/src/Commands/MidiTransfer.cpp`, `daw/src/Project/`, `daw/src/Project/Connection.h`, `daw/src/Project/RevisionStore.cpp`, `daw/src/Project/History.cpp`, `daw/src/Project/NoteComparison.cpp`, `daw/src/Project/MidiMerge.cpp`, `daw/src/Project/MidiLineage.cpp` — Commands, routing validation, archives, recovery, version history, isolated audition and MIDI comparison and merge.
 - `daw/src/Commands/PluginEdits.cpp`, `daw/src/Project/EditJournal.h`, `daw/src/Project/EditJournal.cpp`, `daw/src/Project/JournalFile.cpp`, `daw/src/Project/HistoryFile.cpp`, `daw/src/Project/HistoryExport.cpp` — Hosted edit capture, per-variation undo, verified local history and export.
 - `daw/src/Project/AudioAsset.h`, `daw/src/Playback/AudioClips.h`, `daw/src/Playback/SampleAudition.h` — Shared recordings, overlap playback and live cues.
-- `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h` — Clip gain, root, trims, cached waveforms, sample folders, audition, insertion and kit picker.
+- `daw/src/UI/AudioPreview.h`, `daw/src/UI/ClipEditor.h`, `daw/src/UI/AudioEditing.cpp`, `daw/src/UI/SampleLibrary.h`, `daw/src/UI/SampleBrowser.h`, `daw/src/Hosting/SampleTransfer.cpp`, `sdk/sample-editor/ISampleEditor.h`, `inlay/SampleEditor.cpp` — Clip gain, trims, waveforms, audition, kit picker, insertion and native VST3 file, region and folder transfer.
 - `daw/src/Playback/`, `daw/src/Playback/Nodes.cpp`, `daw/src/Playback/Routing.cpp`, `daw/src/Playback/ChannelLink.cpp`, `daw/tests/` — Clip schedules, channel routing, sidechains, Room returns, timing and VST3 tests.
 - `daw/src/Playback/Engine.cpp`, `daw/src/Playback/Render.cpp`, `daw/src/Playback/InstrumentGraph.cpp`, `daw/src/Playback/RenderPool.h`, `daw/src/Playback/DeviceRenderPool.cpp` — Mixer routing, WAV export, independent instrument graphs, batch dispatch and device workers.
+
+## Inlay
+
+- `inlay/Processor.cpp`, `inlay/Instrument.cpp`, `inlay/Playback.cpp`, `inlay/Editor.cpp`, `inlay/KeyMap.cpp`, `inlay/Waveform.cpp`, `inlay/Tests.cpp` — VST3 sampler, pitch analysis, key map, cycle playback, zoomable keyboard, waveform and native editor tests.
 
 ## Stereo Effects
 

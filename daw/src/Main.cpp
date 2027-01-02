@@ -88,7 +88,8 @@ public:
             beginRender(args);
             return;
         }
-        if ((args[0] == "--probe" && args.size() == 2) || (args[0] == "--probe-effect" && args.size() >= 2)) {
+        if ((args[0] == "--probe-sampler" && args.size() == 4 && args[3] == "--temporary-catalog")
+                || (args[0] == "--probe" && args.size() == 2) || (args[0] == "--probe-effect" && args.size() >= 2)) {
             probe(args[1]);
             return;
         }
@@ -233,22 +234,43 @@ private:
                             }
                             editor = std::make_unique<EditorWindow>(*instance);
                             Timer::callAfterDelay(1200, [this] { finish({}); });
+                        } else if (args[0] == "--probe-sampler") {
+                            probeSampler(args[2]);
                         } else {
-                            testInstrument();
+                            testInstrument(false);
                         }
                     });
         });
     }
 
-    void testInstrument() {
+    void probeSampler(const String& path) {
         instance->prepareToPlay(48000, 512);
+        editor = std::make_unique<EditorWindow>(*instance);
+        editor->setTheme(true);
+        const auto sample = object({ { "sample", path }, { "offset", 100 }, { "end", 4510 } });
+        const DragAndDropTarget::SourceDetails drop(sample, nullptr, {});
+        if (!editor->isInterestedInDragSource(drop)) {
+            finish("Sample editor unavailable");
+            return;
+        }
+        editor->itemDropped(drop);
+        Timer::callAfterDelay(1500, [this] { testInstrument(true); });
+    }
+
+    void testInstrument(bool preview) {
+        if (!preview) {
+            instance->prepareToPlay(48000, 512);
+        }
         MemoryBlock state;
         instance->getStateInformation(state);
-        instance->setStateInformation(state.getData(), (int) state.getSize());
+        if (!preview) {
+            instance->setStateInformation(state.getData(), (int) state.getSize());
+        }
         AudioBuffer<float> block(jmax(2, instance->getTotalNumOutputChannels()), 512);
         MidiBuffer midi;
         midi.addEvent(MidiMessage::noteOn(1, 60, (uint8) 110), 0);
         float peak = 0;
+        float tail = 0;
         for (int i = 0; i < 48; ++i) {
             block.clear();
             if (i == 32) {
@@ -257,11 +279,20 @@ private:
             instance->processBlock(block, midi);
             midi.clear();
             peak = jmax(peak, block.getMagnitude(0, 512));
+            if (i >= 16) {
+                tail = jmax(tail, block.getMagnitude(0, 512));
+            }
         }
         std::cout << instance->getName() << " peak=" << peak << " state=" << state.getSize()
                 << " parameters=" << instance->getParameters().size()
                 << " programs=" << instance->getNumPrograms() << std::endl;
-        editor = std::make_unique<EditorWindow>(*instance);
+        if (!preview) {
+            editor = std::make_unique<EditorWindow>(*instance);
+        }
+        if (preview && tail > .0001f) {
+            finish("Sampler played past the selected region");
+            return;
+        }
         Timer::callAfterDelay(500, [this, peak] {
             finish(peak > 0 && std::isfinite(peak) ? "" : "No valid signal");
         });

@@ -1,4 +1,5 @@
 #include "UI/SampleBrowser.h"
+#include "Hosting/SampleTransfer.h"
 
 namespace Daw {
 
@@ -20,6 +21,9 @@ SampleBrowser::SampleBrowser(Session& owner, const File& settings) :
         list->setOutlineThickness(0);
         list->getViewport()->setScrollBarThickness(9);
     }
+    addChildComponent(send);
+    send.setMouseClickGrabsKeyboardFocus(false);
+    send.onClick = [this] { sendToSampler(); };
     addChildComponent(restore);
     restore.setWantsKeyboardFocus(false);
     restore.onClick = [this] { resetSample(); };
@@ -115,6 +119,16 @@ void SampleBrowser::visibilityChanged() {
 }
 
 void SampleBrowser::updateProject() {
+    destinations.clear();
+    for (auto track : session.project()) {
+        if (auto slot = instrumentSlot(track); slot.isValid()) {
+            const String id = slot["id"];
+            if (auto* instance = session.audio().plugin(id); instance && supportsSampleImport(*instance)) {
+                destinations.emplace(id, track);
+            }
+        }
+    }
+    updateButtons();
     if (library.updateProject(session.project()) && locations.getSelectedRow() == 2) {
         filter();
     }
@@ -171,6 +185,15 @@ void SampleBrowser::showResults() {
 
 int SampleBrowser::Folders::getNumRows() {
     return 3 + owner.library.folders().size();
+}
+
+var SampleBrowser::Folders::getDragSourceDescription(const SparseSet<int>& rows) {
+    if (owner.targetLane.isNotEmpty() || rows.size() != 1 || rows[0] < 3 || rows[0] >= getNumRows()) {
+        return {};
+    }
+    owner.stop();
+    const auto folder = owner.library.root().getChildFile(owner.library.folders()[rows[0] - 3]);
+    return object({ { "sampleFolder", folder.getFullPathName() } });
 }
 
 void SampleBrowser::Folders::selectedRowsChanged(int row) {
@@ -399,6 +422,8 @@ void SampleBrowser::setTarget(const String& lane, Tree sample) {
 
 void SampleBrowser::updateButtons() {
     const bool ready = source() != nullptr && !library.searching();
+    send.setVisible(targetLane.isEmpty() && !destinations.empty());
+    send.setEnabled(ready);
     add.setEnabled(ready);
     add.setButtonText(targetLane.isNotEmpty() ? "Use for " + targetLane
             : region.isEmpty() ? String("Insert at playhead") : String("Insert selection"));
@@ -409,6 +434,42 @@ void SampleBrowser::updateButtons() {
     star.setToggleState(saved, dontSendNotification);
     star.setButtonText(saved ? "Starred" : "Favorite");
     automatic.setButtonText(automatic.getToggleState() ? "Auto on" : "Auto off");
+}
+
+void SampleBrowser::sendToSampler() {
+    stop();
+    PopupMenu menu;
+    const int folderIndex = locations.getSelectedRow() - 3;
+    const auto folder = isPositiveAndBelow(folderIndex, library.folders().size())
+            ? library.root().getChildFile(library.folders()[folderIndex]) : File();
+    for (const auto& [id, track] : destinations) {
+        const auto slot = instrumentSlot(track);
+        auto stage = [safe = SafePointer<SampleBrowser>(this), slot, id = id](File file, Range<int> range) {
+            if (!safe || !slot.isAChildOf(safe->session.project())) {
+                return;
+            }
+            auto& owner = safe->session;
+            auto* processor = owner.audio().plugin(id);
+            if (!processor || !supportsSampleImport(*processor)) {
+                return;
+            }
+            auto result = owner.dispatch(object({ { "type", "openPluginEditor" }, { "slotId", id } }));
+            if (!(bool) result["ok"] || owner.audio().plugin(id) != processor || !stageSample(*processor, file, range)) {
+                safe->error = "Open Inlay's native editor and finish the current import.";
+                safe->repaint();
+            } else {
+                safe->error.clear();
+                safe->repaint();
+            }
+        };
+        menu.addSectionHeader(track["name"].toString());
+        menu.addItem(region.isEmpty() ? selected.getFileName() : String("Selected region"),
+                [stage, file = selected, range = region] { stage(file, range); });
+        if (folder != File()) {
+            menu.addItem("Folder    " + folder.getFileName(), [stage, folder] { stage(folder, {}); });
+        }
+    }
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(send).withDeletionCheck(*this));
 }
 
 bool SampleBrowser::keyPressed(const KeyPress& key) {

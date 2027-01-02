@@ -1,8 +1,47 @@
 # Inlay · Strata sampler
 
-Inlay is the working name for a general-purpose Amaranth VST3 instrument.
-The interactive study uses illustrative waveforms and silent playback.
-It establishes the editing layout. Playback quality needs listening tests.
+Inlay is a general-purpose Amaranth VST3 instrument. Use Strata's native
+editor with the Samples browser, or open files and folders in Inlay.
+Hold **Play** or use the keyboard to audition the proposed map, then
+choose **Apply map** or **Cancel**. Map history lives in the open editor.
+Use the wheel over zones to zoom around the pointer, the scrollbar to pan,
+and **Fit** to see all 128 notes.
+
+## Build and verify
+
+```sh
+cmake --preset plugin-debug -DBUILD_DAW=ON
+cmake --build build/plugin-debug --parallel 10 --target Inlay InlayTests AmaranthDaw
+build/plugin-debug/inlay/InlayTests
+```
+
+Pass an existing absolute directory to InlayTests to capture both editor
+skins. To smoke test on macOS, supply the absolute path of a one-second
+44.1 kHz middle C test tone in `TONE`. The probe opens the VST3 editor,
+sends a browser drop event for frames [100, 4510) and checks both output
+and subsequent silence.
+
+```sh
+build/plugin-debug/daw/AmaranthDaw_artefacts/Debug/Strata.app/Contents/MacOS/Strata \
+    --probe-sampler "$PWD/build/plugin-debug/inlay/Inlay.vst3" "$TONE" --temporary-catalog
+```
+
+## Current scope
+
+The instrument keeps 32 voices and resident mono or stereo sources. Import
+limits are 32 million frames per file and 128 million per map. State stores
+absolute file references and period tracks. Loading a project decodes those
+files synchronously. Moved files need relinking. Publishing a new map stops
+active voices. A single drop adds or replaces a root and velocity pair.
+Multiple files or a folder propose a replacement map.
+
+Cycles uses two reads one local period apart, with a smooth crossover
+over 25% of the period by default. Untracked files use ordinary resampling.
+Analysis covers the source file even for trimmed regions. The first version
+interpolates across gaps in the period track. Transient protection, local
+confidence handling and listening checks on acoustic instruments remain open.
+The synthetic suite measures pitch and duration independently and exercises
+chromatic mapping, file recovery and preview cancellation.
 
 ## Edit a map
 
@@ -13,11 +52,10 @@ modal lifetime. Preserve that path.
 - Drag files or a folder onto the map. Offer **Send to Inlay** for an obscured
   window. Bind the destination to a specific track and instance. If ambiguous,
   let the user choose. Cancel if that instance disappears.
-- `SampleBrowser::getDragSourceDescription` currently describes one file and
-  its selected region. `mayDragToExternalWindows` blocks native transfer.
-  Preserve existing clip drops and source-frame trims. Use native file drops
-  for whole files across process boundaries. A selected region needs explicit
-  bounds or a rendered asset. Test both local and helper-hosted editors.
+- `SampleBrowser::getDragSourceDescription` describes one file and its
+  selected region. The in-process `ISampleEditor` extension transfers
+  source-frame bounds and theme. Only whole files and folders can use native
+  transfer across process boundaries. Verify helper-hosted drops manually.
 - Preview a folder as a replacement. A single file adds a zone or proposes
   replacing a matching root. Show the actual impact before committing.
   Cancel restores the prior instrument, selection and viewport. Apply makes
