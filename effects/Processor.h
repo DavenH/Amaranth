@@ -33,6 +33,7 @@ public:
         Colour accent;
     };
 
+    virtual int dialHeaderHeight() const { return 0; }
     virtual Placement placeDial(int slot, Rectangle<int> row) const = 0;
 };
 

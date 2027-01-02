@@ -53,7 +53,7 @@ characters. Run `python3 scripts/check_code_map.py` after editing this file.
 
 - `effects/`, `effects/Processor.cpp`, `effects/Editor.cpp`, `effects/MixedInsert.cpp`, `scripts/check_effects.py`, `effects/tests/EffectBenchmark.cpp` — Nine stereo VST3 inserts, shared wet/dry processing, presets, A/B state, Strata checks and benchmarks.
 - `effects/Chorus.cpp`, `effects/ChorusEngine.h` — Selectable 2–8 voices per side, cross-channel feedback and mono return.
-- `effects/Processor.h`, `effects/MaximizerEditor.cpp`, `effects/GainEditor.h`, `effects/TailEnvelope.cpp` — DialOverlay groups Maximizer knobs by band. Reverb and Distortion share gain overlays, bends and dB envelopes.
+- `effects/Processor.h`, `effects/MaximizerEditor.cpp`, `effects/GainEditor.h`, `effects/TailEnvelope.cpp` — DialOverlay groups Chorus and Maximizer knobs. Reverb and Distortion share gain overlays, bends and dB envelopes.
 - `lib/src/Algo/AutoModeller.cpp`, `lib/src/Algo/AutoModellerInteractor.cpp` — Buffer-to-curve fitting and the separate Cycle interactor adapter.
 - `effects/DistortionModel.cpp`, `effects/TailMesh.cpp`, `effects/PreparedSlots.h` — Cycle shaper tables, modelled or imported impulses and spectral tail edits prepared off the audio thread.
 

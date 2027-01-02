@@ -1,3 +1,7 @@
+#include <Midi/CanvasChromePalette.h>
+#include <UI/Properties/CanvasChromeMetrics.h>
+#include <UI/Properties/PropertyControls.h>
+
 #include "ChorusEngine.h"
 #include "Processor.h"
 
@@ -5,13 +9,47 @@ namespace Effects {
 
 namespace {
 
-class MotionEditor final : public Component {
+namespace Chrome = Amaranth::CanvasChromePalette;
+using namespace Amaranth::Properties;
+
+class MotionEditor final : public DialOverlay {
 public:
-    explicit MotionEditor(AudioProcessorValueTreeState& state) :
-            rate(*state.getParameter("rate"))
+    MotionEditor(AudioProcessorValueTreeState& state, int height) :
+            plotHeight(height)
+        ,   rate(*state.getParameter("rate"))
         ,   depth(*state.getParameter("depth")) {
         setMouseCursor(MouseCursor::DraggingHandCursor);
         setName("Chorus rate and depth");
+    }
+
+    bool hitTest(int, int y) override { return y < plotHeight; }
+    int dialHeaderHeight() const override { return 20; }
+
+    Placement placeDial(int slot, Rectangle<int> row) const override {
+        for (int i = 0; i < (int) std::size(groups); ++i) {
+            const auto& group = groups[i];
+            if (slot < group.first + group.count) {
+                const int left = groupBounds(i).getX() + (slot - group.first) * dialWidth;
+                return { row.withX(left).withWidth(dialWidth), group.accent };
+            }
+        }
+        jassertfalse;
+        return {};
+    }
+
+    void paint(Graphics& g) override {
+        const Font font(FontOptions(CanvasChromeMetrics::sectionTitleFontSize, Font::bold));
+        g.setFont(font);
+        for (int i = 0; i < (int) std::size(groups); ++i) {
+            const auto& group = groups[i];
+            const auto heading = propertyGroupLabelLayout(groupBounds(i).toFloat(),
+                    font.getStringWidthFloat(group.name) + 10);
+            g.setColour(group.accent.withAlpha(0.32f));
+            g.fillRect(heading.leftRule);
+            g.fillRect(heading.rightRule);
+            g.setColour(group.accent);
+            g.drawText(group.name, heading.text, Justification::centred);
+        }
     }
 
     void mouseDown(const MouseEvent&) override {
@@ -32,6 +70,27 @@ public:
     }
 
 private:
+    struct Group {
+        String name;
+        int first, count;
+        Colour accent;
+    };
+
+    Rectangle<int> groupBounds(int index) const {
+        const auto& group = groups[index];
+        const int gapSpace = getWidth() - 9 * dialWidth;
+        const int left = group.first * dialWidth + index * gapSpace / ((int) std::size(groups) - 1);
+        return { left, getHeight() - dialHeight - dialHeaderHeight(), group.count * dialWidth, dialHeaderHeight() };
+    }
+
+    static constexpr int dialWidth = 76;
+    const Group groups[4] {
+        { "Motion", 0, 3, Colour(0xffffab74) },
+        { "Chorus send", 3, 2, Colour(0xff8ecac2) },
+        { "Feedback", 5, 2, Chrome::focus },
+        { "Mix", 7, 2, Chrome::navigationAccent }
+    };
+    const int plotHeight;
     RangedAudioParameter& rate;
     RangedAudioParameter& depth;
     Point<float> start;
@@ -56,7 +115,7 @@ public:
                 "Adds chorus to the stereo center. At zero, the chorus disappears in mono." },
         { "level", "Wet level", "%", 0, 100, 32, 1, 1, false, {}, {},
                 "Adds the chorus voices to the unchanged dry sound." },
-        { "feedback", "Feedback", "%", 0, 75, 0, 1, 1, false, {}, {},
+        { "feedback", "Feedback", "%", 0, 75, 0, 1, 1, false, {}, "Amount",
                 "Feeds the voices back into the opposite channel for a denser sound." },
         { "damping", "Damping", " Hz", 1000, 16000, 6000, 1, 0.5f, false, {}, {},
                 "Lower this frequency to darken each repeat. Only affects the sound when Feedback is above zero." },
@@ -101,7 +160,7 @@ public:
     }
 
     std::unique_ptr<Component> createOverlay(Component&) override {
-        return std::make_unique<MotionEditor>(state);
+        return std::make_unique<MotionEditor>(state, plotHeight());
     }
 
     void draw(const Plot& plot) override {

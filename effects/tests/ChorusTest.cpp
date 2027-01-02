@@ -270,12 +270,30 @@ static void drag(Component& target, Point<float> delta, int modifiers = 0) {
 }
 
 static bool checkDial(Effects::Processor& effect, Component& editor) {
-    auto* dial = dynamic_cast<Slider*>(editor.getComponentAt(230, 327));
-    if (!dial || dial->getName() != "Detune" || dial->getSliderStyle() != Slider::RotaryVerticalDrag) {
-        return false;
+    const int y = editor.getHeight() - 39;
+    const String names[] { "Rate", "Depth", "Detune", "Low cut", "Ducking", "Feedback",
+            "Damping", "Center level", "Wet level" };
+    const int centres[] { 56, 132, 208, 310, 386, 489, 565, 642, 718 };
+    Slider* knobs[9] {};
+    for (int i = 0; i < 9; ++i) {
+        auto* current = dynamic_cast<Slider*>(editor.getComponentAt(centres[i], y));
+        if (!current || current->getName() != names[i] || current->getSliderStyle() != Slider::RotaryVerticalDrag) {
+            return false;
+        }
+        if (i > 0) {
+            const bool startsGroup = i == 3 || i == 5 || i == 7;
+            const bool gap = current->getX() > knobs[i - 1]->getRight();
+            const auto colour = Slider::rotarySliderFillColourId;
+            const bool newAccent = current->findColour(colour) != knobs[i - 1]->findColour(colour);
+            if (gap != startsGroup || newAccent != startsGroup) {
+                return false;
+            }
+        }
+        knobs[i] = current;
     }
-    auto* damping = dynamic_cast<Slider*>(editor.getComponentAt(570, 327));
-    if (!damping || damping->getName() != "Damping" || !damping->getTooltip().contains("Feedback")) {
+    auto* dial = knobs[2];
+    auto* damping = knobs[6];
+    if (!damping->getTooltip().contains("Feedback")) {
         return false;
     }
     auto* wet = effect.state.getParameter("level");
@@ -297,6 +315,11 @@ static bool checkDial(Effects::Processor& effect, Component& editor) {
 static bool checkGesture(Effects::Processor& effect, Component& editor) {
     auto* graph = editor.getComponentAt(320, 150);
     if (!graph || graph->getX() != editor.getWidth() - graph->getRight()) {
+        return false;
+    }
+    // The grouping headers and gaps must not start a rate/depth gesture.
+    if (editor.getComponentAt(208, editor.getHeight() - 94) == graph
+            || editor.getComponentAt(260, editor.getHeight() - 39) == graph) {
         return false;
     }
     auto* rate = effect.state.getParameter("rate");

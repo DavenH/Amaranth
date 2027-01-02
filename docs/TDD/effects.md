@@ -510,7 +510,9 @@ host gestures and inline editor. The effects editor owns knob placement.
 Its visual order is independent of the parameter list. Editor tests cover
 all nine effects, range limits, host updates, recall and live Shift changes.
 
-In Chorus, pair Feedback with Damping and end the row with Center level
-and Wet level. Use the same names in automation lists, retaining IDs and
-ranges. Explain the feedback filter, note-onset ducking and mono sum on
-hover. The audio paths and presets remain unchanged.
+Group Chorus knobs under Motion, Chorus send, Feedback and Mix. Match
+the knob arcs to the headings and separate groups with extra space. Keep
+the full plot as the only drag target for combined Rate and Depth edits.
+The Feedback group labels its first knob Amount. Preserve the Feedback
+name in automation lists, parameter IDs, ranges, audio paths and presets.
+Explain the feedback filter, note-onset ducking and mono sum on hover.

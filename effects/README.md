@@ -61,6 +61,8 @@ side. Try two for the original sound, six for Dense Ensemble or eight for
 Velvet Swell. The levels fade between counts over 40 ms. Each doubling
 reduces the gain per voice by 3 dB to keep the blend approximately even.
 
+### Motion
+
 The graph previews six seconds of delay movement from the start of the
 effect. Gold lines read the left input and teal lines the right. Drag horizontally
 for Rate and vertically for Depth. Steeper slopes give larger pitch changes.
@@ -77,22 +79,32 @@ Dense Ensemble use 6 ct. Velvet Swell uses 8 ct. To soften the beating
 on sustained notes, try 2–3 ct with 20% feedback. Rate controls the base
 drift. The extra detuned pairs reverse independently of Rate.
 
-Feedback sends each voice through two moving delays on the opposite
-channel. Lower Damping to soften the highs on each repeat. At zero feedback,
-Damping has no effect. Start with Slow Ensemble and switch to Dense
-Ensemble to hear 58% feedback at the same settings. Velvet Swell goes further with 73% feedback and a 3.4 kHz loop
-filter. At high settings listen for ringing on sustained notes.
+### Chorus send
 
-Wet level adds to the original signal, so leave headroom. Low cut keeps
-bass out of the extra voices. Raise Ducking to keep the start of each note clear.
-It reduces the amount of each attack sent to the chorus and leaves the
-dry signal alone.
+Low cut keeps bass out of the extra voices. Raise Ducking to keep the
+start of each note clear. It reduces the amount of each attack sent to
+the chorus and leaves the dry signal alone.
+
+### Feedback
+
+Amount sends each voice through two moving delays on the opposite
+channel. Hosts list this knob as Feedback. Lower Damping to soften the
+highs on each repeat. At zero feedback, Damping has no effect.
+
+Start with Slow Ensemble and switch to Dense Ensemble to hear 58%
+feedback at the same settings. Velvet Swell goes further with 73%
+feedback and a 3.4 kHz loop filter. At high settings listen for
+ringing on sustained notes.
+
+### Mix
 
 Center level controls how much of the average of the delayed channels returns
 to both speakers. At zero only the stereo difference remains, so folding
 the result to mono gives the original signal. Raise it for thickness on a
 single speaker. Some comb filtering is possible as the voices reinforce or
 cancel the dry signal. Try A/B in mono as well as stereo.
+
+Wet level adds the chorus voices to the original signal, so leave headroom.
 
 ## Editing Distortion
 

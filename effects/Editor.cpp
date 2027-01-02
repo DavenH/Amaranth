@@ -496,10 +496,11 @@ private:
 
     bool compact() const { return effect.plotHeight() == 0; }
 
-    int controlsTop() const { return graph().getBottom() + (compact() ? 2 : 8); }
+    int controlsTop() const {
+        return graph().getBottom() + (compact() ? 2 : 8) + (groups ? groups->dialHeaderHeight() : 0);
+    }
 
     void layoutDials() {
-        auto* groups = dynamic_cast<DialOverlay*>(overlay.get());
         if (overlay) {
             auto area = graph();
             if (groups) {
@@ -547,6 +548,7 @@ private:
 
     Processor& effect;
     std::unique_ptr<Component> overlay;
+    DialOverlay* const groups = dynamic_cast<DialOverlay*>(overlay.get());
     PresetBar presets;
     OutputMeter meter;
     std::unique_ptr<HeaderChoice> headerChoice;
