@@ -30,11 +30,20 @@ static bool checkPrograms(Processor& effect) {
         }
     }
     effect.setCurrentProgram(2);
-    auto after = render(effect, 44100);
-    effect.state.getParameter("first")->setValueNotifyingHost(1);
-    auto before = render(effect, 44100);
-    before.addFrom(0, 0, after, 0, 0, 16384, -1);
-    if (before.getRMSLevel(0, 8192, 8192) < 0.003f) {
+    const auto expected = render(effect, 44100);
+    MemoryBlock state;
+    effect.getStateInformation(state);
+    auto legacy = AudioProcessor::getXmlFromBinary(state.getData(), (int) state.getSize());
+    auto* order = legacy->createNewChildElement("PARAM");
+    order->setAttribute("id", "first");
+    order->setAttribute("value", 1);
+    AudioProcessor::copyXmlToBinary(*legacy, state);
+    effect.setCurrentProgram(0);
+    effect.setStateInformation(state.getData(), (int) state.getSize());
+    auto restored = render(effect, 44100);
+    restored.addFrom(0, 0, expected, 0, 0, 16384, -1);
+    if (effect.state.getParameter("first") || effect.state.copyState().getChildWithProperty("id", "first").isValid()
+            || restored.getMagnitude(0, 0, 16384) > 0.0001f) {
         return false;
     }
     effect.setCurrentProgram(effect.getNumPrograms() - 1);
@@ -297,7 +306,6 @@ static bool checkToolbar(Processor& effect, Component& editor, File folder) {
     auto both = render(effect, 48000);
     both.addFrom(0, 0, shaper, 0, 0, both.getNumSamples(), -1);
     if (both.getMagnitude(0, both.getNumSamples()) < 0.01f
-            || !press(editor, 318, 22, "IR first") || effect.state.getParameter("first")->getValue() != 1
             || !press(editor, 487, 22, "Off") || effect.state.getParameter("auto")->getValue() != 0
             || !press(editor, 145, 62, "Off") || effect.state.getParameter("shape")->getValue() != 0
             || !press(editor, 793, 62, "Gain") || editor.getComponentAt(970, 88)->getComponentID() != "irGain"

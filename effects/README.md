@@ -28,7 +28,7 @@ restore the marked default.
 - **Chorus** adds two to eight detuned voices per side. Start with Subtle Double
   for a close blend or Pure Width to preserve the dry mono sum.
 - **Distortion** pairs an 8× oversampled waveshaper with an editable short
-  impulse. Select IR first to change which frequencies drive the distortion.
+  impulse. The waveshaper always runs first.
 - **Reverb** synthesizes a stereo noise impulse from a repeatable seed.
   Density and Spectrogram show the same generated impulse. Length, Room size,
   Damping and Low cut shape the noise. The curve sets gain before convolution
@@ -113,7 +113,8 @@ Wet level adds the chorus voices to the original signal, so leave headroom.
 
 For waveshaping alone, set **IR modeller** to **Off**. Each stage has
 its own switch. Bypassing a stage dims its graph and preserves the edits.
-With both stages on, **Order** selects which one processes the input first.
+The waveshaper always runs before the impulse. Older IR-first presets
+now use this order too.
 **Auto gain** compensates for waveshaper gain at a −12 dB reference level.
 
 ### Waveshaper

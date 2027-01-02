@@ -33,15 +33,10 @@ class DistortionControls final : public Component {
 
 public:
     explicit DistortionControls(Component& editor) {
-        editor.addAndMakeVisible(orderTitle);
-        editor.addAndMakeVisible(order);
         editor.addAndMakeVisible(autoTitle);
         editor.addAndMakeVisible(level);
-        orderTitle.setBounds(122, 10, 52, 24);
-        order.setBounds(180, 10, 184, 24);
         autoTitle.setBounds(385, 10, 80, 24);
         level.setBounds(471, 10, 76, 24);
-        Amaranth::Properties::stylePropertyLabel(orderTitle, "Order");
         Amaranth::Properties::stylePropertyLabel(autoTitle, "Auto gain");
 
         addAndMakeVisible(shape);
@@ -66,7 +61,6 @@ public:
         };
         bind(shape, "shape");
         bind(body, "ir");
-        bind(order, "first");
         bind(level, "auto");
     }
 
@@ -101,12 +95,7 @@ public:
     Command reset { "resetIR", "Reset IR" };
 
 private:
-    Label orderTitle;
     Label autoTitle;
-    Selector order {{
-        { "Shaper first", "0", "shapeFirst", "Apply the waveshaper before the impulse" },
-        { "IR first", "1", "first", "Filter the input before waveshaping" }
-    }};
     Selector level {{
         { "Off", "0", "autoOff", "Disable level compensation" },
         { "On", "1", "auto", "Compensate for waveshaper gain at a -12 dB reference level" }

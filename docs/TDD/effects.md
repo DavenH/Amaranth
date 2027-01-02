@@ -189,7 +189,7 @@ The initial drawn impulse is 128 samples at 48 kHz. File imports use up to
 16,384 mono samples at the source rate. An editable dB envelope applies to both kinds of impulse. Use the same Cycle prefilter for both. Reverb
 and Distortion exchange completed kernels through PreparedSlots.
 
-DistortionEditorTest exercises all ten programs, compares routing orders,
+DistortionEditorTest exercises all ten programs, checks fixed routing,
 checks the neutral signal at reported latency and verifies the editable
 curves, A/B recall and a portable preset with embedded audio. Use a 0.145 RMS multitone to check the eight named distortion sounds.
 This is a reference-level comparison. Loudness depends on the source.
@@ -203,21 +203,26 @@ and highlighted filtered waveform must represent the same kernel as audio.
 Keep the original knots editable over the full impulse interval. Importing respects the selected length. Shorter settings trim the
 working copy, leaving all embedded samples available for later extension.
 
-Keep the 1020 px window and split the plots equally. Reserve 36 px
-above the 368 px plots for stage switches, input peaks and local IR tools.
-Use the shared segmented selectors for routing, auto gain, stage bypass
-and IR editing. Replace the icon strip and ambiguous reset arrow with
-named actions. Keep the preset group and dials stationary across states.
+Apply the waveshaper before the IR for all presets. Retire the first
+parameter and ignore its value when loading older sessions. Keep the
+remaining VST3 parameter IDs, independent bypass and delay compensation.
 
-Follow Cycle's IR editor with sample landmarks, a spectral backdrop,
-filtered trace and editable points. Derive the backdrop from the same
-processed response as the separate frequency plot. Keep the paired
-plots cached independently. In the shaper, take peak magnitudes for each
-polarity across both channels immediately before table lookup. Use Buffer
-reductions only while metering, publish without locks and draw the two
-readings on the mirrored curve's shared magnitude axis. Bypass hides the
-reading and leaves the stored graph editable. Verify routing, automation,
-silence, sample scale, import, modelling and reset through the editor.
+### Distortion stage controls
+
+Use the approved 1020 × 574 layout. Centre presets and A/B, reserve the
+right header for an unlabelled meter, and put Cycle 1 power buttons,
+Auto gain and IR actions beside the stages they control. Bypass dims
+the plot and associated knobs. Draw two horizontal peak bars outside
+the shaper plot using the stereo extrema immediately before lookup.
+Retain the 368 px plots, sample ruler and separate spectrum.
+
+Use the same load dialog after opening or dropping a file. Preview
+direct samples and Cycle's fitted model for the selected interval
+without changing audio until confirmation. Cancel preserves edits and
+bypass. Keep waveform editing as the main view, with gain envelope
+editing and a separate reset action under the load menu. Remove the
+permanent waveform selector, fit and restore actions, and cursor lines.
+Verify both choices, cancellation, bypass, meter isolation and recall.
 
 Cycle's AutoModeller fits just the active sample window on explicit request.
 Bound candidate points before nonlinear fitting. Separate the legacy
